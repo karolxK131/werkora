@@ -109,6 +109,7 @@ def _choice(name: str, default: str, allowed: tuple[str, ...]) -> str:
 class Settings:
     app_env: str
     database_url: str
+    migration_database_url: str
     secret_key: str
     secret_key_generated: bool
     token_hours: int
@@ -118,6 +119,7 @@ class Settings:
     backup_dir: Path
     backup_keep: int
     schema_check: str
+    rls_check: str
 
     @property
     def is_production(self) -> bool:
@@ -158,6 +160,12 @@ def load_settings() -> Settings:
         raise ConfigError("Produkcja wymaga PostgreSQL (DATABASE_URL=postgresql+psycopg://...). "
                           "SQLite tylko lokalnie.")
 
+    # Migracje i narzędzia operatora łączą się rolą właściciela schematu (etap 3b); aplikacja – rolą
+    # wyceny_app bez BYPASSRLS. Bez osobnego adresu (SQLite, środowisko developerskie) – ten sam adres.
+    migration_url = os.environ.get("MIGRATION_DATABASE_URL") or db_url
+    if migration_url.startswith("sqlite") != db_url.startswith("sqlite"):
+        raise ConfigError("MIGRATION_DATABASE_URL i DATABASE_URL muszą wskazywać ten sam rodzaj bazy")
+
     markets = tuple(dict.fromkeys(m.strip().upper() for m in (os.environ.get("ENABLED_MARKETS") or "PL").split(",")
                                   if m.strip()))
     unknown = [m for m in markets if m not in KNOWN_MARKETS]
@@ -175,6 +183,7 @@ def load_settings() -> Settings:
     return Settings(
         app_env=env,
         database_url=db_url,
+        migration_database_url=migration_url,
         secret_key=key,
         secret_key_generated=generated,
         token_hours=_int("TOKEN_HOURS", 12, 1, 168),
@@ -184,6 +193,8 @@ def load_settings() -> Settings:
         backup_dir=backup_dir,
         backup_keep=_int("BACKUP_KEEP", 30, 1, 1000),
         schema_check=_choice("SCHEMA_CHECK", "strict" if env == "production" else "warn", ("strict", "warn", "off")),
+        # Produkcja: bez możliwości wyłączenia – rola omijająca RLS lub tabela bez RLS = brak startu (etap 3b).
+        rls_check="strict" if env == "production" else _choice("RLS_CHECK", "warn", ("strict", "warn", "off")),
     )
 
 

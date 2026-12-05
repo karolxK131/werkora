@@ -245,6 +245,7 @@ def archive_assembly(aid: int, archived: bool = True, user: User = Depends(edito
 
 @router.get("/assemblies/{aid}/usage")
 def assembly_usage(aid: int, _: User = Depends(current_user), db: Session = Depends(get_db)):
+    get_or_404(db, Assembly, aid)  # zestaw innej firmy = 404, nie pusta lista
     rows = db.execute(
         select(Project.id, Project.number, Project.name, func.count(EstimateItem.id))
         .join(ProjectSection, ProjectSection.project_id == Project.id)
@@ -265,7 +266,7 @@ def preview_assembly(aid: int, country: str = "PL", currency: str = "PLN", quant
     M.require_market(country)
     M.require_currency(currency)
     a = _load(db, aid)
-    c = db.get(CompanySettings, 1)  # GET bez zapisu (M-16)
+    c = db.scalar(select(CompanySettings))  # GET bez zapisu (M-16)
     default_surcharges = c.default_surcharges if c else SURCHARGE_PRESETS["wykonawczy"]["surcharges"]
     factors = db.scalars(select(DifficultyFactor)).all()
     p = Project(number="PODGLĄD", name="podgląd", country=country, currency=currency, vat_rate=Decimal("0"),

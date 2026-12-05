@@ -118,7 +118,7 @@ def list_offers(project_id: int | None = None, limit: int = 50, _: User = Depend
 def offer_pdf(oid: int, reveal_breakdown: bool = False, include_variants: bool = False,
               user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Ponowne pobranie oferty – zawsze z zamrożonej wersji, więc treść się nie zmienia."""
-    if reveal_breakdown and user.role not in EDITOR_ROLES:
+    if reveal_breakdown and user.role_level not in EDITOR_ROLES:
         # H-02 / E1-06: rozbicie kosztów (M/R/S, narzuty) tylko dla ról edytujących
         raise HTTPException(403, "Rozbicie kosztów w ofercie jest dostępne tylko dla administratora i kosztorysanta")
     o = get_or_404(db, Offer, oid, "Nie znaleziono oferty")
@@ -228,15 +228,33 @@ def dashboard(_: User = Depends(current_user), db: Session = Depends(get_db)):
 
 @router.get("/admin/backup")
 def backup(user: User = Depends(admin), db: Session = Depends(get_db)):
-    """Eksport danych do JSON (bez haseł i logo). To NIE jest kopia zapasowa – kopie: python -m app.backup."""
-    out = {"created_at": datetime.now(timezone.utc).isoformat(), "format": "wyceny-backup-1", "tables": {}}
+    """Eksport danych AKTYWNEJ FIRMY do JSON (bez haseł i logo). To NIE jest kopia zapasowa – kopie bazy
+    robi operator (python -m app.backup / PITR).
+
+    Etap 3b: wcześniej eksport czytał całe tabele zapytaniem Core (bez filtra firmy), więc administrator
+    jednej firmy dostawał dane wszystkich firm. Teraz: dane firmy przez ORM (filtr firmy + RLS), z tabel
+    globalnych tylko ta firma, jej członkostwa i konta jej członków (bez skrótów haseł).
+    """
+    from ..models import Market, Tenant, TenantMember
+    from ..tenancy import current_tenant
+
+    tid = current_tenant(db)
+    out = {"created_at": datetime.now(timezone.utc).isoformat(), "format": "wyceny-backup-2",
+           "tenant_id": str(tid), "tables": {}}
+    member_ids = select(TenantMember.user_id).where(TenantMember.tenant_id == tid)
+    scoped = {Tenant: Tenant.id == tid, TenantMember: TenantMember.tenant_id == tid, User: User.id.in_(member_ids)}
+    mappers = {m.local_table.name: m for m in Base.registry.mappers}
     for table in Base.metadata.sorted_tables:
-        rows = db.execute(table.select()).mappings().all()
-        clean = []
-        for r in rows:
-            d = {k: jsonable(v) for k, v in r.items() if k not in ("password_hash", "logo")}
-            clean.append(d)
-        out["tables"][table.name] = clean
+        cls = mappers[table.name].class_
+        q = select(cls)
+        if cls in scoped:
+            q = q.where(scoped[cls])
+        elif not (hasattr(cls, "tenant_id") or cls is Market):
+            raise RuntimeError(f"Eksport: tabela {table.name} nie ma reguły zakresu firmy")
+        rows = db.execute(q).scalars().all()
+        out["tables"][table.name] = [{c.name: jsonable(getattr(r, mappers[table.name].get_property_by_column(c).key))
+                                      for c in table.columns if c.name not in ("password_hash", "logo")}
+                                     for r in rows]
     audit(db, user, "backup_export", "system")
     db.commit()
     data = json.dumps(out, ensure_ascii=False, indent=1).encode()

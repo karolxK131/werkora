@@ -4,6 +4,7 @@ import {
   Burger,
   Group,
   NavLink,
+  Select,
   Text,
   Tooltip,
   useComputedColorScheme,
@@ -25,9 +26,9 @@ import {
   IconTemplate,
   IconUsers,
 } from '@tabler/icons-react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { api, getToken, setToken } from './api'
+import { api, getToken, notifyError, setToken } from './api'
 import ForcePasswordChange from './components/ForcePasswordChange'
 import Assemblies from './pages/Assemblies'
 import Clients from './pages/Clients'
@@ -57,6 +58,37 @@ export function useMe() {
   return useQuery({ queryKey: ['me'], queryFn: () => api('/auth/me'), enabled: !!getToken(), staleTime: 60_000 })
 }
 
+type TenantRef = { id: string; name: string; role: string }
+
+/** Wybór aktywnej firmy (etap 3) – widoczny tylko, gdy konto należy do więcej niż jednej firmy. */
+export function TenantSwitcher({ me }: { me: { tenant_id: string | null; tenants?: TenantRef[] } }) {
+  const qc = useQueryClient()
+  const nav = useNavigate()
+  const tenants = me.tenants ?? []
+  if (tenants.length < 2) return null
+  return (
+    <Select
+      aria-label="Firma"
+      size="xs"
+      w={220}
+      allowDeselect={false}
+      data={tenants.map((t) => ({ value: t.id, label: t.name }))}
+      value={me.tenant_id}
+      onChange={async (id) => {
+        if (!id || id === me.tenant_id) return
+        try {
+          const r = await api<{ access_token: string }>('/session/tenant', { method: 'POST', body: { tenant_id: id } })
+          setToken(r.access_token)
+          qc.clear() // dane poprzedniej firmy nie mogą zostać w pamięci podręcznej
+          nav('/')
+        } catch (e) {
+          notifyError(e)
+        }
+      }}
+    />
+  )
+}
+
 export function useCanEdit() {
   const me = useMe()
   return me.data ? me.data.role !== 'viewer' : false
@@ -67,6 +99,7 @@ function Shell() {
   const nav = useNavigate()
   const loc = useLocation()
   const me = useMe()
+  const qc = useQueryClient()
   const { setColorScheme } = useMantineColorScheme()
   const scheme = useComputedColorScheme('light')
 
@@ -82,6 +115,7 @@ function Shell() {
             <Text fw={700}>Wyceny Elektryczne</Text>
           </Group>
           <Group gap="xs">
+            {me.data && <TenantSwitcher me={me.data} />}
             <Text size="sm" c="dimmed" className="hide-mobile">
               {me.data?.name}
             </Text>
@@ -96,6 +130,7 @@ function Shell() {
                 aria-label="Wyloguj"
                 onClick={() => {
                   setToken(null)
+                  qc.clear()
                   nav('/login')
                 }}
               >

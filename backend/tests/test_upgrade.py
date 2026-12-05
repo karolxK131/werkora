@@ -25,6 +25,7 @@ FIXTURE = Path(__file__).parent / "fixtures" / "baza-0.1.0-demo.sqlite.gz"
 
 def _alembic(db: Path, *args: str) -> subprocess.CompletedProcess:
     env = {**os.environ, "DATABASE_URL": f"sqlite:///{db.as_posix()}", "WYCENY_NO_DOTENV": "1"}
+    env.pop("MIGRATION_DATABASE_URL", None)  # CI w trybie RLS ustawia adres właściciela PostgreSQL
     return subprocess.run([sys.executable, "-m", "alembic", *args], cwd=BACKEND, env=env, capture_output=True,
                           text=True)
 
@@ -45,16 +46,23 @@ def test_upgrade_from_0_1_0_keeps_data(tmp_path):
     after = B.fingerprint(db)
     assert after["integrity"] == "ok" and after["schema_version"] != before["schema_version"]
     assert after["project_totals"] == before["project_totals"]
-    assert {k: v for k, v in after["row_counts"].items()} == before["row_counts"]
+    # istniejące tabele bez zmian liczby wierszy; nowe (etap 3): jedna firma i członkostwo administratora
+    assert {k: v for k, v in after["row_counts"].items() if k in before["row_counts"]} == before["row_counts"]
+    assert after["row_counts"]["tenants"] == 1 and after["row_counts"]["tenant_members"] == 1
 
     eng = create_engine(f"sqlite:///{db.as_posix()}")
     assert "must_change_password" in {c["name"] for c in inspect(eng).get_columns("users")}
+    from app.models import Tenant, TenantMember
+    from app.tenancy import use_tenant
     with Session(eng) as s:
         admin = s.scalar(select(User).where(User.email == "admin@example.com"))
+        t = s.scalar(select(Tenant))
+        assert s.scalar(select(TenantMember.role).where(TenantMember.user_id == admin.id)) == "owner"
         assert admin.must_change_password is False  # zmiana wymuszana dopiero przy logowaniu znanym hasłem
-        for p in s.scalars(select(Project)):
-            r, _ = calculate_project(p)
-            assert r.net == p.total_net and r.gross == p.total_gross
+        with use_tenant(s, t.id):
+            for p in s.scalars(select(Project)):
+                r, _ = calculate_project(p)
+                assert r.net == p.total_net and r.gross == p.total_gross
     eng.dispose()
 
     # kopia sprzed migracji odtwarza stan 0.1.0

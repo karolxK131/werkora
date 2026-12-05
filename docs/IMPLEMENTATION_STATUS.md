@@ -1,6 +1,6 @@
 # IMPLEMENTATION_STATUS – stan realizacji
 
-Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 17:10** (etap 2 wykonany, czeka na akceptację).
+Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 21:15** (etap 3 wykonany – 3a i 3b, raport etapu).
 
 ## Stan etapów
 
@@ -9,12 +9,88 @@ Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 17:10** (et
 | 0. Audyt techniczny | **zakończony**, decyzje D-01…D-14 udzielone | dokumenty w `docs/` |
 | 1. Stabilizacja MVP | **zakończony i zaakceptowany 2026-12-05** (test paczki na Windows OK; bez GitHub Pro – ręczna dyscyplina `main`) | scalony do `main` jako 0.2.0; E1-10b (kosztorysy rzeczywiste) otwarte |
 | 2. SQLite → PostgreSQL | **zakończony i zaakceptowany 2026-12-05** (PostgreSQL 18) | scalony do `main` jako 0.3.0; E2-05 dla bazy Karola – gdy prześle plik |
-| 3. Multi-tenancy | **planowanie** – plan do akceptacji Karola przed kodem | gałąź `etap-3` |
+| 3. Multi-tenancy | **zakończony i zaakceptowany 2026-12-05** | scalony do `main` jako 0.4.0 (PR #3) |
 | 4. System użytkowników | nie rozpoczęty | |
 | 5. Historia i niezmienność | nie rozpoczęty | |
 | 6. Infrastruktura produkcyjna | nie rozpoczęty | |
 | 7. Bezpieczeństwo i RODO | nie rozpoczęty | |
 | 8. Płatności i administracja SaaS | nie rozpoczęty | |
+
+## Raport z etapu 3 (2026-12-05 21:15)
+
+**1. Co zrobiono w 3b:** w PostgreSQL każda tabela firmy (21 + dziennik) ma Row-Level Security z FORCE –
+baza sama wpuszcza tylko wiersze aktywnej firmy, przekazywanej w każdej transakcji. Aplikacja łączy się
+osobną rolą `wyceny_app` bez prawa omijania RLS, migracje – rolą właściciela (`MIGRATION_DATABASE_URL`).
+Skrypt `python -m app.db_roles` tworzy rolę i sprawdza izolację; aplikacja w produkcji nie wystartuje na
+roli omijającej RLS ani przy tabeli bez RLS. Dokument `TENANCY_AND_AUTH.md`.
+
+**2. Znalezione i naprawione problemy (dzięki generowanym testom):**
+- eksport JSON „kopia danych” w panelu administratora zwracał dane **wszystkich firm** i listę wszystkich
+  kont (bez haseł) – teraz tylko aktywna firma i jej członkowie;
+- można było zapisać w swoim projekcie klienta innej firmy, w materiale kategorię innej firmy, jako
+  osobę odpowiedzialną konto spoza firmy – teraz 404;
+- historia projektu i użycie zestawu innej firmy zwracały pustą listę zamiast 404; identyfikatory spoza
+  projektu były po cichu pomijane – teraz 404;
+- zapytania omijające filtr firmy (Core) są blokowane w kodzie.
+Żaden z tych przypadków nie dotyczył Twojej instalacji lokalnej (jedna firma).
+
+**3. Zabezpieczenia – dwie niezależne warstwy:** filtr firmy w aplikacji (SQLite i PostgreSQL) oraz RLS
+w PostgreSQL. Test wyłącza filtr aplikacji i sprawdza wszystkie trasy GET – sam RLS nadal nie wydaje
+danych innej firmy. Zapytanie bez firmy = 0 wierszy. Ustawienie firmy jest lokalne dla transakcji
+(połączenie z puli nie pamięta poprzedniej firmy).
+
+**4. Testy:** SQLite 238 passed / 24 skipped; PostgreSQL 18: 251 / 11; PostgreSQL 18 + RLS rolą
+aplikacji: 251 / 11 (CI: 252 / 11 + `db_roles check` OK). Nowe: `test_rls.py` (10),
+`test_isolation_routes.py` (88 przypadków z listy tras OpenAPI – nowa trasa bez opisu w teście = błąd CI).
+Testy mutacyjne potwierdzają, że testy łapią błędy. Testy złote i 13 referencyjnych bez zmian (silnik
+i algorytm M-01 nietknięte).
+
+**5. Kryteria akceptacji etapu 3 (STAGE_3_PLAN §7):** 1 ✓ (wszystkie testy na obu bazach, złote
+i referencyjne co do grosza); 2 ✓ (0 przecieków po poprawkach z pkt 2); 3 ✓ (rola bez BYPASSRLS, brak
+firmy = 0 wierszy); 4 ✓ (baza 0.1.0 → firma nr 1 bez utraty danych, test i raport z 3a); 5 ✓ (konto w
+dwóch firmach, przełączanie); 6 – ten raport i Twoja decyzja.
+
+**6. Zachowanie u Ciebie (Windows, SQLite):** nowa migracja RLS na SQLite nic nie zmienia; po aktualizacji
+działa jak w 3a („firma nr 1”, wygląd bez zmian). Eksport JSON w panelu ma nowy format
+(`wyceny-backup-2`, tylko Twoja firma). Paczkę aktualizacji dla Windows mogę przygotować do testu przed
+scaleniem.
+
+**7. Co zostaje / czy można scalić:** otwarte poza etapem: E1-10b (Twoje kosztorysy), E2-05 dla Twojej
+bazy (czeka na plik), tagi v0.2.0/v0.3.0. Etap 3 można scalić do `main` jako 0.4.0 po Twojej akceptacji;
+etap 4 (użytkownicy, rejestracja, Employee bez kosztów) – dopiero po niej.
+
+## Raport cząstkowy etapu 3a (2026-12-05 20:40)
+
+**1. Co zrobiono:** tabele `tenants` i `tenant_members`; `tenant_id` we wszystkich 21 tabelach danych
+(+ dziennik); unikalności per firma (kod materiału, numer projektu, oferty itd.); „firma nr 1” z istniejących
+danych w migracji (pusta baza produkcyjna – bez firmy, D-07 b); filtr firmy w jednym miejscu
+(`app/tenancy.py`) dla każdego zapytania; aktywna firma w tokenie, sprawdzana z członkostwem przy każdym
+żądaniu; przełączanie firm (`POST /api/session/tenant`, wybór w nagłówku przy ≥ 2 firmach); użytkownicy
+per firma; biblioteka startowa bez cen i bez przykładów (DEMO tylko na życzenie, `catalog_ref`);
+narzędzie operatora `python -m app.tenants`.
+
+**2. Zmiana względem planu:** NOT NULL i unikalności per firma weszły do 3a (bez nich druga firma nie
+mogłaby mieć własnej biblioteki). W 3b zostają RLS, role bazy, generowane testy wszystkich tras.
+
+**3. Zabezpieczenia:** zapytanie o dane firmy bez wybranej firmy kończy się błędem (nie zwraca danych
+wszystkich firm); zapis obiektu innej firmy = błąd; zasób innej firmy = 404; odebranie członkostwa działa
+od następnego żądania; administrator firmy B nie zresetuje hasła konta, które należy też do firmy A;
+logo firmy wymaga logowania (wcześniej było publiczne).
+
+**4. Testy:** SQLite 154 passed / 11 skipped, PostgreSQL 18: 157 passed / 8 skipped; frontend 9/9;
+nowe: `test_tenancy.py` (7 – izolacja, przełączanie, odebranie dostępu, biblioteka startowa, te same kody
+w dwóch firmach), migracja na danych (PostgreSQL), downgrade z danymi (SQLite); testy złote i 13
+referencyjnych bez zmian; projekt DEMO po świeżej instalacji: netto 27 725,08 zł jak w 0.1.0; kopia
+SQLite → PostgreSQL bazy 0.1.0 po migracji firm: ZGODNE.
+
+**5. Zachowanie u Ciebie (Windows):** po aktualizacji baza dostaje „firmę nr 1” z nazwą z ustawień firmy,
+konto administratora zostaje jej właścicielem; kopia bazy przed migracją jak zawsze; wygląd bez zmian
+(wybór firmy pojawia się dopiero przy dwóch firmach).
+
+**6. Co zostaje (3b):** RLS + FORCE w PostgreSQL, rola bazy aplikacji bez BYPASSRLS, `SET LOCAL
+app.tenant_id`, generowane testy izolacji wszystkich tras i eksportów, dokumentacja modelu firm.
+
+**7. Czy można przejść do 3b:** tak, po Twojej akceptacji.
 
 ## Raport z etapu 2 (2026-12-05 17:10)
 

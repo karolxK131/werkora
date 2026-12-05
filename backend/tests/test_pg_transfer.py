@@ -20,7 +20,7 @@ pytestmark = pytest.mark.skipif(settings.is_sqlite, reason="test wymaga PostgreS
 def source(tmp_path):
     """Baza SQLite po migracjach: dane demo + wersja + oferta + kwota z „ogonem” REAL (H-09)."""
     from app.models import Offer, Project
-    from app.seed import ensure_admin, seed_base, seed_demo
+    from app.seed import ensure_admin, seed_demo
     from app.services.versions import create_version
 
     f = tmp_path / "zrodlo.db"
@@ -28,15 +28,21 @@ def source(tmp_path):
     M.upgrade(url, backup=False)
     eng = create_engine(url)
     with Session(eng) as db:
-        seed_base(db)
+        from app.seed import seed_globals
+        from app.tenants import create_tenant
+        from app.tenancy import use_tenant
+        seed_globals(db)
         u = ensure_admin(db, "admin@example.com", "Test-Admin-2026")
-        seed_demo(db, u)
-        db.flush()
-        p = db.scalar(select(Project).limit(1))
-        v = create_version(db, p, "Wersja do porównania", u.id)
-        db.add(Offer(project_id=p.id, version_id=v.id, number=f"{p.number}/O1", kind="detailed", currency="PLN",
-                     language="pl", net=Decimal(v.totals["net"]), gross=Decimal(v.totals["gross"])))
-        db.commit()
+        t = create_tenant(db, "Firma źródłowa", u, examples=True)
+        with use_tenant(db, t.id):
+            seed_demo(db, u)
+            db.flush()
+            p = db.scalar(select(Project).limit(1))
+            v = create_version(db, p, "Wersja do porównania", u.id)
+            db.add(Offer(project_id=p.id, version_id=v.id, number=f"{p.number}/O1", kind="detailed",
+                         currency="PLN", language="pl", net=Decimal(v.totals["net"]),
+                         gross=Decimal(v.totals["gross"])))
+            db.commit()
     eng.dispose()
     con = sqlite3.connect(f)
     con.execute("UPDATE material_prices SET purchase_price = 12.345678 WHERE id = (SELECT MIN(id) FROM material_prices)")
@@ -60,7 +66,9 @@ def test_transfer_verified_and_idempotent(source, scratch_db, tmp_path):
     eng = create_engine(scratch_db)
     with eng.begin() as c:
         from app.models import Client
-        new_id = c.scalar(Client.__table__.insert().values(name="Nowy").returning(Client.__table__.c.id))
+        tid = c.scalar(text("SELECT id FROM tenants LIMIT 1"))
+        new_id = c.scalar(Client.__table__.insert().values(name="Nowy", tenant_id=tid)
+                          .returning(Client.__table__.c.id))
         assert new_id > c.scalar(text("SELECT MAX(id) FROM clients WHERE name <> 'Nowy'"))
         c.execute(text("DELETE FROM clients WHERE id = :i"), {"i": new_id})
     eng.dispose()

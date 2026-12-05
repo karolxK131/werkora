@@ -47,7 +47,7 @@ from ..services.catalog import (
     refresh_prices,
 )
 from ..services.estimate import calculate_project, project_to_dict, recalc_and_cache
-from ..util import eval_quantity, get_or_404, to_dict
+from ..util import check_ref, eval_quantity, get_or_404, to_dict
 from .settings import SurchargeIn, company, validate_surcharges
 
 router = APIRouter(prefix="/api", tags=["projekty"])
@@ -217,6 +217,24 @@ def apply_template(db: Session, p: Project, t: ProjectTemplate, scale: Decimal |
     return missing
 
 
+def _require_subset(ids, allowed: set, msg: str) -> None:
+    """Identyfikatory spoza projektu (np. innej firmy) = 404 zamiast cichego pominięcia (etap 3b, E3-06)."""
+    extra = set(ids) - allowed
+    if extra:
+        raise HTTPException(404, f"{msg}: {', '.join(map(str, sorted(extra)))}")
+
+
+def _require_member(db: Session, user_id: int) -> None:
+    """Osoba odpowiedzialna musi być aktywnym członkiem aktywnej firmy."""
+    from ..models import TenantMember
+    from ..tenancy import current_tenant
+
+    ok = db.scalar(select(TenantMember.id).where(TenantMember.tenant_id == current_tenant(db),
+                                                 TenantMember.user_id == user_id, TenantMember.active.is_(True)))
+    if ok is None:
+        raise HTTPException(404, "Nie znaleziono użytkownika w tej firmie")
+
+
 @router.post("/projects")
 def create_project(body: ProjectCreate, user: User = Depends(editor), db: Session = Depends(get_db)):
     c = company(db)
@@ -225,6 +243,7 @@ def create_project(body: ProjectCreate, user: User = Depends(editor), db: Sessio
         raise HTTPException(422, f"Nieobsługiwany kraj {body.country}")
     M.require_market(market.code)
     client_id = body.client_id
+    check_ref(db, Client, client_id, "Nie znaleziono klienta")
     if body.new_client:
         cl = Client(**body.new_client.model_dump())
         db.add(cl)
@@ -336,6 +355,8 @@ def update_project(pid: int, body: ProjectUpdate, user: User = Depends(editor), 
         get_or_404(db, Client, data["client_id"], "Nie znaleziono klienta")
     if data.get("preferred_supplier_id"):
         get_or_404(db, Supplier, data["preferred_supplier_id"], "Nie znaleziono dostawcy")
+    if data.get("responsible_id"):
+        _require_member(db, data["responsible_id"])
     if data.get("offer_language") and data["offer_language"] != p.offer_language:
         M.require_language(data["offer_language"])
     changed = {}
@@ -480,6 +501,7 @@ class ReorderIn(BaseModel):
 @router.post("/projects/{pid}/sections/reorder")
 def reorder_sections(pid: int, body: ReorderIn, user: User = Depends(editor), db: Session = Depends(get_db)):
     p = load_project(db, pid)
+    _require_subset(body.ids, {s.id for s in p.sections}, "Sekcje spoza projektu")
     pos = {i: n for n, i in enumerate(body.ids)}
     for s in p.sections:
         s.sort = pos.get(s.id, len(pos) + s.sort)
@@ -638,6 +660,8 @@ def copy_items(pid: int, body: CopyItemsIn, user: User = Depends(editor), db: Se
     if src.currency != dst.currency:
         raise HTTPException(422, "Projekty mają różne waluty – kopiowanie cen między rynkami jest zablokowane")
     data = project_to_dict(src)
+    _require_subset(body.item_ids, {it["id"] for s in data["sections"] for it in s["items"]},
+                    "Pozycje spoza projektu źródłowego")
     n = 0
     for s in data["sections"]:
         for it in s["items"]:
@@ -755,6 +779,8 @@ class RefreshIn(BaseModel):
 def refresh(pid: int, body: RefreshIn, user: User = Depends(editor), db: Session = Depends(get_db)):
     """Świadoma aktualizacja cen z bazy. Przed zmianą zapisywana jest wersja (można wrócić)."""
     p = load_project(db, pid)
+    if body.item_ids:
+        _require_subset(body.item_ids, {it.id for s in p.sections for it in s.items}, "Pozycje spoza projektu")
     V.create_version(db, p, "Automatyczna kopia przed aktualizacją cen", user.id)
     changes = refresh_prices(db, p, set(body.item_ids) if body.item_ids else None)
     touch(db, p, user, "refresh_prices", changes=len(changes))
@@ -812,6 +838,7 @@ def compare(pid: int, a: str, b: str = "current", _: User = Depends(current_user
 
 @router.get("/projects/{pid}/history")
 def history(pid: int, _: User = Depends(current_user), db: Session = Depends(get_db)):
+    load_project(db, pid, include_deleted=True)  # projekt innej firmy = 404, nie pusta lista
     rows = db.execute(select(AuditLog, User.name).outerjoin(User, User.id == AuditLog.user_id)
                       .where(AuditLog.project_id == pid).order_by(AuditLog.ts.desc()).limit(500)).all()
     return [{"ts": a.ts.isoformat(), "user": n, "action": a.action, "entity": a.entity, "entity_id": a.entity_id,
@@ -869,7 +896,7 @@ def cable_calculator(pid: int, body: CableIn, user: User = Depends(current_user)
               "fixings": res.fixings, "terminations": res.terminations, "steps": res.steps}
     if not body.add_to_project:
         return {"result": result}
-    if user.role == "viewer":
+    if user.role_level == "viewer":
         raise HTTPException(403, "Brak uprawnień do edycji")
     sec = next((s for s in p.sections if s.id == body.section_id), None)
     if sec is None:
@@ -887,6 +914,7 @@ def cable_calculator(pid: int, body: CableIn, user: User = Depends(current_user)
     if body.tray_material_id:
         comps.append(material_component(db, get_or_404(db, Material, body.tray_material_id), p,
                                         res.tray_length, Decimal("0"), 2))
+    check_ref(db, Material, body.fixing_material_id, "Nie znaleziono mocowania")  # także gdy 0 sztuk
     if body.fixing_material_id and res.fixings:
         comps.append(material_component(db, get_or_404(db, Material, body.fixing_material_id), p,
                                         Decimal(res.fixings), Decimal("0"), 3))
@@ -951,7 +979,7 @@ def switchboard_calculator(pid: int, body: SwitchboardIn, user: User = Depends(c
                             "elektrycznego – wymaga weryfikacji wg norm i dokumentacji projektowej."}
     if not body.add_to_project:
         return {"result": result}
-    if user.role == "viewer":
+    if user.role_level == "viewer":
         raise HTTPException(403, "Brak uprawnień do edycji")
     sec = next((s for s in p.sections if s.id == body.section_id), None)
     if sec is None:

@@ -4,6 +4,33 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 
 ## [Niewydane]
 
+## [0.4.0] – 2026-12-05 (etap 3 zaakceptowany przez Karola)
+
+### Etap 3b – izolacja firm w bazie (2026-12-05, gałąź `etap-3`)
+
+#### Dodano
+- PostgreSQL Row-Level Security + FORCE na wszystkich tabelach firm i dzienniku (rewizja `f3b4c5d6e7a8`); aktywna firma w `set_config('app.tenant_id', …, true)` dla każdej transakcji.
+- Osobny adres roli właściciela schematu `MIGRATION_DATABASE_URL`; `python -m app.db_roles provision|check` dla roli aplikacji `wyceny_app` (bez SUPERUSER/BYPASSRLS, tylko DML).
+- Kontrola przy starcie (`RLS_CHECK`, w produkcji zawsze `strict`): odmowa startu na roli omijającej RLS lub przy tabeli bez RLS.
+- Generowane testy izolacji wszystkich tras API i eksportów; CI z wariantem PostgreSQL + RLS pod rolą aplikacji.
+- Dokument `TENANCY_AND_AUTH.md`.
+
+#### Naprawiono (bezpieczeństwo)
+- Eksport JSON (`/api/admin/backup`) zwracał dane wszystkich firm i listę wszystkich kont – teraz tylko aktywna firma, jej członkowie, bez skrótów haseł (format `wyceny-backup-2`).
+- Odwołania do obiektów innej firmy w treści żądań były zapisywane bez sprawdzenia (klient projektu, kategoria materiału, kategoria nadrzędna, osoba odpowiedzialna) – teraz 404.
+- Historia projektu i użycie zestawu dla obiektu innej firmy zwracały pustą listę (200) – teraz 404; identyfikatory spoza projektu w zmianie kolejności sekcji, kopiowaniu pozycji i aktualizacji cen – 404 zamiast cichego pominięcia.
+- Zapytania Core o tabele firm (omijające filtr firmy) są blokowane.
+
+### Etap 3a – firmy (2026-12-05, gałąź `etap-3`)
+
+#### Dodano
+- Wiele firm w jednej instalacji: `tenants`, `tenant_members` (role owner/admin/estimator/employee), `tenant_id` we wszystkich danych, unikalności per firma (rewizja `e3a1f0c2b7d9`, z firmą nr 1 z istniejących danych).
+- Filtr firmy w każdym zapytaniu (`app/tenancy.py`), aktywna firma w tokenie, `POST /api/session/tenant`, wybór firmy w nagłówku.
+- Biblioteka startowa nowej firmy bez cen; przykłady DEMO tylko na życzenie; `python -m app.tenants`.
+
+#### Zmieniono
+- Lista i edycja użytkowników dotyczy członków aktywnej firmy; logo firmy wymaga zalogowania.
+
 ## [0.3.0] – 2026-12-05 (etap 2 zaakceptowany przez Karola)
 
 ### Etap 2 – PostgreSQL 18 (2026-12-05, gałąź `etap-2`)

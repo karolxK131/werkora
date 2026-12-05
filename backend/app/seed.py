@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from . import seed_data as S
-from .auth import hash_password, password_problem
+from .auth import default_tenant, hash_password, password_problem
 from .db import SessionLocal
 from .models import (
     Assembly,
@@ -51,7 +51,8 @@ def _category(db: Session, path: str, cache: dict) -> int:
                                                          MaterialCategory.parent_id.is_(parent) if parent is None
                                                          else MaterialCategory.parent_id == parent))
             if c is None:
-                c = MaterialCategory(name=part, parent_id=parent, sort=len(cache))
+                c = MaterialCategory(name=part, parent_id=parent, sort=len(cache),
+                                     catalog_ref="base:category:" + "/".join(path.split("/")[:i + 1]))
                 db.add(c)
                 db.flush()
             cache[key] = c.id
@@ -59,7 +60,8 @@ def _category(db: Session, path: str, cache: dict) -> int:
     return parent
 
 
-def seed_base(db: Session) -> None:
+def seed_globals(db: Session) -> None:
+    """Dane wspólne dla wszystkich firm: rynki."""
     if db.get(Market, "PL"):
         return
     db.add_all([
@@ -68,26 +70,57 @@ def seed_base(db: Session) -> None:
         Market(code="DE", name="Niemcy", currency="EUR", default_vat=Decimal("19"), vat_rates=["19", "7", "0"],
                language="de"),
     ])
+    db.flush()
+
+
+def seed_start(db: Session) -> None:
+    """Biblioteka startowa firmy (D-06 a, Q-2): BEZ cen i bez danych przykładowych.
+
+    Kategorie materiałów, rodzaje prac (stawka 0 – do uzupełnienia), współczynniki trudności i ustawienia
+    z zestawem narzutów. catalog_ref wskazuje źródło w katalogu bazowym (przyszła synchronizacja, W-2).
+    Wymaga aktywnej firmy w sesji (app/tenancy.py)."""
+    if db.scalar(select(CompanySettings)) is not None:
+        return
     for i, (code, name, kind, mult) in enumerate(S.FACTORS):
         db.add(DifficultyFactor(code=code, name=name, kind=kind, multiplier=Decimal(mult), sort=i,
                                 is_demo=code != "standard"))
     cache: dict = {}
-    for code, name, cat, unit, attrs, modules, _pln, _eur in S.MATERIALS:
-        db.add(Material(code=code, name=name, category_id=_category(db, cat, cache), unit=unit, attributes=attrs,
-                        modules=Decimal(modules) if modules else None, vat_rate=Decimal("23")))
+    for path in dict.fromkeys(cat for _c, _n, cat, *_rest in S.MATERIALS):
+        _category(db, path, cache)
     for trade in S.TRADES:
         db.add(LaborTrade(name=trade, market="PL", currency="PLN", hourly_rate=Decimal("0")))
         db.add(LaborTrade(name=trade, market="DE", currency="EUR", hourly_rate=Decimal("0")))
+    db.add(CompanySettings(name="", default_surcharges=SURCHARGE_PRESETS["wykonawczy"]["surcharges"],
+                           payment_terms="Płatność przelewem w terminie 14 dni od daty wystawienia faktury.",
+                           warranty_terms="Gwarancja na wykonane prace: 24 miesiące od daty odbioru.",
+                           exclusions="Oferta nie obejmuje prac budowlanych (tynkowanie, malowanie), dostawy opraw "
+                                      "oświetleniowych dekoracyjnych ani projektu instalacji."))
+    db.flush()
+
+
+def seed_examples(db: Session) -> None:
+    """Przykładowa biblioteka – tylko na życzenie (Q-2): materiały bez cen, normy i zestawy DEMO, szablony.
+
+    Normy i zestawy są oznaczone DEMO (do weryfikacji); ceny materiałów nie są dodawane (to robi seed_demo)."""
+    if db.scalar(select(LaborNorm).limit(1)) is not None:
+        return
+    cache: dict = {}
+    for code, name, cat, unit, attrs, modules, _pln, _eur in S.MATERIALS:
+        db.add(Material(code=code, name=name, category_id=_category(db, cat, cache), unit=unit, attributes=attrs,
+                        modules=Decimal(modules) if modules else None, vat_rate=Decimal("23"),
+                        catalog_ref=f"base:material:{code}"))
     for code, name, cat, unit, h, hd, hvd, trade in S.LABOR_NORMS:
         db.add(LaborNorm(code=code, name=name, category=cat, unit=unit, norm_hours=Decimal(h),
                          hours_difficult=Decimal(hd) if hd else None,
                          hours_very_difficult=Decimal(hvd) if hvd else None, trade_name=trade, is_demo=True,
-                         conditions_note="Czas przykładowy (DEMO) – ustaw własną normę."))
+                         conditions_note="Czas przykładowy (DEMO) – ustaw własną normę.",
+                         catalog_ref=f"base:labor_norm:{code}"))
     db.flush()
     mats = {m.code: m.id for m in db.scalars(select(Material))}
     norms = {n.code: n.id for n in db.scalars(select(LaborNorm))}
     for code, (name, cat, unit, desc, tools, m_list, l_list) in S.ASSEMBLIES.items():
-        a = Assembly(code=code, name=name, category=cat, unit=unit, description=desc, tools=tools, is_demo=True)
+        a = Assembly(code=code, name=name, category=cat, unit=unit, description=desc, tools=tools, is_demo=True,
+                     catalog_ref=f"base:assembly:{code}")
         for i, (mc, q, w) in enumerate(m_list):
             a.materials.append(AssemblyMaterial(material_id=mats[mc], quantity=Decimal(q), waste_pct=Decimal(w),
                                                 sort=i))
@@ -99,12 +132,14 @@ def seed_base(db: Session) -> None:
                                data={"sections": [{"name": s, "items": [{"assembly": c, "quantity": str(q)}
                                                                          for c, q in items]}
                                                   for s, items in sections.items()]}))
-    db.add(CompanySettings(id=1, name="", default_surcharges=SURCHARGE_PRESETS["wykonawczy"]["surcharges"],
-                           payment_terms="Płatność przelewem w terminie 14 dni od daty wystawienia faktury.",
-                           warranty_terms="Gwarancja na wykonane prace: 24 miesiące od daty odbioru.",
-                           exclusions="Oferta nie obejmuje prac budowlanych (tynkowanie, malowanie), dostawy opraw "
-                                      "oświetleniowych dekoracyjnych ani projektu instalacji."))
     db.flush()
+
+
+def seed_base(db: Session) -> None:
+    """Dotychczasowy katalog instalacji lokalnej: rynki + biblioteka startowa + przykłady (w aktywnej firmie)."""
+    seed_globals(db)
+    seed_start(db)
+    seed_examples(db)
 
 
 def ensure_admin(db: Session, email: str, password: str, name: str = "Administrator",
@@ -150,7 +185,7 @@ def seed_demo(db: Session, user: User | None = None) -> Project | None:
     db.add(client)
     db.flush()
     lf, cf = factors(db)
-    c = db.get(CompanySettings, 1)
+    c = db.scalar(select(CompanySettings))
     p = Project(number=next_number(db, c.project_number_prefix or "W"),
                 name="DEMO – Dom jednorodzinny 150 m²", client_id=client.id, country="PL", currency="PLN",
                 vat_rate=Decimal("8"), object_type="Dom jednorodzinny", installation_type="Instalacja elektryczna kompletna",
@@ -199,6 +234,9 @@ def main() -> None:
     ap.add_argument("--password-file", help="zapisz wygenerowane hasło do pliku (poza repozytorium)")
     ap.add_argument("--admin-name", default="Administrator")
     ap.add_argument("--demo", action="store_true", help="dodaj dane DEMO i projekt testowy")
+    ap.add_argument("--examples", action="store_true",
+                    help="wczytaj przykładową bibliotekę (materiały bez cen, normy i zestawy DEMO)")
+    ap.add_argument("--company-name", default="Moja firma", help="nazwa pierwszej firmy")
     a = ap.parse_args()
     from .config import settings
     if settings.is_production:
@@ -212,16 +250,25 @@ def main() -> None:
     if a.admin_password and (problem := password_problem(a.admin_password)):
         raise SystemExit(problem)
     password = a.admin_password or generate_password()
+    from .tenants import create_tenant
+    from .tenancy import use_tenant
     db = SessionLocal()
     try:
-        seed_base(db)
+        seed_globals(db)
         existed = db.scalar(select(User).where(User.email == a.admin_email.lower())) is not None
         u = ensure_admin(db, a.admin_email, password, a.admin_name, must_change_password=a.generate_password)
-        if a.demo:
-            p = seed_demo(db, u)
-            if p:
-                print(f"Projekt testowy: {p.number} – netto {p.total_net} PLN")
-        db.commit()
+        tid = default_tenant(db, u)
+        if tid is None:
+            # D-07 b: w produkcji bez przykładów, chyba że świadomie --examples; lokalnie jak dotąd (z przykładami)
+            t = create_tenant(db, a.company_name, u, examples=a.examples or (a.demo and not settings.is_production))
+            tid = t.id
+        with use_tenant(db, tid):
+            if a.demo:
+                seed_examples(db)
+                p = seed_demo(db, u)
+                if p:
+                    print(f"Projekt testowy: {p.number} – netto {p.total_net} PLN")
+            db.commit()
         if existed:
             print(f"Konto {a.admin_email} już istnieje – hasło bez zmian.")
         elif a.generate_password:

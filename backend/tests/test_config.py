@@ -10,7 +10,7 @@ KEY = "k" * 40
 @pytest.fixture()
 def env(monkeypatch):
     monkeypatch.setenv("WYCENY_NO_DOTENV", "1")
-    for k in ("APP_ENV", "SECRET_KEY", "DATABASE_URL", "ENABLED_MARKETS", "CORS_ORIGINS", "TOKEN_HOURS",
+    for k in ("APP_ENV", "SECRET_KEY", "DATABASE_URL", "MIGRATION_DATABASE_URL", "RLS_CHECK", "ENABLED_MARKETS", "CORS_ORIGINS", "TOKEN_HOURS",
               "BACKUP_KEEP", "ALLOW_SQLITE_IN_PRODUCTION"):
         monkeypatch.delenv(k, raising=False)
     return monkeypatch

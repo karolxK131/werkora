@@ -147,11 +147,25 @@ def _target_rows(conn) -> dict[str, int]:
 
 # ---------------------------------------------------------------- weryfikacja (E2-04)
 
+def _tenant_ids(session: Session) -> list:
+    from .models import Tenant
+    return list(session.scalars(select(Tenant.id).order_by(Tenant.id)))
+
+
 def _engine_results(session: Session) -> dict:
+    from .tenancy import use_tenant
+
+    out: dict[str, Any] = {"projects": {}, "versions": {}}
+    for tid in _tenant_ids(session):
+        with use_tenant(session, tid):
+            _engine_results_tenant(session, out)
+    return out
+
+
+def _engine_results_tenant(session: Session, out: dict) -> None:
     from .models import Project, ProjectVersion
     from .services.estimate import calculate_data, calculate_project
 
-    out: dict[str, Any] = {"projects": {}, "versions": {}}
     for p in session.scalars(select(Project).order_by(Project.id)):
         r, rj = calculate_project(p)
         items = {}
@@ -168,7 +182,6 @@ def _engine_results(session: Session) -> dict:
                                       "cost": str(r.cost_total), "hours": str(r.labor_hours),
                                       "stored_totals_sha256": hashlib.sha256(json.dumps(
                                           v.totals, sort_keys=True, default=str).encode()).hexdigest()}
-    return out
 
 
 def _offer_pdfs(session: Session, limit: int = 20) -> dict[str, str]:
@@ -177,15 +190,19 @@ def _offer_pdfs(session: Session, limit: int = 20) -> dict[str, str]:
     from .models import Offer, ProjectVersion
     from .routers.offers import OfferIn, _render
 
+    from .tenancy import use_tenant
+
     old = rl_config.invariant
     rl_config.invariant = 1  # PDF bez dat i losowych identyfikatorów → porównanie bajt po bajcie
     try:
         out = {}
-        for o in session.scalars(select(Offer).order_by(Offer.id).limit(limit)):
-            v = session.get(ProjectVersion, o.version_id)
-            pdf = _render(session, o, v, OfferIn(kind=o.kind))
-            out[str(o.id)] = hashlib.sha256(pdf).hexdigest()
-        session.rollback()  # _render może dopisać domyślne ustawienia firmy – nic nie zapisujemy
+        for tid in _tenant_ids(session):
+            with use_tenant(session, tid):
+                for o in session.scalars(select(Offer).order_by(Offer.id).limit(limit)):
+                    v = session.get(ProjectVersion, o.version_id)
+                    pdf = _render(session, o, v, OfferIn(kind=o.kind))
+                    out[str(o.id)] = hashlib.sha256(pdf).hexdigest()
+                session.rollback()  # _render może dopisać domyślne ustawienia firmy – nic nie zapisujemy
         return out
     finally:
         rl_config.invariant = old

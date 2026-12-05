@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import operator
+import uuid
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -57,6 +58,8 @@ def jsonable(v: Any) -> Any:
         return v.isoformat()
     if isinstance(v, bytes):
         return None
+    if isinstance(v, uuid.UUID):
+        return str(v)
     return v
 
 
@@ -70,6 +73,13 @@ def columns(model) -> list[str]:
 
 def to_dict(obj, exclude: tuple[str, ...] = ()) -> dict[str, Any]:
     return {c: jsonable(getattr(obj, c)) for c in columns(type(obj)) if c not in exclude}
+
+
+def check_ref(db, model, id_, msg="Nie znaleziono"):
+    """Odwołanie z treści żądania (np. client_id) musi wskazywać obiekt AKTYWNEJ firmy (etap 3b, E3-06).
+    db.get przechodzi przez filtr firmy, więc obiekt innej firmy = 404 (zamiast cichego zapisu klucza obcego)."""
+    if id_ is not None:
+        get_or_404(db, model, id_, msg)
 
 
 def get_or_404(db, model, id_, msg="Nie znaleziono"):

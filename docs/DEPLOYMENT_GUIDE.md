@@ -53,6 +53,31 @@ Kopia bazy SQLite na dev/staging (nigdy produkcja, D-07 b): najpierw kopia pliku
 Skrypt odmówi dla `APP_ENV=production`, niepustej bazy i nieaktualnego schematu; wynik w
 `raport/migration_report.md`. Ograniczenia CHECK i indeksy trigramowe istnieją tylko w PostgreSQL.
 
+## 2b. Firmy (od etapu 3)
+
+```bash
+python -m app.tenants list
+python -m app.tenants create --name "Firma X" --owner wlasciciel@firma.pl [--examples]
+python -m app.tenants add-member --tenant <uuid> --email osoba@firma.pl --role estimator
+```
+
+Nowa firma dostaje bibliotekę startową bez cen; `--examples` dodaje przykłady oznaczone DEMO.
+Rejestracja firm przez stronę i zaproszenia e-mail – etap 4.
+
+**PostgreSQL – role i RLS (etap 3b, szczegóły: TENANCY_AND_AUTH.md §4–5):**
+
+```bash
+export MIGRATION_DATABASE_URL=postgresql+psycopg://wyceny_owner:HASLO@host/wyceny   # właściciel schematu
+python -m app.migrate                                                              # schemat + polityki RLS
+python -m app.db_roles provision --password-file /etc/wyceny/app-db-password        # rola wyceny_app
+export DATABASE_URL=postgresql+psycopg://wyceny_app:HASLO@host/wyceny              # serwer API
+python -m app.db_roles check                                                       # kod 0 = izolacja OK
+```
+
+W produkcji aplikacja nie wystartuje na roli SUPERUSER/BYPASSRLS ani przy tabeli firmy bez RLS.
+Programista z `docker-compose.dev.yml` (rola `wyceny` = superużytkownik) zobaczy ostrzeżenie w logu –
+pełny wariant z RLS: ustaw oba adresy jak wyżej (testy przechodzą wtedy w trybie RLS, jak w CI).
+
 ## 3. Wariant B – serwer z PostgreSQL (procedura docelowa, etap 6)
 
 1. Kopia/punkt odtworzenia: potwierdź, że archiwizacja WAL działa i ostatnia kopia bazowa przeszła
