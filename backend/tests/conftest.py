@@ -75,9 +75,19 @@ def database():
     yield
 
 
+class HeaderClient(TestClient):
+    """Klient testów z nagłówkiem Bearer: nie przechowuje cookie sesji (inaczej jeden wspólny klient
+    „pamiętałby” ostatnie logowanie). Testy cookie i CSRF używają zwykłego TestClient (test_sessions.py)."""
+
+    def request(self, *args, **kwargs):
+        r = super().request(*args, **kwargs)
+        self.cookies.clear()
+        return r
+
+
 @pytest.fixture(scope="session")
 def client():
-    return TestClient(app)
+    return HeaderClient(app)
 
 
 @pytest.fixture(scope="session")

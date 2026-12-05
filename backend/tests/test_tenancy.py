@@ -91,20 +91,21 @@ def test_switch_tenant_and_membership_check(client, second):
     assert body["user"]["tenant_id"] == str(TENANT["id"])  # pierwsza firma domyślnie
     r = client.post("/api/session/tenant", headers=h, json={"tenant_id": str(second["id"])})
     assert r.status_code == 200 and r.json()["user"]["tenant_role"] == "estimator"
-    hb = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    hb = h  # etap 4a: zmiana firmy w tej samej sesji (bez nowego tokenu)
     assert client.get("/api/auth/me", headers=hb).json()["tenant_id"] == str(second["id"])
     # w firmie B administrator testowy jest tylko kosztorysantem – brak dostępu do ustawień firmy
     assert client.put("/api/settings/company", headers=hb, json={}).status_code == 403
     # przełączenie na firmę bez członkostwa = 404
     assert client.post("/api/session/tenant", headers=h,
                        json={"tenant_id": "00000000-0000-0000-0000-000000000000"}).status_code == 404
+    assert client.get("/api/auth/me", headers=h).json()["tenant_id"] == str(second["id"])  # bez zmiany
 
 
 def test_removed_membership_blocks_token_immediately(client, second):
     from app.models import TenantMember, User
     body, h = _login(client, *ADMIN)
-    r = client.post("/api/session/tenant", headers=h, json={"tenant_id": str(second["id"])})
-    hb = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    assert client.post("/api/session/tenant", headers=h, json={"tenant_id": str(second["id"])}).status_code == 200
+    hb = h
     with SessionLocal() as db:
         uid = db.scalar(select(User.id).where(User.email == ADMIN[0]))
         m = db.scalar(select(TenantMember).where(TenantMember.user_id == uid, TenantMember.tenant_id == second["id"]))

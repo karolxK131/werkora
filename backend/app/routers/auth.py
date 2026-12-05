@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -10,17 +10,21 @@ from ..auth import (
     ROLE_FROM_LEGACY,
     admin,
     audit,
-    create_token,
+    clear_session_cookies,
+    create_session,
+    current_session,
     current_user,
+    end_sessions,
+    set_session_cookies,
     default_tenant,
     memberships,
     hash_password,
     password_problem,
     verify_password,
 )
-from ..config import FIRST_LOGIN_FILE
+from ..config import FIRST_LOGIN_FILE, settings
 from ..db import get_db
-from ..models import Tenant, TenantMember, User
+from ..models import Tenant, TenantMember, User, UserSession
 from ..util import get_or_404, to_dict
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -54,15 +58,28 @@ def remove_first_login_file(email: str) -> None:
         pass
 
 
-def _token_response(db: Session, u: User, tenant_id) -> dict:
+def _session_response(db: Session, u: User, tenant_id, request: Request, response: Response,
+                      session: UserSession | None = None) -> dict:
+    """Nowa sesja (albo zmiana firmy w istniejącej) + cookie. Token w treści – tylko APP_ENV=test."""
+    token = None
+    if session is None:
+        token, session = create_session(db, u, tenant_id, request)
+        set_session_cookies(response, token, session)
+    else:
+        session.tenant_id = tenant_id
+    db.commit()
     u.tenant_id = tenant_id
     m = next((m for m in memberships(db, u) if m.tenant_id == tenant_id), None)
     u.tenant_role = m.role if m else None
-    return {"access_token": create_token(u, tenant_id), "token_type": "bearer", "user": me_out(db, u)}
+    out = {"user": me_out(db, u), "csrf_token": session.csrf_token}
+    if token and settings.app_env == "test":
+        out.update(access_token=token, token_type="bearer")
+    return out
 
 
 @router.post("/login")
-def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+def login(request: Request, response: Response, form: OAuth2PasswordRequestForm = Depends(),
+          db: Session = Depends(get_db)):
     u = db.scalar(select(User).where(User.email == form.username.strip().lower()))
     if not u or not u.active or not verify_password(form.password, u.password_hash):
         raise HTTPException(401, "Nieprawidłowy e-mail lub hasło")
@@ -71,7 +88,26 @@ def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get
         audit(db, u, "force_password_change", "user", u.id, reason="known_default_password")
     audit(db, u, "login", "user", u.id)
     db.commit()
-    return _token_response(db, u, default_tenant(db, u))
+    return _session_response(db, u, default_tenant(db, u), request, response)
+
+
+@router.post("/logout")
+def logout(response: Response, s: UserSession = Depends(current_session), db: Session = Depends(get_db)):
+    """Wylogowanie: sesja usunięta w bazie (token przestaje działać także poza tą przeglądarką)."""
+    db.delete(s)
+    db.commit()
+    clear_session_cookies(response)
+    return {"ok": True}
+
+
+@router.post("/logout-all")
+def logout_all(response: Response, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Wylogowanie ze wszystkich urządzeń (np. po zgubieniu telefonu)."""
+    n = end_sessions(db, user.id)
+    audit(db, user, "logout_all", "user", user.id, sessions=n)
+    db.commit()
+    clear_session_cookies(response)
+    return {"ok": True, "ended": n}
 
 
 @router.get("/me")
@@ -84,12 +120,13 @@ class TenantSwitch(BaseModel):
 
 
 @session_router.post("/tenant")
-def switch_tenant(body: TenantSwitch, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Zmiana aktywnej firmy: tylko na firmę, do której konto ma aktywne członkostwo."""
+def switch_tenant(body: TenantSwitch, request: Request, response: Response, user: User = Depends(current_user),
+                  s: UserSession = Depends(current_session), db: Session = Depends(get_db)):
+    """Zmiana aktywnej firmy w bieżącej sesji: tylko na firmę, do której konto ma aktywne członkostwo."""
     target = next((m for m in memberships(db, user) if str(m.tenant_id) == body.tenant_id.strip().lower()), None)
     if target is None:
         raise HTTPException(404, "Nie znaleziono firmy")
-    return _token_response(db, user, target.tenant_id)
+    return _session_response(db, user, target.tenant_id, request, response, session=s)
 
 
 class PasswordChange(BaseModel):
@@ -98,7 +135,8 @@ class PasswordChange(BaseModel):
 
 
 @router.post("/change-password")
-def change_password(body: PasswordChange, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def change_password(body: PasswordChange, request: Request, response: Response, user: User = Depends(current_user),
+                    db: Session = Depends(get_db)):
     if not verify_password(body.old_password, user.password_hash):
         raise HTTPException(400, "Błędne obecne hasło")
     if body.new_password == body.old_password:
@@ -107,11 +145,12 @@ def change_password(body: PasswordChange, user: User = Depends(current_user), db
         raise HTTPException(400, problem)
     user.password_hash = hash_password(body.new_password)
     user.must_change_password = False
-    user.token_version = (user.token_version or 0) + 1  # wylogowuje inne sesje tego konta
+    user.token_version = (user.token_version or 0) + 1
+    end_sessions(db, user.id)  # wylogowuje wszystkie sesje konta; ta przeglądarka dostaje nową
     remove_first_login_file(user.email)
     audit(db, user, "change_password", "user", user.id)
     db.commit()
-    return {"ok": True, **_token_response(db, user, user.tenant_id or default_tenant(db, user))}
+    return {"ok": True, **_session_response(db, user, user.tenant_id or default_tenant(db, user), request, response)}
 
 
 class UserIn(BaseModel):

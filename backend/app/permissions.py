@@ -84,6 +84,8 @@ EMPLOYEE_ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/auth/me"): PASS,
     ("POST", "/api/auth/change-password"): PASS,
     ("POST", "/api/session/tenant"): PASS,
+    ("POST", "/api/auth/logout"): PASS,
+    ("POST", "/api/auth/logout-all"): PASS,
     # słowniki bez kwot
     ("GET", "/api/markets"): PASS,
     ("GET", "/api/app-config"): PASS,

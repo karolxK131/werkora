@@ -1,33 +1,43 @@
-"""Logowanie (JWT) i kontrola dostępu oparta na rolach."""
+"""Logowanie (sesje po stronie serwera, etap 4a E4-01) i kontrola dostępu oparta na rolach.
+
+Przeglądarka: cookie ``wyceny_session`` (HttpOnly, SameSite=Lax, Secure w produkcji) z losowym tokenem;
+w bazie tylko skrót SHA-256 (``user_sessions``). Operacje zmieniające dane wymagają nagłówka
+``X-CSRF-Token`` zgodnego z tokenem CSRF sesji (cookie ``wyceny_csrf`` czytane przez interfejs).
+Nagłówek ``Authorization: Bearer <token sesji>`` jest przyjmowany dla klientów spoza przeglądarki
+(bez CSRF – nie jest wysyłany automatycznie); token w treści odpowiedzi logowania wydawany jest tylko
+w środowisku testowym (APP_ENV=test).
+"""
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import hashlib
+import hmac
+import secrets
+
 import bcrypt
-import jwt
-from fastapi import Depends, HTTPException, Request, status
-from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy import select
+from fastapi import Depends, HTTPException, Request, Response, status
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from .config import settings
 from .db import get_db
-from .models import AuditLog, Tenant, TenantMember, User
+from .models import AuditLog, Tenant, TenantMember, User, UserSession
 from .tenancy import set_tenant
 
-SECRET_KEY = settings.secret_key
-ALGO = "HS256"
 TOKEN_HOURS = settings.token_hours
-
-oauth2 = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+SESSION_COOKIE = "wyceny_session"
+CSRF_COOKIE = "wyceny_csrf"
+CSRF_HEADER = "X-CSRF-Token"
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 # Hasła, które były publicznie zapisane w skryptach lub dokumentacji (E1-05). Logowanie takim hasłem
 # wymusza jego zmianę; nie można też ustawić ich jako nowego hasła.
 KNOWN_DEFAULT_PASSWORDS = {"Admin12345"}
 MIN_PASSWORD_LEN = 10
 # Ścieżki dostępne, gdy konto ma wymuszoną zmianę hasła.
-PASSWORD_CHANGE_PATHS = {"/api/auth/me", "/api/auth/change-password"}
+PASSWORD_CHANGE_PATHS = {"/api/auth/me", "/api/auth/change-password", "/api/auth/logout", "/api/auth/logout-all"}
 PASSWORD_CHANGE_REQUIRED = "Wymagana zmiana hasła przed dalszą pracą"
 
 
@@ -69,32 +79,91 @@ def default_tenant(db: Session, user: User):
     return ms[0].tenant_id if ms else None
 
 
-def create_token(user: User, tenant_id=None) -> str:
-    exp = datetime.now(timezone.utc) + timedelta(hours=TOKEN_HOURS)
-    payload = {"sub": str(user.id), "tv": user.token_version or 0, "exp": exp}
-    if tenant_id:
-        payload["tid"] = str(tenant_id)
-    return jwt.encode(payload, SECRET_KEY, algorithm=ALGO)
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
-def current_user(request: Request, token: str = Depends(oauth2), db: Session = Depends(get_db)) -> User:
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGO])
-    except jwt.PyJWTError:
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def create_session(db: Session, user: User, tenant_id, request: Request | None = None) -> tuple[str, UserSession]:
+    """Nowa sesja: zwraca (token jawny – tylko do cookie, sesja). W bazie zostaje skrót tokenu."""
+    token = secrets.token_urlsafe(32)
+    db.execute(delete(UserSession).where(UserSession.expires_at < _now()))  # sprzątanie wygasłych
+    s = UserSession(token_hash=_hash(token), csrf_token=secrets.token_urlsafe(24), user_id=user.id,
+                    tenant_id=tenant_id, token_version=user.token_version or 0,
+                    expires_at=_now() + timedelta(hours=TOKEN_HOURS),
+                    user_agent=(request.headers.get("user-agent", "") if request else "")[:200])
+    db.add(s)
+    db.flush()
+    return token, s
+
+
+def set_session_cookies(response: Response, token: str, s: UserSession) -> None:
+    max_age = TOKEN_HOURS * 3600
+    secure = settings.is_production
+    response.set_cookie(SESSION_COOKIE, token, max_age=max_age, httponly=True, samesite="lax", secure=secure, path="/")
+    response.set_cookie(CSRF_COOKIE, s.csrf_token, max_age=max_age, httponly=False, samesite="lax", secure=secure,
+                        path="/")
+
+
+def clear_session_cookies(response: Response) -> None:
+    for name in (SESSION_COOKIE, CSRF_COOKIE):
+        response.delete_cookie(name, path="/")
+
+
+def end_sessions(db: Session, user_id: int, tenant_id=None, except_id: int | None = None) -> int:
+    """Usuwa sesje konta (opcjonalnie tylko w danej firmie, z pominięciem bieżącej)."""
+    stmt = delete(UserSession).where(UserSession.user_id == user_id)
+    if tenant_id is not None:
+        stmt = stmt.where(UserSession.tenant_id == tenant_id)
+    if except_id is not None:
+        stmt = stmt.where(UserSession.id != except_id)
+    return db.execute(stmt).rowcount or 0
+
+
+def _token_from(request: Request) -> tuple[str | None, bool]:
+    """(token, czy z cookie). Nagłówek Bearer ma pierwszeństwo (klienci spoza przeglądarki, testy)."""
+    h = request.headers.get("authorization", "")
+    if h.lower().startswith("bearer "):
+        return h[7:].strip(), False
+    return request.cookies.get(SESSION_COOKIE), True
+
+
+def current_session(request: Request, db: Session = Depends(get_db)) -> UserSession:
+    token, from_cookie = _token_from(request)
+    if not token:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Zaloguj się", headers={"WWW-Authenticate": "Bearer"})
+    s = db.scalar(select(UserSession).where(UserSession.token_hash == _hash(token)))
+    if s is None or s.expires_at <= _now():
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sesja wygasła – zaloguj się ponownie")
-    user = db.get(User, int(payload["sub"]))
+    if from_cookie and request.method not in SAFE_METHODS:
+        sent = request.headers.get(CSRF_HEADER, "")
+        if not sent or not hmac.compare_digest(sent, s.csrf_token):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Brak lub błędny token CSRF – odśwież stronę")
+    if (_now() - s.last_seen_at).total_seconds() > 300:
+        s.last_seen_at = _now()
+        db.commit()
+    return s
+
+
+def current_user(request: Request, s: UserSession = Depends(current_session), db: Session = Depends(get_db)) -> User:
+    user = db.get(User, s.user_id)
     if user is None or not user.active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Nieaktywne konto")
-    if payload.get("tv", 0) != (user.token_version or 0):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sesja unieważniona (zmiana hasła) – zaloguj się ponownie")
+    if s.token_version != (user.token_version or 0):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sesja unieważniona (zmiana hasła lub uprawnień) – "
+                                                          "zaloguj się ponownie")
+    user.session_id = s.id
     if user.must_change_password and request.url.path not in PASSWORD_CHANGE_PATHS:
         raise HTTPException(status.HTTP_403_FORBIDDEN, PASSWORD_CHANGE_REQUIRED)
-    # Aktywna firma: z tokenu, sprawdzana z członkostwem przy KAŻDYM żądaniu (odebranie dostępu działa od razu)
+    # Aktywna firma: z sesji, sprawdzana z członkostwem przy KAŻDYM żądaniu (odebranie dostępu działa od razu)
     user.tenant_id, user.tenant_role, user.role_level = None, None, None
-    tid = payload.get("tid")
+    tid = s.tenant_id
     if tid:
         m = db.scalar(select(TenantMember).join(Tenant).where(
-            TenantMember.user_id == user.id, TenantMember.tenant_id == _uuid(tid),
+            TenantMember.user_id == user.id, TenantMember.tenant_id == tid,
             TenantMember.active.is_(True), Tenant.status == "active"))
         if m is None:
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Brak dostępu do tej firmy – zaloguj się ponownie")
@@ -107,15 +176,7 @@ def current_user(request: Request, token: str = Depends(oauth2), db: Session = D
     return user
 
 
-TENANTLESS_PATHS = PASSWORD_CHANGE_PATHS | {"/api/session/tenant"}
-
-
-def _uuid(v):
-    import uuid
-    try:
-        return uuid.UUID(str(v))
-    except ValueError:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Nieprawidłowy token") from None
+TENANTLESS_PATHS = PASSWORD_CHANGE_PATHS | {"/api/session/tenant", "/api/auth/logout", "/api/auth/logout-all"}
 
 
 EDITOR_ROLES = ("admin", "estimator")  # poziomy (role_level) – zgodność z kodem sprzed etapu 4
