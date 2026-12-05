@@ -219,8 +219,11 @@ def main() -> None:
             msg = (f"Pierwsze logowanie: {a.admin_email}\nHasło startowe: {password}\n"
                    "Program poprosi o zmianę hasła przy pierwszym logowaniu. Po zmianie to hasło przestaje działać.\n")
             if a.password_file:
+                # Hasło tylko w pliku (start.bat pokazuje go w oknie), nigdy w logu.
                 Path(a.password_file).write_text(msg, encoding="utf-8")
-            print(msg)
+                print(f"Hasło startowe konta {a.admin_email} zapisano w pliku {a.password_file}.")
+            else:
+                print(msg)
         print("Gotowe.")
     finally:
         db.close()

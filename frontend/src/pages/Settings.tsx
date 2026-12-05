@@ -2,7 +2,7 @@ import { Alert, Badge, Button, Card, ColorInput, FileButton, Group, Image, Modal
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useMe } from '../App'
-import { api, download, fmtDateTime, getToken, notifyError, notifyOk } from '../api'
+import { api, download, fmtDateTime, getToken, notifyError, notifyOk, setToken } from '../api'
 import { SurchargeEditor } from './project/SettingsTab'
 
 function Company({ isAdmin }: { isAdmin: boolean }) {
@@ -202,8 +202,9 @@ function Account() {
       <Button
         onClick={async () => {
           try {
-            await api('/auth/change-password', { body: f })
-            notifyOk('Zmieniono hasło')
+            const r = await api<{ access_token: string }>('/auth/change-password', { body: f })
+            setToken(r.access_token) // pozostałe sesje tego konta zostały wylogowane
+            notifyOk('Zmieniono hasło. Inne sesje tego konta zostały wylogowane.')
             setF({ old_password: '', new_password: '' })
           } catch (e) {
             notifyError(e)

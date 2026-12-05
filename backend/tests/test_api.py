@@ -265,6 +265,7 @@ def test_viewer_cannot_edit(client, auth):
     r = client.post("/api/auth/change-password", headers=h,
                     json={"old_password": "Viewer1234", "new_password": "Viewer-Nowe-2026"})
     assert r.status_code == 200, r.text
+    h = {"Authorization": f"Bearer {r.json()['access_token']}"}
     assert client.get("/api/projects", headers=h).status_code == 200
     assert client.post("/api/projects", headers=h, json={"name": "x"}).status_code == 403
 

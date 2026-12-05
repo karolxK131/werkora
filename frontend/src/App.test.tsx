@@ -41,3 +41,15 @@ describe('wymuszona zmiana hasła (E1-05)', () => {
     expect(await screen.findByText(/publicznie znane/i)).toBeTruthy()
   })
 })
+
+describe('zmiana hasła zapisuje nowy token (sesje unieważniane)', () => {
+  it('po udanej zmianie zapisuje access_token z odpowiedzi', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true, access_token: 'nowy-token' }), { status: 200, headers: { 'Content-Type': 'application/json' } })))
+    renderApp(<ForcePasswordChange email="a@b.pl" />)
+    fireEvent.change(screen.getByLabelText(/obecne hasło/i), { target: { value: 'Stare-1234' } })
+    fireEvent.change(screen.getByLabelText(/^nowe hasło/i), { target: { value: 'Nowe-Haslo-2026' } })
+    fireEvent.change(screen.getByLabelText(/powtórz/i), { target: { value: 'Nowe-Haslo-2026' } })
+    fireEvent.click(screen.getByRole('button', { name: /zmień hasło/i }))
+    await waitFor(() => expect(localStorage.getItem('wyceny_token')).toBe('nowy-token'))
+  })
+})

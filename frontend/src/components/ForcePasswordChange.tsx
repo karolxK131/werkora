@@ -20,7 +20,10 @@ export default function ForcePasswordChange({ email }: { email: string }) {
     }
     setLoading(true)
     try {
-      await api('/auth/change-password', { body: { old_password: f.old_password, new_password: f.new_password } })
+      const r = await api<{ access_token: string }>('/auth/change-password', {
+        body: { old_password: f.old_password, new_password: f.new_password },
+      })
+      setToken(r.access_token) // poprzednie sesje są unieważniane po zmianie hasła
       await qc.invalidateQueries()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))

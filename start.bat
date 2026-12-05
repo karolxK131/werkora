@@ -1,7 +1,7 @@
 @echo off
 setlocal
 rem Uruchomienie lokalne na Windows (baza SQLite, bez PostgreSQL i bez Node.js). Wymaga Pythona 3.12.
-rem Przy kazdym starcie: konfiguracja (.env), kopia zapasowa bazy, migracje, uruchomienie.
+rem Przy kazdym starcie: konfiguracja (.env), kopia bazy i migracje (python -m app.migrate), uruchomienie.
 cd /d "%~dp0backend"
 py -3.12 --version >nul 2>&1
 if errorlevel 1 (
@@ -24,15 +24,16 @@ if errorlevel 1 ( echo BLAD konfiguracji backend\.env & pause & exit /b 1 )
 set FIRST=0
 if not exist wyceny.db set FIRST=1
 
+rem Migracje: osobne polecenie (kopia bazy z weryfikacja + blokada + alembic upgrade head).
+rem Przy bledzie kopii albo migracji program sie nie uruchamia, a baza zostaje bez zmian.
 if "%FIRST%"=="0" (
-  echo Kopia zapasowa bazy przed aktualizacja...
+  echo Kopia zapasowa bazy...
   python -m app.backup create --reason start
-  if errorlevel 1 ( echo BLAD kopii zapasowej - aktualizacja wstrzymana, baza bez zmian & pause & exit /b 1 )
+  if errorlevel 1 ( echo BLAD kopii zapasowej - program nie zostal uruchomiony, baza bez zmian & pause & exit /b 1 )
 )
-
-echo Aktualizacja struktury bazy (migracje)...
-python -m alembic upgrade head >> start.log 2>&1
-if errorlevel 1 ( echo BLAD migracji - kopia bazy sprzed aktualizacji jest w backend\backups. Zobacz start.log & pause & exit /b 1 )
+echo Sprawdzanie i aktualizacja struktury bazy...
+python -m app.migrate --no-backup
+if errorlevel 1 ( echo BLAD aktualizacji bazy - szczegoly powyzej. Kopia sprzed zmian jest w backend\backups & pause & exit /b 1 )
 
 if "%FIRST%"=="1" (
   python -m app.seed --admin-email admin@example.com --generate-password --password-file pierwsze-logowanie.txt --demo >> start.log 2>&1
@@ -41,7 +42,7 @@ if "%FIRST%"=="1" (
 if exist pierwsze-logowanie.txt (
   echo.
   type pierwsze-logowanie.txt
-  echo Plik z haslem startowym: backend\pierwsze-logowanie.txt - usun go po pierwszym logowaniu.
+  echo Plik z haslem startowym: backend\pierwsze-logowanie.txt - zostanie usuniety po zmianie hasla.
   echo.
 )
 

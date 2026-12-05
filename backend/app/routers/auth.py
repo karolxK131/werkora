@@ -14,6 +14,7 @@ from ..auth import (
     password_problem,
     verify_password,
 )
+from ..config import FIRST_LOGIN_FILE
 from ..db import get_db
 from ..models import User
 from ..util import get_or_404, to_dict
@@ -22,7 +23,17 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 def user_out(u: User) -> dict:
-    return to_dict(u, exclude=("password_hash",))
+    return to_dict(u, exclude=("password_hash", "token_version"))
+
+
+def remove_first_login_file(email: str) -> None:
+    """Hasło startowe przestaje działać po zmianie – usuwamy też plik, w którym je zapisano."""
+    f = FIRST_LOGIN_FILE
+    try:
+        if f.is_file() and email.lower() in f.read_text(encoding="utf-8").lower():
+            f.unlink()
+    except OSError:
+        pass
 
 
 @router.post("/login")
@@ -58,9 +69,11 @@ def change_password(body: PasswordChange, user: User = Depends(current_user), db
         raise HTTPException(400, problem)
     user.password_hash = hash_password(body.new_password)
     user.must_change_password = False
+    user.token_version = (user.token_version or 0) + 1  # wylogowuje inne sesje tego konta
+    remove_first_login_file(user.email)
     audit(db, user, "change_password", "user", user.id)
     db.commit()
-    return {"ok": True}
+    return {"ok": True, "access_token": create_token(user), "token_type": "bearer", "user": user_out(user)}
 
 
 class UserIn(BaseModel):
@@ -99,12 +112,15 @@ def update_user(uid: int, body: UserIn, me: User = Depends(admin), db: Session =
     u = get_or_404(db, User, uid)
     if u.id == me.id and (body.role != "admin" or not body.active):
         raise HTTPException(400, "Nie możesz odebrać sobie uprawnień administratora")
+    if u.active and not body.active or u.role != body.role:
+        u.token_version = (u.token_version or 0) + 1  # dezaktywacja / zmiana roli kończy sesje
     u.name, u.role, u.active = body.name, body.role, body.active
     if body.password:
         if problem := password_problem(body.password):
             raise HTTPException(422, problem)
         u.password_hash = hash_password(body.password)
         u.must_change_password = u.id != me.id
+        u.token_version = (u.token_version or 0) + 1
     audit(db, me, "update", "user", u.id, role=body.role, active=body.active)
     db.commit()
     return user_out(u)

@@ -37,6 +37,8 @@ def test_known_default_password_forces_change(client, legacy_admin):
     r = client.post("/api/auth/change-password", headers=h, json={"old_password": "Admin12345",
                                                                   "new_password": "Nowe-Haslo-2026"})
     assert r.status_code == 200
+    assert client.get("/api/projects", headers=h).status_code == 401  # sesja z hasłem startowym unieważniona
+    h = {"Authorization": f"Bearer {r.json()['access_token']}"}
     assert client.get("/api/projects", headers=h).status_code == 200
     assert client.post("/api/auth/login", data={"username": "legacy@example.com",
                                                 "password": "Admin12345"}).status_code == 401
@@ -68,3 +70,52 @@ def test_seed_generated_password_is_strong():
     from app.seed import generate_password
     pws = {generate_password() for _ in range(20)}
     assert len(pws) == 20 and all(password_problem(p) is None for p in pws)
+
+
+def test_password_change_invalidates_other_sessions(client, auth):
+    from tests.conftest import make_user
+    h_old = make_user(client, auth, "sessions@example.com", "estimator")  # po wymuszonej zmianie
+    t2 = client.post("/api/auth/login", data={"username": "sessions@example.com",
+                                              "password": "Moje-Haslo-2026"}).json()["access_token"]
+    h2 = {"Authorization": f"Bearer {t2}"}
+    r = client.post("/api/auth/change-password", headers=h2,
+                    json={"old_password": "Moje-Haslo-2026", "new_password": "Kolejne-Haslo-2027"})
+    assert r.status_code == 200 and r.json()["access_token"]
+    assert client.get("/api/auth/me", headers=h2).status_code == 401  # stary token tej samej sesji
+    assert client.get("/api/auth/me", headers=h_old).status_code == 401  # inna sesja
+    h_new = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    assert client.get("/api/auth/me", headers=h_new).status_code == 200
+    assert "token_version" not in client.get("/api/auth/me", headers=h_new).json()
+
+
+def test_admin_reset_and_deactivation_end_sessions(client, auth):
+    from tests.conftest import make_user
+    h = make_user(client, auth, "deact@example.com", "estimator")
+    uid = client.get("/api/auth/me", headers=h).json()["id"]
+    assert client.put(f"/api/auth/users/{uid}", headers=auth, json={"email": "deact@example.com", "name": "D",
+                                                                   "role": "viewer"}).status_code == 200
+    assert client.get("/api/auth/me", headers=h).status_code == 401
+
+
+def test_seed_password_file_not_printed(tmp_path, monkeypatch, capsys):
+    import sys
+
+    from app import seed
+    f = tmp_path / "pierwsze-logowanie.txt"
+    monkeypatch.setattr(sys, "argv", ["seed", "--admin-email", "first@example.com", "--generate-password",
+                                      "--password-file", str(f)])
+    seed.main()
+    out = capsys.readouterr().out
+    pw = [ln.split(": ", 1)[1] for ln in f.read_text(encoding="utf-8").splitlines() if ln.startswith("Hasło startowe:")][0]
+    assert pw not in out and str(f) in out
+
+
+def test_first_login_file_removed_after_change(client, tmp_path, monkeypatch):
+    from app.routers import auth as A
+    f = tmp_path / "pierwsze-logowanie.txt"
+    monkeypatch.setattr(A, "FIRST_LOGIN_FILE", f)
+    f.write_text("Pierwsze logowanie: first@example.com\nHasło startowe: x\n", encoding="utf-8")
+    A.remove_first_login_file("inny@example.com")
+    assert f.exists()
+    A.remove_first_login_file("FIRST@example.com")
+    assert not f.exists()

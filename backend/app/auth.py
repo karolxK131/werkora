@@ -52,7 +52,8 @@ def verify_password(pw: str, hashed: str) -> bool:
 
 def create_token(user: User) -> str:
     exp = datetime.now(timezone.utc) + timedelta(hours=TOKEN_HOURS)
-    return jwt.encode({"sub": str(user.id), "role": user.role, "exp": exp}, SECRET_KEY, algorithm=ALGO)
+    return jwt.encode({"sub": str(user.id), "role": user.role, "tv": user.token_version or 0, "exp": exp},
+                      SECRET_KEY, algorithm=ALGO)
 
 
 def current_user(request: Request, token: str = Depends(oauth2), db: Session = Depends(get_db)) -> User:
@@ -63,6 +64,8 @@ def current_user(request: Request, token: str = Depends(oauth2), db: Session = D
     user = db.get(User, int(payload["sub"]))
     if user is None or not user.active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Nieaktywne konto")
+    if payload.get("tv", 0) != (user.token_version or 0):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sesja unieważniona (zmiana hasła) – zaloguj się ponownie")
     if user.must_change_password and request.url.path not in PASSWORD_CHANGE_PATHS:
         raise HTTPException(status.HTTP_403_FORBIDDEN, PASSWORD_CHANGE_REQUIRED)
     return user

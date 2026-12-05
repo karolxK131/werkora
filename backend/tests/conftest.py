@@ -64,8 +64,9 @@ def make_user(client, auth, email: str, role: str) -> dict:
     t = client.post("/api/auth/login", data={"username": email, "password": pw}).json()
     h = {"Authorization": f"Bearer {t['access_token']}"}
     if t["user"]["must_change_password"]:
-        assert client.post("/api/auth/change-password", headers=h,
-                           json={"old_password": start, "new_password": final}).status_code == 200
+        r = client.post("/api/auth/change-password", headers=h, json={"old_password": start, "new_password": final})
+        assert r.status_code == 200
+        h = {"Authorization": f"Bearer {r.json()['access_token']}"}  # stary token unieważniony
     return h
 
 

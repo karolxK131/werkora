@@ -25,6 +25,8 @@ KNOWN_MARKETS = ("PL", "DE")
 # Znane, publicznie widoczne klucze (np. z dawnego start.bat) – nigdy nie wolno ich używać.
 FORBIDDEN_SECRETS = {"lokalny-klucz-0123456789abcdef0123456789abcdef", "change-me", "changeme", "secret"}
 MIN_SECRET_LEN = 32
+# Plik z hasłem startowym tworzony przez start.bat (poza repozytorium); usuwany po zmianie hasła.
+FIRST_LOGIN_FILE = BACKEND_DIR / "pierwsze-logowanie.txt"
 
 
 class ConfigError(RuntimeError):
@@ -59,6 +61,13 @@ def _int(name: str, default: int, lo: int, hi: int) -> int:
     return v
 
 
+def _choice(name: str, default: str, allowed: tuple[str, ...]) -> str:
+    v = (os.environ.get(name) or default).strip().lower()
+    if v not in allowed:
+        raise ConfigError(f"{name} musi być jednym z: {', '.join(allowed)} (jest: {v!r})")
+    return v
+
+
 @dataclass(frozen=True)
 class Settings:
     app_env: str
@@ -71,6 +80,7 @@ class Settings:
     enabled_markets: tuple[str, ...]
     backup_dir: Path
     backup_keep: int
+    schema_check: str
 
     @property
     def is_production(self) -> bool:
@@ -136,6 +146,7 @@ def load_settings() -> Settings:
         enabled_markets=markets,
         backup_dir=backup_dir,
         backup_keep=_int("BACKUP_KEEP", 30, 1, 1000),
+        schema_check=_choice("SCHEMA_CHECK", "strict" if env == "production" else "warn", ("strict", "warn", "off")),
     )
 
 
