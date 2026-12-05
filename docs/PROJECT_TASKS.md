@@ -73,11 +73,11 @@ Ostatnia aktualizacja: 2026-12-05 16:30 (przegląd końcowy etapu 1, czeka na te
 
 | ID | Zadanie | Status |
 |---|---|---|
-| E3-01 | Tabele firm i `tenant_id` (nullable) | TODO |
-| E3-02 | Firma nr 1 i uzupełnienie `tenant_id` | TODO |
-| E3-03 | Kontekst firmy w żądaniu i repozytoriach | TODO |
-| E3-04 | NOT NULL, unikalności złożone, RLS, role bazy | TODO |
-| E3-05 | Ustawienia i biblioteka startowa per firma, `catalog_ref` pod synchronizację (D-06 a, W-2) | TODO |
+| E3-01 | Tabele firm, `tenant_id` (NOT NULL), unikalności per firma – rewizja `e3a1f0c2b7d9` | TESTING (3a) – migracja na danych i pustej bazie, downgrade z danymi, obie bazy |
+| E3-02 | Firma nr 1 i uzupełnienie `tenant_id` (w migracji; pusta baza bez firmy) | TESTING (3a) – baza 0.1.0, test PostgreSQL z rolami, wyniki silnika bez zmian |
+| E3-03 | Kontekst firmy: filtr w każdym zapytaniu (`app/tenancy.py`), firma w tokenie, przełączanie | TESTING (3a) – `test_tenancy.py`; `SET LOCAL` w PostgreSQL – 3b |
+| E3-04 | RLS + FORCE, role bazy (NOT NULL i unikalności przeniesione do 3a) | TODO (3b) |
+| E3-05 | Ustawienia i biblioteka startowa per firma, `catalog_ref` (D-06 a, W-2) | TESTING (3a) – nowa firma bez cen i bez przykładów, `python -m app.tenants` |
 | E3-06 | Generowane testy izolacji | TODO |
 | E3-07 | Dokumentacja modelu firm i autoryzacji | TODO |
 
@@ -153,3 +153,5 @@ Raporty per piętro/pomieszczenie, edytor tekstów oferty, import wsadowy (M-19)
 | 2026-12-05 | etap 1 | zaakceptowany, scalony do `main` (0.2.0, PR #1) | decyzja Karola |
 | 2026-12-05 | E2-00…E2-04 | → TESTING (DONE po akceptacji etapu 2) | CI, raport etapu 2 |
 | 2026-12-05 | E2-05 | → częściowo (baza 0.1.0); baza Karola czeka na plik | raport E2-05 |
+| 2026-12-05 | etap 2 | zaakceptowany, scalony do `main` (0.3.0, PR #2) | decyzja Karola |
+| 2026-12-05 | E3-01/02/03/05 | → TESTING (część 3a); NOT NULL i unikalności per firma przeniesione z E3-04 do 3a | raport 3a |

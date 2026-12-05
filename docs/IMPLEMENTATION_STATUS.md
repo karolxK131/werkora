@@ -1,6 +1,6 @@
 # IMPLEMENTATION_STATUS – stan realizacji
 
-Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 17:10** (etap 2 wykonany, czeka na akceptację).
+Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 20:40** (etap 3 – część 3a wykonana, raport cząstkowy).
 
 ## Stan etapów
 
@@ -9,12 +9,45 @@ Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 17:10** (et
 | 0. Audyt techniczny | **zakończony**, decyzje D-01…D-14 udzielone | dokumenty w `docs/` |
 | 1. Stabilizacja MVP | **zakończony i zaakceptowany 2026-12-05** (test paczki na Windows OK; bez GitHub Pro – ręczna dyscyplina `main`) | scalony do `main` jako 0.2.0; E1-10b (kosztorysy rzeczywiste) otwarte |
 | 2. SQLite → PostgreSQL | **zakończony i zaakceptowany 2026-12-05** (PostgreSQL 18) | scalony do `main` jako 0.3.0; E2-05 dla bazy Karola – gdy prześle plik |
-| 3. Multi-tenancy | **planowanie** – plan do akceptacji Karola przed kodem | gałąź `etap-3` |
+| 3. Multi-tenancy | **3a wykonana – czeka na akceptację przed 3b** | gałąź `etap-3` (nie scalona) |
 | 4. System użytkowników | nie rozpoczęty | |
 | 5. Historia i niezmienność | nie rozpoczęty | |
 | 6. Infrastruktura produkcyjna | nie rozpoczęty | |
 | 7. Bezpieczeństwo i RODO | nie rozpoczęty | |
 | 8. Płatności i administracja SaaS | nie rozpoczęty | |
+
+## Raport cząstkowy etapu 3a (2026-12-05 20:40)
+
+**1. Co zrobiono:** tabele `tenants` i `tenant_members`; `tenant_id` we wszystkich 21 tabelach danych
+(+ dziennik); unikalności per firma (kod materiału, numer projektu, oferty itd.); „firma nr 1” z istniejących
+danych w migracji (pusta baza produkcyjna – bez firmy, D-07 b); filtr firmy w jednym miejscu
+(`app/tenancy.py`) dla każdego zapytania; aktywna firma w tokenie, sprawdzana z członkostwem przy każdym
+żądaniu; przełączanie firm (`POST /api/session/tenant`, wybór w nagłówku przy ≥ 2 firmach); użytkownicy
+per firma; biblioteka startowa bez cen i bez przykładów (DEMO tylko na życzenie, `catalog_ref`);
+narzędzie operatora `python -m app.tenants`.
+
+**2. Zmiana względem planu:** NOT NULL i unikalności per firma weszły do 3a (bez nich druga firma nie
+mogłaby mieć własnej biblioteki). W 3b zostają RLS, role bazy, generowane testy wszystkich tras.
+
+**3. Zabezpieczenia:** zapytanie o dane firmy bez wybranej firmy kończy się błędem (nie zwraca danych
+wszystkich firm); zapis obiektu innej firmy = błąd; zasób innej firmy = 404; odebranie członkostwa działa
+od następnego żądania; administrator firmy B nie zresetuje hasła konta, które należy też do firmy A;
+logo firmy wymaga logowania (wcześniej było publiczne).
+
+**4. Testy:** SQLite 154 passed / 11 skipped, PostgreSQL 18: 157 passed / 8 skipped; frontend 9/9;
+nowe: `test_tenancy.py` (7 – izolacja, przełączanie, odebranie dostępu, biblioteka startowa, te same kody
+w dwóch firmach), migracja na danych (PostgreSQL), downgrade z danymi (SQLite); testy złote i 13
+referencyjnych bez zmian; projekt DEMO po świeżej instalacji: netto 27 725,08 zł jak w 0.1.0; kopia
+SQLite → PostgreSQL bazy 0.1.0 po migracji firm: ZGODNE.
+
+**5. Zachowanie u Ciebie (Windows):** po aktualizacji baza dostaje „firmę nr 1” z nazwą z ustawień firmy,
+konto administratora zostaje jej właścicielem; kopia bazy przed migracją jak zawsze; wygląd bez zmian
+(wybór firmy pojawia się dopiero przy dwóch firmach).
+
+**6. Co zostaje (3b):** RLS + FORCE w PostgreSQL, rola bazy aplikacji bez BYPASSRLS, `SET LOCAL
+app.tenant_id`, generowane testy izolacji wszystkich tras i eksportów, dokumentacja modelu firm.
+
+**7. Czy można przejść do 3b:** tak, po Twojej akceptacji.
 
 ## Raport z etapu 2 (2026-12-05 17:10)
 

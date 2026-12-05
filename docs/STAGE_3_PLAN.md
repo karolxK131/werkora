@@ -1,6 +1,9 @@
 # Plan etapu 3 – wiele firm w jednej aplikacji (multi-tenancy)
 
-Stan: **PLAN do akceptacji Karola** (2026-12-05). Do czasu akceptacji nie powstaje kod etapu 3.
+Stan: **plan zaakceptowany 2026-12-05 (Q-1, Q-2, Q-3 wg rekomendacji); część 3a wykonana – raport cząstkowy
+w IMPLEMENTATION_STATUS.md.** Zmiana względem planu: `tenant_id NOT NULL` i unikalności per firma weszły
+już do 3a (bez nich nie da się założyć drugiej firmy z własną biblioteką – E3-05); w 3b zostają RLS,
+role bazy, generowane testy izolacji i dokumentacja.
 Gałąź robocza: `etap-3` (od `main` = 0.3.0). Podstawa: TARGET_ARCHITECTURE §2, MIGRATION_PLAN §3,
 ADR-003/004/007, decyzje D-03, D-05, D-06 (a), D-07 (b).
 

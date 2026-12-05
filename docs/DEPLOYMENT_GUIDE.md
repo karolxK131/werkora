@@ -53,6 +53,17 @@ Kopia bazy SQLite na dev/staging (nigdy produkcja, D-07 b): najpierw kopia pliku
 Skrypt odmówi dla `APP_ENV=production`, niepustej bazy i nieaktualnego schematu; wynik w
 `raport/migration_report.md`. Ograniczenia CHECK i indeksy trigramowe istnieją tylko w PostgreSQL.
 
+## 2b. Firmy (od etapu 3)
+
+```bash
+python -m app.tenants list
+python -m app.tenants create --name "Firma X" --owner wlasciciel@firma.pl [--examples]
+python -m app.tenants add-member --tenant <uuid> --email osoba@firma.pl --role estimator
+```
+
+Nowa firma dostaje bibliotekę startową bez cen; `--examples` dodaje przykłady oznaczone DEMO.
+Rejestracja firm przez stronę i zaproszenia e-mail – etap 4.
+
 ## 3. Wariant B – serwer z PostgreSQL (procedura docelowa, etap 6)
 
 1. Kopia/punkt odtworzenia: potwierdź, że archiwizacja WAL działa i ostatnia kopia bazowa przeszła

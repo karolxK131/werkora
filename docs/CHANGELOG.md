@@ -4,6 +4,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 
 ## [Niewydane]
 
+### Etap 3a – firmy (2026-12-05, gałąź `etap-3`)
+
+#### Dodano
+- Wiele firm w jednej instalacji: `tenants`, `tenant_members` (role owner/admin/estimator/employee), `tenant_id` we wszystkich danych, unikalności per firma (rewizja `e3a1f0c2b7d9`, z firmą nr 1 z istniejących danych).
+- Filtr firmy w każdym zapytaniu (`app/tenancy.py`), aktywna firma w tokenie, `POST /api/session/tenant`, wybór firmy w nagłówku.
+- Biblioteka startowa nowej firmy bez cen; przykłady DEMO tylko na życzenie; `python -m app.tenants`.
+
+#### Zmieniono
+- Lista i edycja użytkowników dotyczy członków aktywnej firmy; logo firmy wymaga zalogowania.
+
 ## [0.3.0] – 2026-12-05 (etap 2 zaakceptowany przez Karola)
 
 ### Etap 2 – PostgreSQL 18 (2026-12-05, gałąź `etap-2`)
