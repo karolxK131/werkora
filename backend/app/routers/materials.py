@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from .. import limits as L
 from ..auth import audit, current_user, editor
 from .. import markets as M
 from ..db import get_db
@@ -108,7 +109,7 @@ class MaterialIn(BaseModel):
     image_url: str = ""
     vat_rate: Decimal = Field(default=Decimal("23"), ge=0, le=100)
     attributes: dict = {}
-    modules: Decimal | None = None
+    modules: Decimal | None = Field(default=None, gt=0, le=1000)
     description: str = ""
 
 
@@ -185,9 +186,9 @@ def delete_material(mid: int, user: User = Depends(editor), db: Session = Depend
 class PriceIn(BaseModel):
     supplier_id: int
     currency: str = Field(pattern="^[A-Z]{3}$")
-    list_price: Decimal | None = Field(default=None, ge=0)
-    purchase_price: Decimal | None = Field(default=None, ge=0)
-    sell_price: Decimal | None = Field(default=None, ge=0)
+    list_price: Decimal | None = Field(default=None, ge=0, le=L.PRICE_MAX)
+    purchase_price: Decimal | None = Field(default=None, ge=0, le=L.PRICE_MAX)
+    sell_price: Decimal | None = Field(default=None, ge=0, le=L.PRICE_MAX)
     note: str = ""
 
 

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from .. import limits as L
 from ..auth import audit, current_user, editor
 from .. import markets as M
 from ..db import get_db
@@ -42,9 +43,9 @@ class LaborNormIn(BaseModel):
     name: str = Field(min_length=1)
     category: str = ""
     unit: str = "szt"
-    norm_hours: Decimal = Field(ge=0)
-    hours_difficult: Decimal | None = Field(default=None, ge=0)
-    hours_very_difficult: Decimal | None = Field(default=None, ge=0)
+    norm_hours: Decimal = Field(ge=0, le=L.HOURS_MAX)
+    hours_difficult: Decimal | None = Field(default=None, ge=0, le=L.HOURS_MAX)
+    hours_very_difficult: Decimal | None = Field(default=None, ge=0, le=L.HOURS_MAX)
     trade_name: str = "Elektryk"
     conditions_note: str = ""
     reference: str = ""
@@ -96,20 +97,20 @@ def archive_norm(nid: int, archived: bool = True, user: User = Depends(editor), 
 
 class AsmMaterialIn(BaseModel):
     material_id: int
-    quantity: Decimal = Field(ge=0)
+    quantity: Decimal = Field(ge=0, le=L.QTY_MAX)
     waste_pct: Decimal = Field(default=Decimal("0"), ge=0, le=500)
 
 
 class AsmLaborIn(BaseModel):
     labor_norm_id: int
-    quantity: Decimal = Field(default=Decimal("1"), ge=0)
+    quantity: Decimal = Field(default=Decimal("1"), ge=0, le=L.QTY_MAX)
 
 
 class AsmEquipmentIn(BaseModel):
     name: str
     unit: str = "mg"
-    quantity: Decimal = Field(ge=0)
-    unit_cost: Decimal = Field(default=Decimal("0"), ge=0)
+    quantity: Decimal = Field(ge=0, le=L.QTY_MAX)
+    unit_cost: Decimal = Field(default=Decimal("0"), ge=0, le=L.PRICE_MAX)
     currency: str = Field(default="PLN", pattern="^[A-Z]{3}$")
 
 

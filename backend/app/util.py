@@ -8,6 +8,8 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from .limits import QTY_MAX
+
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
 
 
@@ -16,9 +18,11 @@ def eval_quantity(formula: str) -> Decimal:
     expr = formula.replace(",", ".").strip()
     if not expr:
         raise HTTPException(422, "Puste wyrażenie")
+    if len(expr) > 500:
+        raise HTTPException(422, "Wyrażenie jest za długie (maks. 500 znaków)")
     try:
         tree = ast.parse(expr, mode="eval")
-    except SyntaxError:
+    except (SyntaxError, RecursionError, MemoryError):
         raise HTTPException(422, f"Niepoprawne wyrażenie: {formula}")
 
     def ev(n):
@@ -37,11 +41,13 @@ def eval_quantity(formula: str) -> Decimal:
 
     try:
         val = ev(tree)
-    except InvalidOperation:
+        if val < 0:
+            raise HTTPException(422, "Ilość nie może być ujemna")
+        if val > QTY_MAX:
+            raise HTTPException(422, f"Ilość przekracza dopuszczalny zakres ({QTY_MAX})")
+        return val.quantize(Decimal("0.0001"))
+    except (InvalidOperation, OverflowError, RecursionError):
         raise HTTPException(422, f"Niepoprawne wyrażenie: {formula}")
-    if val < 0:
-        raise HTTPException(422, "Ilość nie może być ujemna")
-    return val.quantize(Decimal("0.0001"))
 
 
 def jsonable(v: Any) -> Any:

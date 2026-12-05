@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import limits as L
 from ..auth import admin, audit, current_user, editor
 from .. import markets as M
 from ..db import get_db
@@ -34,7 +35,7 @@ router = APIRouter(prefix="/api", tags=["ustawienia"])
 class SurchargeIn(BaseModel):
     code: str = Field(min_length=1, max_length=10)
     name: str
-    pct: Decimal
+    pct: L.SurchargePct
     base: list[str]
     kind: str = Field(default="profit", pattern="^(cost|profit)$")
     enabled: bool = True
@@ -228,7 +229,7 @@ class TradeIn(BaseModel):
     name: str
     market: str = Field(pattern="^[A-Z]{2}$")
     currency: str = Field(pattern="^[A-Z]{3}$")
-    hourly_rate: Decimal = Field(ge=0)
+    hourly_rate: Decimal = Field(ge=0, le=L.PRICE_MAX)
 
 
 @router.get("/labor-trades")
@@ -366,7 +367,7 @@ def update_supplier(sid: int, body: SupplierIn, user: User = Depends(editor), db
 
 class TemplateItemIn(BaseModel):
     assembly: str
-    quantity: Decimal = Field(ge=0)
+    quantity: Decimal = Field(ge=0, le=L.QTY_MAX)
 
 
 class TemplateSectionIn(BaseModel):
@@ -377,7 +378,7 @@ class TemplateSectionIn(BaseModel):
 class TemplateIn(BaseModel):
     name: str
     object_type: str = ""
-    area_m2: Decimal | None = None
+    area_m2: L.Area | None = None
     description: str = ""
     sections: list[TemplateSectionIn]
 
