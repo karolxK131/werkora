@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 
 ## [Niewydane]
 
+## [0.6.0] – 2026-12-05 (etap 5a zaakceptowany przez Karola)
+
 ### Etap 5a – archiwum ofert (2026-12-05, gałąź `etap-5`)
 
 #### Dodano
