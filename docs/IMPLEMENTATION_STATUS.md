@@ -1,13 +1,13 @@
 # IMPLEMENTATION_STATUS – stan realizacji
 
-Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 14:30**.
+Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 15:00**.
 
 ## Stan etapów
 
 | Etap | Status | Uwagi |
 |---|---|---|
-| 0. Audyt techniczny | **zakończony**, decyzje D-01…D-14 udzielone | dokumenty w `docs/`, kod bez zmian |
-| 1. Stabilizacja MVP | nie rozpoczęty | czeka na zgodę Karola na start (W-5); repozytorium i CI czekają na podłączenie GitHuba |
+| 0. Audyt techniczny | **zakończony**, decyzje D-01…D-14 udzielone | dokumenty w `docs/` |
+| 1. Stabilizacja MVP | **wykonany, czeka na akceptację Karola** | gałąź `etap-1`, 15 z 16 zadań DONE; E1-10b czeka na kosztorysy Karola |
 | 2. SQLite → PostgreSQL | nie rozpoczęty | |
 | 3. Multi-tenancy | nie rozpoczęty | |
 | 4. System użytkowników | nie rozpoczęty | |
@@ -15,6 +15,22 @@ Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 14:30**.
 | 6. Infrastruktura produkcyjna | nie rozpoczęty | |
 | 7. Bezpieczeństwo i RODO | nie rozpoczęty | |
 | 8. Płatności i administracja SaaS | nie rozpoczęty | |
+
+## Raport z etapu 1 (2026-12-05)
+
+**Co wykonano:** repozytorium `karolxK131/wyceny` z CI; kopie i odtwarzanie SQLite; kopia i migracje przy każdym starcie; sekrety i hasło startowe poza skryptem, wymuszona zmiana hasła; ochrona rozbicia kosztów w ofercie; wyłączenie DE/EUR flagą bez usuwania; dashboard tylko PLN; daty UTC; wspólne zakresy wartości; neutralizacja formuł w eksportach; blokada ofert z brakami cen; GET bez zapisu; Vitest i React Router 7. Szczegóły i sposób testowania: PROJECT_TASKS.md, CHANGELOG.md.
+
+**Zmienione pliki (najważniejsze):** nowe `backend/app/{config,backup,setup_local,markets,limits}.py`, `backend/app/exports/safe.py`, `backend/.env.example`, migracja `c7a1a15554f6`, `start.bat`, `.github/workflows/ci.yml`, `frontend/src/appConfig.ts`, `frontend/src/components/ForcePasswordChange.tsx`; zmiany w `auth.py`, `models.py`, `seed.py`, `util.py`, routerach, `engine/calc.py` i `engine/models.py` (tylko ostrzeżenie o sprzęcie bez ceny), stronach frontendu (wybór rynków/walut, dashboard, oferta, hasło), README.
+
+**Decyzje techniczne:** konfiguracja bez nowej biblioteki (własny parser `.env`); kopia SQLite przez API kopii SQLite z manifestem; DE/EUR blokowane na wejściu API (dane i kod zostają, D-02 a); zakresy liczb wyprowadzone z typów NUMERIC pod etap 2; dashboard w jednej walucie raportowej; wymuszona zmiana hasła egzekwowana po stronie serwera.
+
+**Testy i wyniki:** backend 101/101 (pokrycie 85%, było 82%), frontend 6/6 (Vitest), `alembic check` bez różnic, migracja w górę i w dół, test aktualizacji prawdziwej bazy 0.1.0, 8 testów złotych co do grosza bez zmian, `pip-audit` 0, `npm audit` 0. Ręcznie: serwer na zaktualizowanej bazie 0.1.0 (logowanie `Admin12345` → wymuszona zmiana → praca, dashboard 27 725,08 PLN, daty z offsetem, SPA). CI zielone na każdym commicie gałęzi.
+
+**Znane problemy (nadal otwarte):** H-01 oferta PDF renderowana ponownie z bieżących danych firmy (etap 5), H-05 VAT per pozycja (E5-06), M-01 narzuty kosztowe przy cenach stałych (zmiana algorytmu: wymaga testu porównawczego i zgody), rola podglądu nadal widzi koszty w edytorze i w XLSX (pełne ukrycie w etapie 4, D-03), M-14 limit prób logowania i unieważnianie sesji (etap 4/7). `start.bat` sprawdzony logicznie i na Linuksie (te same polecenia), nie uruchomiony na Windows.
+
+**Pozostałe ryzyka:** E1-10b – brak prawdziwych kosztorysów do testów porównawczych; pierwsze uruchomienie nowego `start.bat` u Karola wyloguje użytkowników (nowy klucz) i poprosi o zmianę hasła `Admin12345`.
+
+**Następny rekomendowany krok:** test `start.bat` na komputerze Karola (aktualizacja istniejącej instalacji), przesłanie kosztorysów (D-14), akceptacja etapu 1 i scalenie `etap-1` do `main`, potem etap 2 (PostgreSQL).
 
 ## Raport z etapu 0
 

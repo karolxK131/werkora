@@ -4,6 +4,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 
 ## [Niewydane]
 
+### Etap 1 – stabilizacja (2026-12-05, gałąź `etap-1`)
+
+#### Dodano
+- Kopie zapasowe SQLite: `python -m app.backup create|list|verify|restore` z manifestem (SHA-256, liczby wierszy, sumy projektów), weryfikacją i kopią bezpieczeństwa przed odtworzeniem (C-02).
+- Moduł konfiguracji `app/config.py` i `backend/.env.example`; walidacja przy starcie (H-04, L-08).
+- Flaga `ENABLED_MARKETS` (domyślnie `PL`) i `/api/app-config`; rynek DE i EUR wyłączone bez usuwania kodu i danych (D-02 a).
+- Wymuszona zmiana hasła (`users.must_change_password`, migracja `c7a1a15554f6`) po haśle startowym, haśle `Admin12345` lub resecie przez administratora.
+- Blokada oferty z brakującymi cenami (świadome obejście „Generuj mimo braków cen”), ostrzeżenia o sprzęcie bez ceny (M-02).
+- Testy: złote silnika (8 przypadków z 0.1.0), aktualizacja bazy 0.1.0, kopie, hasła, rynki, walidacja, eksporty, GET bez zapisu; Vitest we frontendzie. CI w GitHub Actions.
+
+#### Zmieniono
+- `start.bat`: przy każdym starcie kopia bazy i migracje (C-03); losowy `SECRET_KEY` w `backend/.env` i losowe hasło startowe zamiast stałych wartości (H-04).
+- Dashboard sumuje tylko PLN (H-03). Daty w API z offsetem UTC (M-05).
+- Zakresy liczb według typów NUMERIC, współczynniki 0–10 (M-04, H-07). Hasła: min. 10 znaków, nie tylko litery lub cyfry.
+- Eksporty XLSX/CSV nie wykonują formuł (M-06). GET nie zapisuje do bazy (M-16). „Nowy z projektu” kopiuje ustawienia jak „Duplikuj” (L-05).
+- Rozbicie kosztów w ofercie tylko dla administratora i kosztorysanta (H-02).
+- react-router-dom 6.30 → 7.18.7 (M-20).
+
+Algorytmy kalkulacji bez zmian (testy złote co do grosza).
+
 ### Dodano (dokumentacja, 2026-12-05)
 - Audyt MVP: `MASTER_AUDIT.md` (3 CRITICAL, 8 HIGH, 19 MEDIUM, 10 LOW).
 - Plan rozwoju `PRODUCT_ROADMAP.md` (12 etapów) i rejestr zadań `PROJECT_TASKS.md`.
@@ -12,7 +32,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 
 - Audyt rozszerzony o cel SaaS (rynek PL, wiele firm): `PROJECT_AUDIT.md`, `CURRENT_ARCHITECTURE.md`, `TARGET_ARCHITECTURE.md`, `MIGRATION_PLAN.md`, `SECURITY_PLAN.md`, `TECHNICAL_DECISIONS.md`, `IMPLEMENTATION_STATUS.md`; nowe problemy H-09 i M-20; roadmapa v2 według etapów 0–8.
 
-Kod aplikacji bez zmian.
+Kod aplikacji bez zmian (etap 0).
 
 ## [0.1.0] – 2026-12-01
 
