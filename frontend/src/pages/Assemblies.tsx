@@ -2,7 +2,7 @@ import { ActionIcon, Alert, Badge, Button, Card, Drawer, Group, NumberInput, Sel
 import { IconCopy, IconPlus, IconSearch, IconTrash } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { useCanEdit } from '../App'
+import { useCanEdit, useCanSeeCosts } from '../App'
 import { api, fmtMoney, fmtNum, notifyError, notifyOk } from '../api'
 import { marketOptions, useAppConfig, withCurrent } from '../appConfig'
 
@@ -16,10 +16,11 @@ function AssemblyDrawer({ id, opened, onClose }: { id: number | null; opened: bo
   const norms = useQuery({ queryKey: ['labor-norms'], queryFn: () => api('/labor-norms') })
   const a = useQuery({ queryKey: ['assembly', id], queryFn: () => api(`/assemblies/${id}`), enabled: !!id && opened })
   const [market, setMarket] = useState('PL')
+  const costs = useCanSeeCosts()
   const preview = useQuery({
     queryKey: ['assembly-preview', id, market, a.data?.version],
     queryFn: () => api(`/assemblies/${id}/preview?country=${market}&currency=${market === 'PL' ? 'PLN' : 'EUR'}`),
-    enabled: !!id && opened,
+    enabled: !!id && opened && costs,
   })
   const usage = useQuery({ queryKey: ['assembly-usage', id], queryFn: () => api(`/assemblies/${id}/usage`), enabled: !!id && opened })
   const [f, setF] = useState<any>(EMPTY)

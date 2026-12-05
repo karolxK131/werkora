@@ -20,7 +20,7 @@ import { IconPlus, IconSearch } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { useCanEdit } from '../App'
+import { useCanEdit, useCanSeeCosts } from '../App'
 import { STATUS, api, fmtDate, fmtMoney, notifyError } from '../api'
 
 export function NewProjectModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
@@ -168,6 +168,7 @@ export function NewProjectModal({ opened, onClose }: { opened: boolean; onClose:
 export default function Projects() {
   const nav = useNavigate()
   const canEdit = useCanEdit()
+  const costs = useCanSeeCosts()
   const [params, setParams] = useSearchParams()
   const [q, setQ] = useState('')
   const [status, setStatus] = useState<string | null>(null)
@@ -232,7 +233,7 @@ export default function Projects() {
                 {th('client_name', 'Klient', 'hide-mobile')}
                 {th('status', 'Status')}
                 {th('total_net', 'Netto', 'num')}
-                {th('total_margin', 'Marża', 'num hide-mobile')}
+                {costs && th('total_margin', 'Marża', 'num hide-mobile')}
                 {th('updated_at', 'Zmieniono', 'hide-mobile')}
               </Table.Tr>
             </Table.Thead>
@@ -260,7 +261,7 @@ export default function Projects() {
                     </Badge>
                   </Table.Td>
                   <Table.Td className="num">{fmtMoney(p.total_net, p.currency)}</Table.Td>
-                  <Table.Td className="num hide-mobile">{fmtMoney(p.total_margin)}</Table.Td>
+                  {costs && <Table.Td className="num hide-mobile">{fmtMoney(p.total_margin)}</Table.Td>}
                   <Table.Td className="hide-mobile">{fmtDate(p.updated_at)}</Table.Td>
                 </Table.Tr>
               ))}

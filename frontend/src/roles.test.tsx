@@ -1,0 +1,134 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from './App'
+import { EmployeeProjectView } from './pages/project/EmployeeView'
+import { Account, Users } from './pages/Settings'
+import { renderApp } from './test/render'
+
+// Odpowiedzi API w kształcie, jaki serwer wysyła po filtrze allowlisty employee (bez kosztów, marż, narzutów).
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } })
+
+type Routes = Record<string, unknown>
+function mockApi(routes: Routes) {
+  const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+    const method = init?.method || 'GET'
+    const path = String(url).replace(/^\/api/, '').split('?')[0]
+    const key = `${method} ${path}`
+    if (key in routes) return Promise.resolve(json(routes[key]))
+    if (path in routes && method === 'GET') return Promise.resolve(json(routes[path]))
+    return Promise.resolve(json({ detail: 'Brak uprawnień' }, 403))
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+const called = (fetchMock: ReturnType<typeof vi.fn>, path: string, method = 'GET') =>
+  fetchMock.mock.calls.some(([u, init]) => String(u).startsWith(`/api${path}`) && (init?.method || 'GET') === method)
+
+const employeeMe = { id: 5, name: 'Monter', email: 'monter@example.com', role: 'viewer', tenant_role: 'employee', tenant_id: 't1', tenants: [], must_change_password: false }
+const ownerMe = { ...employeeMe, id: 1, name: 'Szef', email: 'szef@example.com', role: 'admin', tenant_role: 'owner' }
+
+const employeeProject = {
+  id: 1, number: 'W/2026/001', name: 'Dom testowy', status: 'in_progress', currency: 'PLN', is_demo: false,
+  client: { name: 'Klient A' }, investment_address: 'ul. Próbna 1', updated_at: 'x',
+  sections: [{ id: 1, name: 'Gniazda', items: [{ id: 7, name: 'Gniazdo 230 V', components: [{ kind: 'material', name: 'Puszka fi60', qty_per_unit: '1.0000', unit: 'szt' }] }] }],
+  calculation: {
+    net: '1000.00', vat_rate: '8.0000', vat: '80.00', gross: '1080.00', labor_hours: '12.5', duration_days: '1.6',
+    sections: [{ id: '1', name: 'Gniazda', labor_hours: '12.5', value: '1000.00', items: [{ id: '7', name: 'Gniazdo 230 V', unit: 'szt', quantity: '10.0000', labor_hours: '12.5', unit_price: '100.00', value: '1000.00' }] }],
+  },
+}
+
+beforeEach(() => {
+  document.cookie = 'wyceny_csrf=tok; path=/'
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  document.cookie = 'wyceny_csrf=; Max-Age=0; path=/'
+})
+
+describe('widok Pracownika (employee) – E4-07a', () => {
+  it('projekt bez pól kosztowych renderuje się: ilości, roboczogodziny, cena sprzedaży, netto/VAT/brutto', async () => {
+    mockApi({ '/offers': [{ id: 3, number: 'OF/1', gross: '1080.00', currency: 'PLN' }], '/projects/1/variants': [] })
+    renderApp(<EmployeeProjectView p={employeeProject} />)
+    expect(screen.getByText('Gniazdo 230 V')).toBeTruthy()
+    expect(screen.getByText(/Puszka fi60/)).toBeTruthy()
+    expect(screen.getByText(/Podgląd bez kosztów/)).toBeTruthy()
+    expect(screen.getByText('Cena brutto')).toBeTruthy()
+    expect(screen.queryByText(/marża/i)).toBeNull()
+    expect(screen.queryByText(/koszt (całkowity|bezpośredni|materiałów|robocizny)/i)).toBeNull()
+    expect(await screen.findByText('OF/1')).toBeTruthy()
+  })
+
+  it('edytor projektu pokazuje Pracownikowi podgląd i nie pyta o trasy kosztowe', async () => {
+    const fetchMock = mockApi({ '/auth/me': employeeMe, '/projects/1': employeeProject, '/offers': [], '/projects/1/variants': [], '/app-config': { markets: ['PL'], currencies: ['PLN'] } })
+    renderApp(<App />, '/projekty/1')
+    expect(await screen.findByText(/Podgląd bez kosztów/)).toBeTruthy()
+    expect(screen.queryByText('Narzuty i kalkulacja')).toBeNull()
+    expect(called(fetchMock, '/suppliers')).toBe(false)
+    expect(called(fetchMock, '/surcharge-presets')).toBe(false)
+    expect(called(fetchMock, '/auth/users')).toBe(false)
+  })
+
+  it('menu Pracownika nie ma Dostawców, a Ustawienia nie mają zakładki Użytkownicy', async () => {
+    const fetchMock = mockApi({ '/auth/me': employeeMe, '/settings/company': { name: 'Firma', offer_validity_days: 30 }, '/app-config': { markets: ['PL'], currencies: ['PLN'] } })
+    renderApp(<App />, '/ustawienia')
+    expect(await screen.findByText('Moje konto')).toBeTruthy()
+    expect(screen.queryByText('Dostawcy')).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Użytkownicy' })).toBeNull()
+    expect(screen.queryByText(/Domyślne narzuty/)).toBeNull()
+    expect(called(fetchMock, '/auth/users')).toBe(false)
+  })
+})
+
+describe('członkowie firmy – E4-06/E4-07a', () => {
+  const users = [
+    { id: 1, name: 'Szef', email: 'szef@example.com', role: 'admin', tenant_role: 'owner', active: true },
+    { id: 2, name: 'Ala', email: 'ala@example.com', role: 'estimator', tenant_role: 'estimator', active: true },
+  ]
+
+  it('pokazuje role w firmie, a właściciel może odebrać dostęp', async () => {
+    const fetchMock = mockApi({ '/auth/me': ownerMe, '/auth/users': users, 'DELETE /auth/users/2': { ok: true } })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderApp(<Users />)
+    expect(await screen.findByText('Właściciel')).toBeTruthy()
+    expect(screen.getByText('Kosztorysant (edycja)')).toBeTruthy()
+    await waitFor(() => expect(called(fetchMock, '/auth/me')).toBe(true))
+    await screen.findByText('Ty')
+    fireEvent.click(screen.getByText('Ala'))
+    expect(await screen.findByRole('button', { name: /przekaż firmę/i })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /odbierz dostęp/i }))
+    await waitFor(() => expect(called(fetchMock, '/auth/users/2', 'DELETE')).toBe(true))
+  })
+
+  it('przekazanie firmy wysyła user_id na /api/tenant/transfer-owner', async () => {
+    const fetchMock = mockApi({ '/auth/me': ownerMe, '/auth/users': users, 'POST /tenant/transfer-owner': { ok: true, owner_id: 2 } })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderApp(<Users />)
+    await screen.findByText('Ty')
+    fireEvent.click(screen.getByText('Ala'))
+    fireEvent.click(await screen.findByRole('button', { name: /przekaż firmę/i }))
+    await waitFor(() => expect(called(fetchMock, '/tenant/transfer-owner', 'POST')).toBe(true))
+    const call = fetchMock.mock.calls.find(([u]) => String(u) === '/api/tenant/transfer-owner')!
+    expect(JSON.parse(call[1].body)).toEqual({ user_id: 2 })
+  })
+
+  it('właściciela nie da się usunąć ani zmienić mu roli z formularza', async () => {
+    mockApi({ '/auth/me': ownerMe, '/auth/users': users })
+    renderApp(<Users />)
+    await screen.findByText('Ty')
+    fireEvent.click(screen.getByText('szef@example.com'))
+    expect(await screen.findByDisplayValue(/zmiana tylko przez przekazanie firmy/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /odbierz dostęp/i })).toBeNull()
+  })
+})
+
+describe('wyloguj wszędzie – E4-07a', () => {
+  it('kończy sesje na serwerze i czyści sesję w przeglądarce', async () => {
+    const fetchMock = mockApi({ 'POST /auth/logout-all': { ok: true, ended: 3 } })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderApp(<Account />)
+    fireEvent.click(screen.getByRole('button', { name: /wyloguj wszędzie/i }))
+    await waitFor(() => expect(called(fetchMock, '/auth/logout-all', 'POST')).toBe(true))
+    await waitFor(() => expect(document.cookie).not.toContain('wyceny_csrf=tok'))
+  })
+})

@@ -2,7 +2,7 @@ import { Alert, Badge, Button, Card, Group, Modal, NumberInput, Select, SimpleGr
 import { IconPlus } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { useCanEdit } from '../App'
+import { useCanEdit, useCanSeeCosts } from '../App'
 import { api, notifyError, notifyOk } from '../api'
 import { EditableText } from '../components/Editable'
 import { useAppConfig } from '../appConfig'
@@ -12,7 +12,8 @@ function Norms() {
   const canEdit = useCanEdit()
   const [q, setQ] = useState('')
   const { data = [] } = useQuery({ queryKey: ['labor-norms', q], queryFn: () => api(`/labor-norms?q=${encodeURIComponent(q)}`) })
-  const trades = useQuery({ queryKey: ['trades'], queryFn: () => api('/labor-trades') })
+  const costs = useCanSeeCosts()
+  const trades = useQuery({ queryKey: ['trades'], queryFn: () => api('/labor-trades'), enabled: costs })
   const tradeNames = [...new Set<string>((trades.data || []).map((t: any) => t.name))]
   const [open, setOpen] = useState(false)
   const [f, setF] = useState<any>({ code: '', name: '', category: '', unit: 'szt', norm_hours: 0.5, trade_name: 'Elektryk' })
@@ -81,7 +82,7 @@ function Norms() {
                   <EditableText numeric w={80} align="right" disabled={!canEdit} value={n.hours_very_difficult} placeholder="×wsp." onSave={(v) => save(n, { hours_very_difficult: v })} />
                 </Table.Td>
                 <Table.Td>
-                  <Select size="xs" w={170} data={tradeNames} value={n.trade_name} disabled={!canEdit} onChange={(v) => v && save(n, { trade_name: v })} />
+                  <Select size="xs" w={170} data={[...new Set([...tradeNames, n.trade_name].filter(Boolean))]} value={n.trade_name} disabled={!canEdit} onChange={(v) => v && save(n, { trade_name: v })} />
                 </Table.Td>
               </Table.Tr>
             ))}
@@ -279,6 +280,7 @@ function Factors() {
 }
 
 export default function Labor() {
+  const costs = useCanSeeCosts()
   return (
     <Stack>
       <Title order={2}>Robocizna i stawki</Title>
@@ -286,15 +288,15 @@ export default function Labor() {
         <Tabs defaultValue="norms">
           <Tabs.List mb="md">
             <Tabs.Tab value="norms">Normy czasu (baza usług)</Tabs.Tab>
-            <Tabs.Tab value="trades">Stawki godzinowe</Tabs.Tab>
+            {costs && <Tabs.Tab value="trades">Stawki godzinowe</Tabs.Tab>}
             <Tabs.Tab value="factors">Współczynniki trudności</Tabs.Tab>
           </Tabs.List>
           <Tabs.Panel value="norms">
             <Norms />
           </Tabs.Panel>
-          <Tabs.Panel value="trades">
+          {costs && <Tabs.Panel value="trades">
             <Trades />
-          </Tabs.Panel>
+          </Tabs.Panel>}
           <Tabs.Panel value="factors">
             <Factors />
           </Tabs.Panel>

@@ -86,6 +86,11 @@ def firm(client):
         first = lambda cls, *w: db.scalars(select(cls).where(*w).order_by(cls.id)).first().id  # noqa: E731
         from app.models import Client, Supplier
         pid = first(Project)
+        # sprzęt z kosztem w zestawie – koszt nie może dotrzeć do employee przez /api/assemblies (pole unit_cost)
+        from app.models import AssemblyEquipment
+        db.add(AssemblyEquipment(assembly_id=first(Assembly), name="Podnośnik", unit="mg", quantity=1,
+                                 unit_cost=123, currency="PLN"))
+        db.commit()
     assert client.post(f"/api/projects/{pid}/versions", headers=ho, json={}).status_code == 200
     assert client.post(f"/api/projects/{pid}/offers", headers=ho, json={"accept_missing_prices": True}).status_code == 200
     with SessionLocal() as db, use_tenant(db, tid):

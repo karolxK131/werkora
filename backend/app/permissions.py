@@ -74,6 +74,13 @@ DASHBOARD_VIEW = {**{k: True for k in (
     "recent_projects": {k: True for k in ("id", "number", "name", "status", "client_name", "total_net", "currency",
                                           "updated_at")},
     "recent_offers": OFFER_VIEW}
+ASSEMBLY_VIEW = {**{k: True for k in (
+    "id", "code", "name", "category", "unit", "description", "tools", "version", "archived", "is_demo", "catalog_ref",
+    "created_at", "updated_at")},
+    "materials": {k: True for k in ("id", "material_id", "code", "name", "unit", "quantity", "waste_pct", "archived")},
+    "labor": {k: True for k in ("id", "labor_norm_id", "code", "name", "unit", "quantity", "norm_hours",
+                                "trade_name")},
+    "equipment": {k: True for k in ("id", "name", "unit", "quantity")}}  # bez unit_cost / currency
 COMPANY_VIEW = {k: True for k in (
     "id", "name", "address", "tax_id", "email", "phone", "website", "bank_account", "logo_mime", "offer_color",
     "offer_validity_days", "payment_terms", "warranty_terms", "exclusions", "offer_footer", "signature_name",
@@ -96,8 +103,8 @@ EMPLOYEE_ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/clients"): PASS,
     ("GET", "/api/templates"): PASS,          # kody zestawów i ilości
     ("GET", "/api/labor-norms"): PASS,        # roboczogodziny (dozwolone), bez stawek
-    ("GET", "/api/assemblies"): PASS,         # skład: ilości, odpady, normy – bez cen
-    ("GET", "/api/assemblies/{aid}"): PASS,
+    ("GET", "/api/assemblies"): ASSEMBLY_VIEW,  # skład: ilości, odpady, normy – sprzęt bez kosztu
+    ("GET", "/api/assemblies/{aid}"): ASSEMBLY_VIEW,
     ("GET", "/api/assemblies/{aid}/usage"): PASS,
     ("GET", "/api/settings/company/logo"): PASS,
     ("GET", "/api/offers/{oid}/pdf"): PASS,   # PDF klienta; rozbicie kosztów blokuje trasa (E1-06)
