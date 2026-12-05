@@ -208,7 +208,7 @@ def dashboard(_: User = Depends(current_user), db: Session = Depends(get_db)):
 
 @router.get("/admin/backup")
 def backup(user: User = Depends(admin), db: Session = Depends(get_db)):
-    """Eksport wszystkich danych do JSON (bez haseł). Pełny backup bazy: pg_dump (README)."""
+    """Eksport danych do JSON (bez haseł i logo). To NIE jest kopia zapasowa – kopie: python -m app.backup."""
     out = {"created_at": datetime.now(timezone.utc).isoformat(), "format": "wyceny-backup-1", "tables": {}}
     for table in Base.metadata.sorted_tables:
         rows = db.execute(table.select()).mappings().all()

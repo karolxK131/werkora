@@ -1,24 +1,38 @@
 # Wyceny Elektryczne
 
-Program do kosztorysowania, kalkulacji i ofert dla firmy elektrycznej (rynki PL i DE).
+Program do kosztorysowania, kalkulacji i ofert dla firm elektrycznych (rynek PL; obsługa DE/EUR wyłączona flagą `ENABLED_MARKETS`).
 
-- Backend: Python 3.12+, FastAPI, SQLAlchemy 2, Alembic, PostgreSQL 16 (SQLite tylko w testach).
+- Backend: Python 3.12+, FastAPI, SQLAlchemy 2, Alembic, PostgreSQL 16 (SQLite lokalnie i w testach).
 - Frontend: React 19 + TypeScript, Vite, Mantine 7, React Query.
 - Dokumentacja: [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md), [docs/SILNIK.md](docs/SILNIK.md), [docs/PROJEKT_TESTOWY.md](docs/PROJEKT_TESTOWY.md).
 
 ## Uruchomienie
 
+### Windows, lokalnie (SQLite): `start.bat`
+
+Dwuklik `start.bat`. Przy **każdym** starcie skrypt:
+
+1. instaluje pakiety (log: `backend\start.log`),
+2. tworzy `backend\.env` z losowym `SECRET_KEY`, jeśli go nie ma (plik poza repozytorium),
+3. robi kopię zapasową bazy do `backend\backups` (z weryfikacją; przy błędzie kopii nic nie jest aktualizowane),
+4. uruchamia migracje (`alembic upgrade head`),
+5. przy pierwszym starcie zakłada konto `admin@example.com` z **losowym hasłem startowym**, wyświetla je i zapisuje
+   w `backend\pierwsze-logowanie.txt`. Program wymusza zmianę hasła przy pierwszym logowaniu.
+
+Konto zalogowane dawnym hasłem domyślnym z wersji 0.1.0 również musi zmienić hasło przed dalszą pracą.
+
+### Serwer / development
+
 ```bash
 # 1. Baza (albo własny PostgreSQL)
 docker compose up -d
-export DATABASE_URL='postgresql+psycopg://wyceny:wyceny@localhost:5432/wyceny'
-export SECRET_KEY='<długi losowy ciąg>'
+cp backend/.env.example backend/.env   # uzupełnij SECRET_KEY i DATABASE_URL
 
 # 2. Backend
 cd backend
 pip install -r requirements.txt
 alembic upgrade head
-python -m app.seed --admin-email admin@firma.pl --admin-password 'TwojeHaslo' --demo   # --demo = dane przykładowe
+python -m app.seed --admin-email admin@firma.pl --generate-password --demo   # --demo = dane przykładowe
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 # 3. Frontend
@@ -30,15 +44,20 @@ npm run build      # produkcja: backend serwuje frontend/dist pod tym samym adre
 
 Bez `--demo` baza dostaje strukturę (kategorie, normy, czynniki, zestawy, szablony), ale **bez cen i ze stawkami 0**. Ceny i stawki wprowadza firma.
 
-### Zmienne środowiskowe
+### Konfiguracja
+
+Wszystkie zmienne opisuje [`backend/.env.example`](backend/.env.example). Wartości ze środowiska mają pierwszeństwo
+przed plikiem `backend/.env`. Błędna konfiguracja zatrzymuje start z komunikatem. Najważniejsze:
 
 | Zmienna | Opis |
 |---|---|
+| `APP_ENV` | `development` / `test` / `production`; produkcja wymaga `SECRET_KEY` i PostgreSQL |
+| `SECRET_KEY` | klucz podpisu sesji, min. 32 znaki, losowy |
 | `DATABASE_URL` | adres bazy (domyślnie `sqlite:///./wyceny.db`) |
-| `SECRET_KEY` | klucz JWT; bez niego generowany losowo przy starcie (wylogowuje po restarcie) |
+| `ENABLED_MARKETS` | rynki dostępne dla użytkowników, domyślnie `PL` |
 | `TOKEN_HOURS` | ważność sesji, domyślnie 12 |
 | `CORS_ORIGINS` | dozwolone adresy frontendu, rozdzielone przecinkami |
-| `FRONTEND_DIST` | ścieżka do zbudowanego frontendu |
+| `BACKUP_DIR`, `BACKUP_KEEP` | katalog kopii SQLite i liczba zachowywanych kopii automatycznych |
 
 ### Testy
 
@@ -46,10 +65,26 @@ Bez `--demo` baza dostaje strukturę (kategorie, normy, czynniki, zestawy, szabl
 cd backend && python -m pytest -q
 ```
 
+Testy złote silnika (`tests/test_golden.py`) porównują wynik kalkulacji co do grosza z wersją odniesienia 0.1.0.
+
 ### Kopie zapasowe
 
-- Pełna baza: `pg_dump -Fc wyceny > wyceny_$(date +%F).dump`, odtworzenie: `pg_restore -d wyceny plik.dump`.
-- Z panelu (admin): Ustawienia → Kopia zapasowa (JSON, bez haseł).
+SQLite (instalacja lokalna), z katalogu `backend`:
+
+```bash
+python -m app.backup create              # kopia ręczna + manifest (SHA-256, liczby wierszy, sumy projektów)
+python -m app.backup list
+python -m app.backup verify backups/wyceny-....db
+python -m app.backup restore backups/wyceny-....db --yes   # zatrzymaj najpierw aplikację
+```
+
+Odtworzenie najpierw sprawdza kopię, zapisuje bieżącą bazę jako kopię „przed-odtworzeniem” i porównuje wynik
+z manifestem. Rotacja usuwa tylko najstarsze kopie automatyczne (`start`) ponad `BACKUP_KEEP`.
+
+PostgreSQL: `pg_dump -Fc wyceny > wyceny_$(date +%F).dump`, odtworzenie: `pg_restore -d wyceny plik.dump`
+(docelowo PITR, etap 6).
+
+Eksport JSON z panelu (Ustawienia → Kopie zapasowe) służy do wglądu w dane i **nie jest kopią zapasową**.
 
 ## Co działa (MVP)
 

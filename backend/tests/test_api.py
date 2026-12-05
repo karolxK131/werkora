@@ -259,6 +259,12 @@ def test_viewer_cannot_edit(client, auth):
                                                        "role": "viewer", "password": "Viewer1234"})
     t = client.post("/api/auth/login", data={"username": "view@example.com", "password": "Viewer1234"}).json()
     h = {"Authorization": f"Bearer {t['access_token']}"}
+    # konto założone przez administratora: najpierw wymuszona zmiana hasła (E1-05)
+    assert t["user"]["must_change_password"] is True
+    assert client.get("/api/projects", headers=h).status_code == 403
+    r = client.post("/api/auth/change-password", headers=h,
+                    json={"old_password": "Viewer1234", "new_password": "Viewer-Nowe-2026"})
+    assert r.status_code == 200, r.text
     assert client.get("/api/projects", headers=h).status_code == 200
     assert client.post("/api/projects", headers=h, json={"name": "x"}).status_code == 403
 

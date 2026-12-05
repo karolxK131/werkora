@@ -6,3 +6,5 @@ __pycache__/
 .env
 .venv/
 .pytest_cache/
+backend/backups/
+backend/pierwsze-logowanie.txt

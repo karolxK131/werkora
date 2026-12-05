@@ -28,6 +28,7 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { api, getToken, setToken } from './api'
+import ForcePasswordChange from './components/ForcePasswordChange'
 import Assemblies from './pages/Assemblies'
 import Clients from './pages/Clients'
 import Dashboard from './pages/Dashboard'
@@ -68,6 +69,8 @@ function Shell() {
   const me = useMe()
   const { setColorScheme } = useMantineColorScheme()
   const scheme = useComputedColorScheme('light')
+
+  if (me.data?.must_change_password) return <ForcePasswordChange email={me.data.email} />
 
   return (
     <AppShell header={{ height: 56 }} navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="md">

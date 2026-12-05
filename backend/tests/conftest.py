@@ -20,7 +20,7 @@ from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.seed import ensure_admin, seed_base, seed_demo  # noqa: E402
 
-ADMIN = ("admin@example.com", "Admin12345")
+ADMIN = ("admin@example.com", "Test-Admin-2026")
 
 
 @pytest.fixture(scope="session", autouse=True)

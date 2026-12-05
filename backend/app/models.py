@@ -17,6 +17,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -49,6 +50,8 @@ class User(Base, TimestampMixin):
     password_hash: Mapped[str] = mapped_column(String(200))
     role: Mapped[str] = mapped_column(String(20), default="estimator")  # admin / estimator / viewer
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Wymuszenie zmiany hasła przy następnym logowaniu (hasło startowe, reset przez administratora) – E1-05
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class CompanySettings(Base, TimestampMixin):
