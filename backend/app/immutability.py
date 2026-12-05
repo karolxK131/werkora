@@ -84,7 +84,7 @@ def _check_project_status(session: Session, project) -> None:
 
 @event.listens_for(Session, "before_flush")
 def _guard(session: Session, _ctx, _instances) -> None:
-    from .models import AssemblyVersion, Document, EstimateItem, ItemComponent, Offer, Project, ProjectSection, ProjectVersion
+    from .models import AssemblyVersion, Document, SettingsChange, EstimateItem, ItemComponent, Offer, Project, ProjectSection, ProjectVersion
 
     with session.no_autoflush:
         touched: set[int] = set()
@@ -109,6 +109,9 @@ def _guard(session: Session, _ctx, _instances) -> None:
             elif isinstance(obj, AssemblyVersion):
                 if obj not in session.new and (obj in session.deleted or _changed(obj)):
                     raise LockedError("Zapisana wersja zestawu nie może zostać zmieniona ani usunięta.")
+            elif isinstance(obj, SettingsChange):
+                if obj not in session.new and (obj in session.deleted or _changed(obj)):
+                    raise LockedError("Historii zmian ustawień nie można zmienić ani usunąć.")
             elif isinstance(obj, Document):
                 if obj not in session.new and (obj in session.deleted or _changed(obj)):
                     raise LockedError("Dokument z archiwum nie może zostać zmieniony ani usunięty.")
@@ -155,8 +158,11 @@ PG_GUARDS = [
     "FOR EACH ROW WHEN (OLD.status = 'approved') EXECUTE FUNCTION wyceny_immutable()",
     "CREATE TRIGGER trg_assembly_versions_immutable BEFORE UPDATE OR DELETE ON assembly_versions "
     "FOR EACH ROW EXECUTE FUNCTION wyceny_immutable()",
+    "CREATE TRIGGER trg_settings_changes_immutable BEFORE UPDATE OR DELETE ON settings_changes "
+    "FOR EACH ROW EXECUTE FUNCTION wyceny_immutable()",
 ]
 PG_DROP = [
+    "DROP TRIGGER IF EXISTS trg_settings_changes_immutable ON settings_changes",
     "DROP TRIGGER IF EXISTS trg_assembly_versions_immutable ON assembly_versions",
     "DROP TRIGGER IF EXISTS trg_versions_immutable ON project_versions",
     "DROP TRIGGER IF EXISTS trg_documents_immutable ON documents",
@@ -175,8 +181,14 @@ SQLITE_GUARDS = [
     "BEGIN SELECT RAISE(ABORT, 'wyceny: zmiana zapisanej wersji zestawu jest niedozwolona'); END",
     "CREATE TRIGGER trg_assembly_versions_no_delete BEFORE DELETE ON assembly_versions "
     "BEGIN SELECT RAISE(ABORT, 'wyceny: usunięcie zapisanej wersji zestawu jest niedozwolone'); END",
+    "CREATE TRIGGER trg_settings_changes_no_update BEFORE UPDATE ON settings_changes "
+    "BEGIN SELECT RAISE(ABORT, 'wyceny: zmiana historii ustawień jest niedozwolona'); END",
+    "CREATE TRIGGER trg_settings_changes_no_delete BEFORE DELETE ON settings_changes "
+    "BEGIN SELECT RAISE(ABORT, 'wyceny: usunięcie historii ustawień jest niedozwolone'); END",
 ]
-SQLITE_DROP = ["DROP TRIGGER IF EXISTS trg_assembly_versions_no_delete",
+SQLITE_DROP = ["DROP TRIGGER IF EXISTS trg_settings_changes_no_delete",
+               "DROP TRIGGER IF EXISTS trg_settings_changes_no_update",
+               "DROP TRIGGER IF EXISTS trg_assembly_versions_no_delete",
                "DROP TRIGGER IF EXISTS trg_assembly_versions_no_update",
                "DROP TRIGGER IF EXISTS trg_versions_no_delete", "DROP TRIGGER IF EXISTS trg_versions_no_update",
                "DROP TRIGGER IF EXISTS trg_documents_no_delete", "DROP TRIGGER IF EXISTS trg_documents_no_update"]

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCanSeeCosts, useIsAdmin, useMe } from '../App'
-import { api, clearSession, download, fmtDateTime, notifyError, notifyOk } from '../api'
+import { api, clearSession, download, fmtDateTime, fmtNum, notifyError, notifyOk } from '../api'
 import { SurchargeEditor } from './project/SettingsTab'
 
 function Company({ isAdmin }: { isAdmin: boolean }) {
@@ -346,6 +346,91 @@ function Backup() {
   )
 }
 
+const ENTITY_LABEL: Record<string, string> = {
+  labor_trade: 'Stawka robocizny',
+  difficulty_factor: 'Współczynnik trudności',
+  company_settings: 'Ustawienia firmy',
+}
+const ACTION_LABEL: Record<string, string> = { create: 'dodanie', update: 'zmiana', delete: 'usunięcie' }
+const FIELD_LABEL: Record<string, string> = {
+  hourly_rate: 'stawka godzinowa', name: 'nazwa', market: 'rynek', currency: 'waluta', multiplier: 'mnożnik', kind: 'rodzaj',
+  sort: 'kolejność', default_surcharges: 'narzuty domyślne', payment_terms: 'warunki płatności', warranty_terms: 'gwarancja',
+  exclusions: 'wyłączenia', offer_footer: 'stopka oferty', offer_validity_days: 'ważność oferty (dni)', crew_size: 'liczba osób w ekipie',
+  hours_per_day: 'godziny pracy dziennie', address: 'adres', tax_id: 'NIP', email: 'e-mail', phone: 'telefon', website: 'strona www',
+  bank_account: 'konto bankowe', offer_color: 'kolor oferty', signature_name: 'podpis', project_number_prefix: 'prefiks numeru', logo: 'logo',
+}
+
+function showValue(v: any): string {
+  if (v === null || v === undefined) return '–'
+  if (Array.isArray(v)) return v.map((x) => (x && typeof x === 'object' && 'code' in x ? `${x.code} ${x.pct}%${x.enabled === false ? ' (wył.)' : ''}` : showValue(x))).join(', ')
+  if (typeof v === 'object') return Object.entries(v).map(([k, x]) => `${k}: ${showValue(x)}`).join('; ')
+  const t = String(v)
+  if (/^-?\d+(\.\d+)?$/.test(t)) return fmtNum(t, 4)
+  return t.length > 120 ? t.slice(0, 117) + '…' : t
+}
+
+/** Historia zmian ustawień wpływających na wyceny (etap 5b, E5-07): kto, kiedy, z jakiej wartości na jaką. */
+export function SettingsHistory() {
+  const [entity, setEntity] = useState<string | null>(null)
+  const h = useQuery({
+    queryKey: ['settings-history', entity],
+    queryFn: () => api(`/settings/history?limit=300${entity ? `&entity=${entity}` : ''}`),
+  })
+  return (
+    <Stack>
+      <Group justify="space-between" align="flex-end">
+        <Text size="sm" c="dimmed">
+          Zmiany stawek robocizny, współczynników trudności i ustawień firmy (narzuty domyślne, warunki, dane na ofercie). Historii nie można edytować ani usunąć.
+          Zmiany sprzed aktualizacji 0.7.0 są tylko w dzienniku zdarzeń.
+        </Text>
+        <Select
+          w={230}
+          placeholder="Wszystkie ustawienia"
+          clearable
+          data={Object.entries(ENTITY_LABEL).map(([value, label]) => ({ value, label }))}
+          value={entity}
+          onChange={setEntity}
+        />
+      </Group>
+      <div className="table-scroll">
+        <Table fz="sm" data-testid="settings-history">
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Kiedy</Table.Th>
+              <Table.Th>Kto</Table.Th>
+              <Table.Th>Co</Table.Th>
+              <Table.Th>Pole</Table.Th>
+              <Table.Th>Było</Table.Th>
+              <Table.Th>Jest</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {(h.data || []).map((r: any) => (
+              <Table.Tr key={r.id}>
+                <Table.Td>{fmtDateTime(r.changed_at)}</Table.Td>
+                <Table.Td>{r.user || <Text span c="dimmed" size="sm">system</Text>}</Table.Td>
+                <Table.Td>
+                  {ENTITY_LABEL[r.entity] || r.entity}: {r.label} <Badge size="xs" variant="light">{ACTION_LABEL[r.action] || r.action}</Badge>
+                </Table.Td>
+                <Table.Td>{r.field ? FIELD_LABEL[r.field] || r.field : '–'}</Table.Td>
+                <Table.Td>{showValue(r.old_value)}</Table.Td>
+                <Table.Td>{showValue(r.new_value)}</Table.Td>
+              </Table.Tr>
+            ))}
+            {h.data && h.data.length === 0 && (
+              <Table.Tr>
+                <Table.Td colSpan={6}>
+                  <Text size="sm" c="dimmed">Brak zapisanych zmian.</Text>
+                </Table.Td>
+              </Table.Tr>
+            )}
+          </Table.Tbody>
+        </Table>
+      </div>
+    </Stack>
+  )
+}
+
 export default function Settings() {
   const isAdmin = useIsAdmin()
   const costs = useCanSeeCosts()
@@ -357,6 +442,7 @@ export default function Settings() {
           <Tabs.List mb="md">
             <Tabs.Tab value="company">Firma i oferty</Tabs.Tab>
             {costs && <Tabs.Tab value="users">Użytkownicy</Tabs.Tab>}
+            {costs && <Tabs.Tab value="history">Historia zmian</Tabs.Tab>}
             <Tabs.Tab value="account">Moje konto</Tabs.Tab>
             {isAdmin && <Tabs.Tab value="backup">Kopie zapasowe i dziennik</Tabs.Tab>}
           </Tabs.List>
@@ -366,6 +452,11 @@ export default function Settings() {
           {costs && (
             <Tabs.Panel value="users">
               <Users />
+            </Tabs.Panel>
+          )}
+          {costs && (
+            <Tabs.Panel value="history">
+              <SettingsHistory />
             </Tabs.Panel>
           )}
           <Tabs.Panel value="account">

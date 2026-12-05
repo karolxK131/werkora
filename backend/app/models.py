@@ -392,6 +392,24 @@ class AssemblyVersion(TenantMixin, Base):
     __table_args__ = (UniqueConstraint("assembly_id", "version", name="uq_assembly_versions_assembly_version"),)
 
 
+class SettingsChange(TenantMixin, Base):
+    """Historia zmian ustawień wpływających na wyceny (E5-07): stawki robocizny, współczynniki trudności,
+    ustawienia firmy (narzuty domyślne, warunki, dane na ofercie). Zapisywana w tej samej transakcji co zmiana
+    (app/settings_history.py), niezmienna (app/immutability.py)."""
+
+    __tablename__ = "settings_changes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    entity: Mapped[str] = mapped_column(String(30))  # labor_trade / difficulty_factor / company_settings
+    entity_key: Mapped[str] = mapped_column(String(100))  # id stawki, kod współczynnika, "firma"
+    label: Mapped[str] = mapped_column(String(300), default="")
+    action: Mapped[str] = mapped_column(String(10))  # create / update / delete
+    field: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    old_value: Mapped[object | None] = mapped_column(JSONType, nullable=True)
+    new_value: Mapped[object | None] = mapped_column(JSONType, nullable=True)
+    changed_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now, index=True)
+    changed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+
 class AssemblyMaterial(TenantMixin, Base):
     __tablename__ = "assembly_materials"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -695,5 +713,6 @@ class AuditLog(Base):
 # Rejestracja filtra firmy (zdarzenia sesji) – zawsze razem z modelem.
 from . import tenancy  # noqa: E402,F401
 from . import immutability  # noqa: E402
+from . import settings_history  # noqa: E402,F401
 
 immutability.install_ddl_events(Base.metadata)

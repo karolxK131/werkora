@@ -8,6 +8,83 @@ import { marketOptions, useAppConfig, withCurrent } from '../appConfig'
 
 const EMPTY = { code: '', name: '', category: '', unit: 'szt', description: '', tools: '', materials: [], labor: [], equipment: [] }
 
+/** Historia składu zestawu (etap 5b, E5-04): każda zapisana wersja do wglądu, bez możliwości zmiany. */
+function AssemblyHistory({ id, current }: { id: number; current?: number }) {
+  const [sel, setSel] = useState<number | null>(null)
+  const list = useQuery({ queryKey: ['assembly-versions', id, current], queryFn: () => api(`/assemblies/${id}/versions`) })
+  const ver = useQuery({
+    queryKey: ['assembly-version', id, sel],
+    queryFn: () => api(`/assemblies/${id}/versions/${sel}`),
+    enabled: sel !== null,
+  })
+  if (!list.data) return null
+  const d = ver.data?.data
+  return (
+    <Card withBorder data-testid="assembly-history">
+      <Text fw={600} mb="xs">
+        Historia składu
+      </Text>
+      <Group gap={6} mb="xs">
+        {list.data.map((v: any) => (
+          <Button key={v.version} size="compact-xs" variant={sel === v.version ? 'filled' : 'light'} onClick={() => setSel(sel === v.version ? null : v.version)}>
+            v{v.version}
+            {v.current ? ' (bieżąca)' : ''}
+          </Button>
+        ))}
+      </Group>
+      {sel === null && (
+        <Text size="xs" c="dimmed">
+          Wybierz wersję, aby zobaczyć jej skład. Wersje sprzed aktualizacji 0.7.0 nie były zapisywane – historia zaczyna się od pierwszej zmiany po aktualizacji.
+        </Text>
+      )}
+      {ver.isError && (
+        <Text size="xs" c="red">
+          {String((ver.error as Error)?.message || 'Nie udało się wczytać wersji')}
+        </Text>
+      )}
+      {d && (
+        <Stack gap={4}>
+          <Text size="xs" c="dimmed">
+            {d.code} – {d.name}
+            {ver.data.created_at ? ` · zapisana ${new Date(ver.data.created_at).toLocaleString('pl-PL')}` : ''}
+          </Text>
+          <Table fz="xs" withRowBorders={false}>
+            <Table.Tbody>
+              {d.materials.map((m: any, i: number) => (
+                <Table.Tr key={`m${i}`}>
+                  <Table.Td>Materiał</Table.Td>
+                  <Table.Td>{m.name}</Table.Td>
+                  <Table.Td className="num">
+                    {fmtNum(m.quantity, 3)} {m.unit}
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+              {d.labor.map((l: any, i: number) => (
+                <Table.Tr key={`l${i}`}>
+                  <Table.Td>Robocizna</Table.Td>
+                  <Table.Td>{l.name}</Table.Td>
+                  <Table.Td className="num">
+                    {fmtNum(l.quantity, 3)} {l.unit}
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+              {d.equipment.map((e: any, i: number) => (
+                <Table.Tr key={`e${i}`}>
+                  <Table.Td>Sprzęt</Table.Td>
+                  <Table.Td>{e.name}</Table.Td>
+                  <Table.Td className="num">
+                    {fmtNum(e.quantity, 3)} {e.unit} × {fmtMoney(e.unit_cost, e.currency)}
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </Stack>
+      )}
+    </Card>
+  )
+}
+
 function AssemblyDrawer({ id, opened, onClose }: { id: number | null; opened: boolean; onClose: () => void }) {
   const cfg = useAppConfig()
   const qc = useQueryClient()
@@ -199,6 +276,7 @@ function AssemblyDrawer({ id, opened, onClose }: { id: number | null; opened: bo
             Używany w {usage.data.length} projektach: {usage.data.map((u: any) => u.number).join(', ')} (każdy ma własną kopię).
           </Text>
         )}
+        {id && costs && <AssemblyHistory id={id} current={a.data?.version} />}
         {id && canEdit && (
           <Button
             variant="subtle"

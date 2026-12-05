@@ -154,7 +154,7 @@ def test_database_refuses_changes_to_approved_versions_and_documents(client, aut
         ("DELETE FROM documents WHERE id = :id", {"id": doc_id}),
     ):
         with SessionLocal() as db, use_tenant(db, TENANT["id"]):
-            with pytest.raises(DBAPIError, match="wyceny"):
+            with pytest.raises(DBAPIError, match="wyceny:"):
                 db.execute(text(sql), params)
             db.rollback()
     # wersja robocza (niezatwierdzona) – zwykła zmiana dozwolona
