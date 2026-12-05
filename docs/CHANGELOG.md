@@ -4,6 +4,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 
 ## [Niewydane]
 
+## [0.3.0] – 2026-12-05 (etap 2 zaakceptowany przez Karola)
+
+### Etap 2 – PostgreSQL 18 (2026-12-05, gałąź `etap-2`)
+
+#### Dodano
+- Rewizja `e2a1b3c4d5f6`: JSONB, ograniczenia CHECK (≥ 0, VAT 0–100) i indeksy pg_trgm w PostgreSQL; unikalny numer oferty na obu bazach; migracja zatrzymuje się, jeśli dane naruszają nowe ograniczenia.
+- `python -m app.migrate_sqlite_to_pg` – kopia SQLite → PostgreSQL tylko dla dev/staging (odmowa dla produkcji i niepustej bazy), z kopią przed startem, raportem zgodności i dziennikiem `migration_runs`.
+- CI: testy i migracje na SQLite i PostgreSQL 18; `docker-compose.dev.yml` dla programisty.
+
+#### Naprawiono
+- Równoległe zapisy wersji projektu i zakładanie projektów mogły dostać ten sam numer (błąd 500 na PostgreSQL) – blokada wiersza.
+- Wyszukiwanie w SQLite nie rozpoznawało wielkich polskich liter („Ł” ≠ „ł”).
+
 ## [0.2.0] – 2026-12-05 (etap 1 zaakceptowany przez Karola)
 
 ### Etap 1 – stabilizacja (2026-12-05, gałąź `etap-1`)

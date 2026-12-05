@@ -1,6 +1,6 @@
 # IMPLEMENTATION_STATUS – stan realizacji
 
-Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 16:45** (akceptacja etapu 1, wersja 0.2.0).
+Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 17:10** (etap 2 wykonany, czeka na akceptację).
 
 ## Stan etapów
 
@@ -8,13 +8,48 @@ Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 16:45** (ak
 |---|---|---|
 | 0. Audyt techniczny | **zakończony**, decyzje D-01…D-14 udzielone | dokumenty w `docs/` |
 | 1. Stabilizacja MVP | **zakończony i zaakceptowany 2026-12-05** (test paczki na Windows OK; bez GitHub Pro – ręczna dyscyplina `main`) | scalony do `main` jako 0.2.0; E1-10b (kosztorysy rzeczywiste) otwarte |
-| 2. SQLite → PostgreSQL | **planowanie** – plan do akceptacji Karola przed kodem | gałąź `etap-2` |
-| 3. Multi-tenancy | nie rozpoczęty | |
+| 2. SQLite → PostgreSQL | **zakończony i zaakceptowany 2026-12-05** (PostgreSQL 18) | scalony do `main` jako 0.3.0; E2-05 dla bazy Karola – gdy prześle plik |
+| 3. Multi-tenancy | **planowanie** – plan do akceptacji Karola przed kodem | gałąź `etap-3` |
 | 4. System użytkowników | nie rozpoczęty | |
 | 5. Historia i niezmienność | nie rozpoczęty | |
 | 6. Infrastruktura produkcyjna | nie rozpoczęty | |
 | 7. Bezpieczeństwo i RODO | nie rozpoczęty | |
 | 8. Płatności i administracja SaaS | nie rozpoczęty | |
+
+## Raport z etapu 2 (2026-12-05 17:10)
+
+**1. Co zrobiono:** PostgreSQL 18 w CI i dla programisty (Docker); rewizja schematu `e2a1b3c4d5f6`
+(JSONB w 14 kolumnach, 15 ograniczeń CHECK zgodnych z walidacją API, unikalny numer oferty, 9 indeksów
+trigramowych do wyszukiwania); skrypt kopii SQLite → PostgreSQL z weryfikacją (tylko dev/staging);
+raport zgodności bazy 0.1.0.
+
+**2. Znalezione i naprawione błędy:** (a) równoległe zapisy wersji projektu lub zakładanie projektów
+dawały na PostgreSQL ten sam numer → błąd 500; naprawione blokadą wiersza (test równoległy: bez blokady
+pada 3/3, z blokadą przechodzi); (b) wyszukiwanie w SQLite nie łączyło „Ł” z „ł” (lower() tylko ASCII) –
+naprawione, zachowanie jak w PostgreSQL.
+
+**3. Zmienione pliki:** `app/models.py`, `migrations/versions/e2a1b3c4d5f6_*.py`, `migrations/env.py`,
+`app/db.py`, `app/services/versions.py`, `app/routers/projects.py`, nowy `app/migrate_sqlite_to_pg.py`,
+`.github/workflows/ci.yml`, `docker-compose.dev.yml`, testy: `test_postgres.py`, `test_database_parity.py`,
+`test_pg_transfer.py`, `conftest.py`, `test_backup.py`.
+
+**4. Testy:** SQLite 146 passed / 10 skipped (testy tylko-PostgreSQL); PostgreSQL 18: 148 passed / 8 skipped
+(moduł kopii SQLite i kosztorysy Karola); pokrycie 85%; testy złote i 13 referencyjnych identyczne na obu
+bazach; migracje upgrade → check → downgrade base → upgrade na obu bazach; blokada migracji sprawdzona na
+prawdziwym PostgreSQL; CI zielone (macierz sqlite/postgres).
+
+**5. Wynik E2-05 (baza 0.1.0):** ZGODNE – 24 tabele, liczby wierszy i sumy kontrolne identyczne,
+silnik: 1 projekt bez różnic, 0 różnic po kwantyzacji, plik źródłowy niezmieniony, aplikacja na kopii
+PostgreSQL startuje (`/api/health` OK), logowanie działa z przeniesionym hasłem (wymusza zmianę).
+Baza 0.1.0 nie ma wersji ani ofert – te ścieżki (przeliczenie wersji, PDF bajt po bajcie) sprawdza
+test automatyczny na bazie z wersją i ofertą.
+
+**6. Co zostaje:** E2-05 na kopii Twojej bazy (prześlij plik); instalacja Windows bez zmian (SQLite,
+P-2); PITR i kopie PostgreSQL – etap 6; ograniczenia CHECK działają tylko w PostgreSQL (w SQLite pilnuje
+ich API).
+
+**7. Czy można przejść dalej:** tak, po Twojej akceptacji – scalenie `etap-2` → `main` (0.3.0) i plan
+etapu 3 (firmy, RLS) do akceptacji przed kodem.
 
 ## Przegląd końcowy etapu 1 (2026-12-05 16:30)
 

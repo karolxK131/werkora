@@ -62,11 +62,12 @@ Ostatnia aktualizacja: 2026-12-05 16:30 (przegląd końcowy etapu 1, czeka na te
 
 | ID | Zadanie | Status |
 |---|---|---|
-| E2-01 | Rewizja Alembic dla PostgreSQL | TODO |
-| E2-02 | Testy na PostgreSQL w CI | TODO |
-| E2-03 | Skrypt migracji danych (idempotentny, z kopią) | TODO |
-| E2-04 | Raport weryfikacji | TODO |
-| E2-05 | Kopia obecnej bazy na dev/staging + raport zgodności (nie produkcja, D-07 b) | TODO |
+| E2-00 | PostgreSQL 18 dla programisty (`docker-compose.dev.yml`) i w CI | TESTING – czeka na akceptację etapu |
+| E2-01 | Rewizja Alembic `e2a1b3c4d5f6`: JSONB, 15 CHECK, unikalny numer oferty, pg_trgm; blokady numeracji | TESTING – `test_postgres.py`, `test_database_parity.py`, upgrade/check/downgrade w CI na obu bazach |
+| E2-02 | Cały zestaw testów na SQLite i PostgreSQL 18 w CI | TESTING – CI zielone (macierz) |
+| E2-03 | Skrypt `app.migrate_sqlite_to_pg` (idempotentny, z kopią, tylko dev/staging) | TESTING – `test_pg_transfer.py` (5) |
+| E2-04 | Raport weryfikacji (`migration_report.json` + `.md`) | TESTING – wykrywa celowo zmienioną cenę |
+| E2-05 | Kopia bazy na dev/staging + raport zgodności (nie produkcja, D-07 b) | CZĘŚCIOWO – baza 0.1.0: ZGODNE (`docs/reports/E2-05-baza-0.1.0`); baza Karola – czeka na plik |
 
 ## Etap 3 – Multi-tenancy
 
@@ -149,3 +150,6 @@ Raporty per piętro/pomieszczenie, edytor tekstów oferty, import wsadowy (M-19)
 | 2026-12-05 | E0-02 | → DONE | PROJECT_AUDIT.md i dokumenty z master promptu |
 | 2026-12-05 | — | plan przebudowany wg etapów 0–8 (roadmapa v2) | PRODUCT_ROADMAP.md |
 | 2026-12-05 | E0-03 | → DONE; E2-05, E3-05, E4-05, E6-02/03/04 odblokowane; dodano E5-07 | decyzje Karola |
+| 2026-12-05 | etap 1 | zaakceptowany, scalony do `main` (0.2.0, PR #1) | decyzja Karola |
+| 2026-12-05 | E2-00…E2-04 | → TESTING (DONE po akceptacji etapu 2) | CI, raport etapu 2 |
+| 2026-12-05 | E2-05 | → częściowo (baza 0.1.0); baza Karola czeka na plik | raport E2-05 |

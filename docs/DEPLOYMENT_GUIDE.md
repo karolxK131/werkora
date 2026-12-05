@@ -38,6 +38,21 @@ aktualizacji: `python -m app.backup restore backups\wyceny-…-start.db --yes` �
 
 Serwer nasłuchuje tylko na `127.0.0.1`. Nie zmieniaj na `0.0.0.0` przed etapem 4/6 (M-14, HTTPS).
 
+## 2a. PostgreSQL dla programisty (od etapu 2)
+
+```bash
+docker compose -f docker-compose.dev.yml up -d                       # PostgreSQL 18, tylko 127.0.0.1
+export DATABASE_URL=postgresql+psycopg://wyceny:dev-only@localhost:5432/wyceny
+python -m app.migrate                                                 # pusty schemat
+python -m pytest -q                                                   # testy na PostgreSQL
+```
+
+Kopia bazy SQLite na dev/staging (nigdy produkcja, D-07 b): najpierw kopia pliku i jego migracja
+(`DATABASE_URL=sqlite:///KOPIA.db python -m app.migrate`), potem
+`python -m app.migrate_sqlite_to_pg --source KOPIA.db --target <adres PostgreSQL> --report raport/`.
+Skrypt odmówi dla `APP_ENV=production`, niepustej bazy i nieaktualnego schematu; wynik w
+`raport/migration_report.md`. Ograniczenia CHECK i indeksy trigramowe istnieją tylko w PostgreSQL.
+
 ## 3. Wariant B – serwer z PostgreSQL (procedura docelowa, etap 6)
 
 1. Kopia/punkt odtworzenia: potwierdź, że archiwizacja WAL działa i ostatnia kopia bazowa przeszła

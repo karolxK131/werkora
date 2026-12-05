@@ -10,7 +10,22 @@ permissions:
 
 jobs:
   backend:
+    name: backend (${{ matrix.db }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [sqlite, postgres]
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: wyceny
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: wyceny_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U wyceny" --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -25,15 +40,27 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest httpx pip-audit
+      - name: Adres bazy
+        run: |
+          if [ "${{ matrix.db }}" = "postgres" ]; then
+            echo "DATABASE_URL=postgresql+psycopg://wyceny:ci-only-password@localhost:5432/wyceny_test" >> "$GITHUB_ENV"
+            echo "MIGRATION_URL=postgresql+psycopg://wyceny:ci-only-password@localhost:5432/wyceny_migr" >> "$GITHUB_ENV"
+          else
+            echo "MIGRATION_URL=sqlite:////tmp/ci.db" >> "$GITHUB_ENV"
+          fi
       - name: Testy (pytest)
         run: python -m pytest -q
-      - name: Migracje na czystej bazie + zgodność modeli
-        env:
-          DATABASE_URL: sqlite:////tmp/ci.db
+      - name: Migracje na czystej bazie + zgodność modeli + downgrade
         run: |
-          alembic upgrade head
-          alembic check
+          if [ "${{ matrix.db }}" = "postgres" ]; then
+            PGPASSWORD=ci-only-password psql -h localhost -U wyceny -d postgres -c "CREATE DATABASE wyceny_migr"
+          fi
+          DATABASE_URL="$MIGRATION_URL" alembic upgrade head
+          DATABASE_URL="$MIGRATION_URL" alembic check
+          DATABASE_URL="$MIGRATION_URL" alembic downgrade base
+          DATABASE_URL="$MIGRATION_URL" alembic upgrade head
       - name: Audyt zależności (pip-audit)
+        if: matrix.db == 'sqlite'
         run: pip-audit -r requirements.txt
 
   frontend:

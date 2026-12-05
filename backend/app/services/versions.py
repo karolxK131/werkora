@@ -71,6 +71,9 @@ def apply_settings(p: Project, pd: dict[str, Any]) -> None:
 def create_version(db: Session, p: Project, label: str, user_id: int | None) -> ProjectVersion:
     data = project_to_dict(p)
     _, rj = calculate_data(data)
+    # Blokada wiersza projektu: dwa równoczesne zapisy nie dostaną tego samego numeru wersji (PostgreSQL;
+    # SQLite i tak szereguje zapisy). Blokada trwa do końca transakcji, więc obejmuje też numer oferty.
+    db.execute(select(Project.id).where(Project.id == p.id).with_for_update())
     n = (db.scalar(select(func.max(ProjectVersion.number)).where(ProjectVersion.project_id == p.id)) or 0) + 1
     v = ProjectVersion(project_id=p.id, number=n, label=label or f"Wersja {n}", data=data, totals=summary(rj),
                        created_by=user_id)

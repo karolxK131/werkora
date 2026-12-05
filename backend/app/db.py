@@ -15,6 +15,10 @@ if DATABASE_URL.startswith("sqlite"):
         cur = dbapi_conn.cursor()
         cur.execute("PRAGMA foreign_keys=ON")
         cur.close()
+        # lower() w SQLite zmienia tylko litery ASCII, więc ILIKE nie łączył „Ł” z „ł”.
+        # Zastępujemy go wersją Unicode – wyszukiwanie zachowuje się jak w PostgreSQL (etap 2).
+        dbapi_conn.create_function("lower", 1, lambda v: v.lower() if isinstance(v, str) else v,
+                                   deterministic=True)
 
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)

@@ -8,6 +8,7 @@ from decimal import Decimal
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -20,6 +21,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -53,6 +55,9 @@ class UTCDateTime(TypeDecorator):
             return None
         return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
+
+# JSON: w PostgreSQL JSONB (etap 2, E2-01), w SQLite zwykły JSON (tekst).
+JSONType = JSON().with_variant(JSONB(), "postgresql")
 
 MONEY = Numeric(14, 2)
 PRICE = Numeric(14, 4)
@@ -102,7 +107,7 @@ class CompanySettings(Base, TimestampMixin):
     offer_footer: Mapped[str] = mapped_column(Text, default="")
     signature_name: Mapped[str] = mapped_column(String(200), default="")
     project_number_prefix: Mapped[str] = mapped_column(String(20), default="W")
-    default_surcharges: Mapped[list] = mapped_column(JSON, default=list)
+    default_surcharges: Mapped[list] = mapped_column(JSONType, default=list)
     crew_size: Mapped[int] = mapped_column(Integer, default=2)
     hours_per_day: Mapped[Decimal] = mapped_column(PCT, default=Decimal("8"))
 
@@ -115,7 +120,7 @@ class Market(Base):
     name: Mapped[str] = mapped_column(String(100))
     currency: Mapped[str] = mapped_column(String(3))
     default_vat: Mapped[Decimal] = mapped_column(PCT)
-    vat_rates: Mapped[list] = mapped_column(JSON, default=list)
+    vat_rates: Mapped[list] = mapped_column(JSONType, default=list)
     language: Mapped[str] = mapped_column(String(2), default="pl")
 
 
@@ -179,7 +184,7 @@ class Material(Base, TimestampMixin):
     ean: Mapped[str] = mapped_column(String(20), default="")
     image_url: Mapped[str] = mapped_column(String(500), default="")
     vat_rate: Mapped[Decimal] = mapped_column(PCT, default=Decimal("23"))
-    attributes: Mapped[dict] = mapped_column(JSON, default=dict)  # np. typ, żyły, przekrój, materiał żyły
+    attributes: Mapped[dict] = mapped_column(JSONType, default=dict)  # np. typ, żyły, przekrój, materiał żyły
     modules: Mapped[Decimal | None] = mapped_column(PCT, nullable=True)  # szerokość aparatu (moduły TH35)
     description: Mapped[str] = mapped_column(Text, default="")
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -207,6 +212,11 @@ class MaterialPrice(Base):
     source: Mapped[str] = mapped_column(String(50), default="manual")  # manual / import / demo
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
     note: Mapped[str] = mapped_column(String(300), default="")
+    __table_args__ = (
+        CheckConstraint("purchase_price >= 0", name="ck_material_prices_purchase_price"),
+        CheckConstraint("list_price >= 0", name="ck_material_prices_list_price"),
+        CheckConstraint("sell_price >= 0", name="ck_material_prices_sell_price"),
+    )
 
     material: Mapped[Material] = relationship(back_populates="prices")
     supplier: Mapped[Supplier] = relationship()
@@ -225,7 +235,8 @@ class LaborTrade(Base, TimestampMixin):
     currency: Mapped[str] = mapped_column(String(3), default="PLN")
     hourly_rate: Mapped[Decimal] = mapped_column(PRICE, default=Decimal("0"))
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
-    __table_args__ = (UniqueConstraint("name", "market"),)
+    __table_args__ = (UniqueConstraint("name", "market"),
+                      CheckConstraint("hourly_rate >= 0", name="ck_labor_trades_hourly_rate"))
 
 
 class LaborNorm(Base, TimestampMixin):
@@ -255,6 +266,7 @@ class DifficultyFactor(Base):
     multiplier: Mapped[Decimal] = mapped_column(PCT)
     sort: Mapped[int] = mapped_column(Integer, default=0)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    __table_args__ = (CheckConstraint("multiplier > 0", name="ck_difficulty_factors_multiplier"),)
 
 
 # ---------------- zestawy montażowe ----------------
@@ -352,11 +364,11 @@ class Project(Base, TimestampMixin):
     # kalkulacja
     method: Mapped[str] = mapped_column(String(20), default="detailed")
     lump_sum_net: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
-    surcharges: Mapped[list] = mapped_column(JSON, default=list)
-    level_factors: Mapped[dict] = mapped_column(JSON, default=dict)  # kopia z momentu utworzenia
-    condition_factors: Mapped[dict] = mapped_column(JSON, default=dict)
+    surcharges: Mapped[list] = mapped_column(JSONType, default=list)
+    level_factors: Mapped[dict] = mapped_column(JSONType, default=dict)  # kopia z momentu utworzenia
+    condition_factors: Mapped[dict] = mapped_column(JSONType, default=dict)
     default_level: Mapped[str] = mapped_column(String(50), default="standard")
-    conditions: Mapped[list] = mapped_column(JSON, default=list)
+    conditions: Mapped[list] = mapped_column(JSONType, default=list)
     crew_size: Mapped[int] = mapped_column(Integer, default=2)
     hours_per_day: Mapped[Decimal] = mapped_column(PCT, default=Decimal("8"))
     productivity: Mapped[Decimal] = mapped_column(PCT, default=Decimal("1"))
@@ -382,6 +394,12 @@ class Project(Base, TimestampMixin):
     total_hours: Mapped[Decimal] = mapped_column(QTY, default=Decimal("0"))
     deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    __table_args__ = (
+        CheckConstraint("vat_rate >= 0 AND vat_rate <= 100", name="ck_projects_vat_rate"),
+        CheckConstraint("lump_sum_net >= 0", name="ck_projects_lump_sum_net"),
+        CheckConstraint("hours_per_day > 0", name="ck_projects_hours_per_day"),
+        CheckConstraint("productivity > 0", name="ck_projects_productivity"),
+    )
 
     client: Mapped[Client | None] = relationship()
     responsible: Mapped[User | None] = relationship()
@@ -397,7 +415,7 @@ class ProjectSection(Base):
     name: Mapped[str] = mapped_column(String(300))
     sort: Mapped[int] = mapped_column(Integer, default=0)
     difficulty_level: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    conditions: Mapped[list] = mapped_column(JSON, default=list)
+    conditions: Mapped[list] = mapped_column(JSONType, default=list)
 
     project: Mapped[Project] = relationship(back_populates="sections")
     items: Mapped[list[EstimateItem]] = relationship(
@@ -417,7 +435,7 @@ class EstimateItem(Base, TimestampMixin):
     pricing_mode: Mapped[str] = mapped_column(String(20), default="calculated")
     fixed_unit_price: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
     difficulty_level: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    conditions: Mapped[list] = mapped_column(JSON, default=list)
+    conditions: Mapped[list] = mapped_column(JSONType, default=list)
     inherit_conditions: Mapped[bool] = mapped_column(Boolean, default=True)
     source_type: Mapped[str] = mapped_column(String(20), default="manual")  # assembly/material/labor/manual/cable
     source_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -431,6 +449,10 @@ class EstimateItem(Base, TimestampMixin):
     room: Mapped[str] = mapped_column(String(100), default="")
     stage: Mapped[str] = mapped_column(String(100), default="")
     drawing: Mapped[str] = mapped_column(String(100), default="")
+    __table_args__ = (
+        CheckConstraint("quantity >= 0", name="ck_estimate_items_quantity"),
+        CheckConstraint("fixed_unit_price >= 0", name="ck_estimate_items_fixed_unit_price"),
+    )
 
     section: Mapped[ProjectSection] = relationship(back_populates="items")
     components: Mapped[list[ItemComponent]] = relationship(
@@ -466,8 +488,14 @@ class ItemComponent(Base):
         ForeignKey("labor_norms.id", ondelete="SET NULL"), nullable=True
     )
     norm_hours: Mapped[Decimal] = mapped_column(QTY, default=Decimal("0"))
-    hours_by_level: Mapped[dict] = mapped_column(JSON, default=dict)
+    hours_by_level: Mapped[dict] = mapped_column(JSONType, default=dict)
     trade_name: Mapped[str] = mapped_column(String(100), default="")
+    __table_args__ = (
+        CheckConstraint("qty_per_unit >= 0", name="ck_item_components_qty_per_unit"),
+        CheckConstraint("waste_pct >= 0", name="ck_item_components_waste_pct"),
+        CheckConstraint("unit_cost >= 0", name="ck_item_components_unit_cost"),
+        CheckConstraint("norm_hours >= 0", name="ck_item_components_norm_hours"),
+    )
     # koszty inne
     cost_component: Mapped[str] = mapped_column(String(1), default="D")  # T / D dla kind=other
 
@@ -482,8 +510,8 @@ class ProjectVersion(Base):
     label: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
-    data: Mapped[dict] = mapped_column(JSON)  # pełny stan projektu
-    totals: Mapped[dict] = mapped_column(JSON)  # wynik silnika (podsumowanie)
+    data: Mapped[dict] = mapped_column(JSONType)  # pełny stan projektu
+    totals: Mapped[dict] = mapped_column(JSONType)  # wynik silnika (podsumowanie)
     __table_args__ = (UniqueConstraint("project_id", "number"),)
 
 
@@ -502,6 +530,7 @@ class Offer(Base):
     gross: Mapped[Decimal] = mapped_column(MONEY)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     project: Mapped[Project] = relationship()
+    __table_args__ = (UniqueConstraint("number", name="uq_offers_number"),)
 
 
 class ProjectTemplate(Base, TimestampMixin):
@@ -513,7 +542,7 @@ class ProjectTemplate(Base, TimestampMixin):
     object_type: Mapped[str] = mapped_column(String(100), default="")
     area_m2: Mapped[Decimal | None] = mapped_column(QTY, nullable=True)
     description: Mapped[str] = mapped_column(Text, default="")
-    data: Mapped[dict] = mapped_column(JSON)  # {"sections":[{"name":..,"items":[{"assembly":code,"quantity":n}]}]}
+    data: Mapped[dict] = mapped_column(JSONType)  # {"sections":[{"name":..,"items":[{"assembly":code,"quantity":n}]}]}
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
@@ -526,4 +555,4 @@ class AuditLog(Base):
     entity: Mapped[str] = mapped_column(String(50))
     entity_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     project_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
-    detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    detail: Mapped[dict] = mapped_column(JSONType, default=dict)

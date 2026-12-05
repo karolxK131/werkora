@@ -146,6 +146,20 @@ testową tworzoną przez `app.migrate` + `app.seed --demo` (osobna baza na przeb
 
 Kryterium: scenariusze 1–9 zielone w CI przed pilotażem.
 
+## 7. Etap 2 – PostgreSQL 18 (2026-12-05, gałąź `etap-2`)
+
+| Baza | Wynik | Pominięte |
+|---|---|---|
+| SQLite | 146 passed | 10: testy tylko dla PostgreSQL (9), kosztorysy Karola (1) |
+| PostgreSQL 18.7 | 148 passed | 8: moduł kopii SQLite (7), kosztorysy Karola (1) |
+
+Nowe testy: `test_postgres.py` (migracja pustej bazy: 14 JSONB, 15 CHECK, 9 indeksów trigramowych, 0 dat bez
+strefy; blokada migracji czeka na zwolnienie; równoległe wersje i projekty mają różne numery),
+`test_database_parity.py` (wyszukiwanie z polskimi literami, CHECK, unikalny numer oferty – obie bazy),
+`test_pg_transfer.py` (pełna kopia z wersją i ofertą, idempotencja, odmowy, sekwencje, wykrycie zmienionej ceny).
+Test mutacyjny: po usunięciu blokad numeracji testy równoległe padają w 3 z 3 przebiegów.
+Raport zgodności bazy 0.1.0: `docs/reports/E2-05-baza-0.1.0/migration_report.md` (ZGODNE).
+
 ## 4. Czego nie testowano
 
 - Uruchomienia nowego `start.bat` na Windows – czeka na test Karola (paczka `wyceny-etap1-aktualizacja.zip`; uwaga: paczka sprzed przeglądu końcowego, nowa paczka po akceptacji zmian).
