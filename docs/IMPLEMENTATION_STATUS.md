@@ -1,14 +1,14 @@
 # IMPLEMENTATION_STATUS – stan realizacji
 
-Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 16:30** (przegląd końcowy etapu 1).
+Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 16:45** (akceptacja etapu 1, wersja 0.2.0).
 
 ## Stan etapów
 
 | Etap | Status | Uwagi |
 |---|---|---|
 | 0. Audyt techniczny | **zakończony**, decyzje D-01…D-14 udzielone | dokumenty w `docs/` |
-| 1. Stabilizacja MVP | **wykonany + przegląd końcowy; czeka na test start.bat i akceptację Karola** | gałąź `etap-1` (nie scalona); E1-10b czeka na kosztorysy |
-| 2. SQLite → PostgreSQL | nie rozpoczęty | |
+| 1. Stabilizacja MVP | **zakończony i zaakceptowany 2026-12-05** (test paczki na Windows OK; bez GitHub Pro – ręczna dyscyplina `main`) | scalony do `main` jako 0.2.0; E1-10b (kosztorysy rzeczywiste) otwarte |
+| 2. SQLite → PostgreSQL | **planowanie** – plan do akceptacji Karola przed kodem | gałąź `etap-2` |
 | 3. Multi-tenancy | nie rozpoczęty | |
 | 4. System użytkowników | nie rozpoczęty | |
 | 5. Historia i niezmienność | nie rozpoczęty | |

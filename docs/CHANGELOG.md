@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 
 ## [Niewydane]
 
+## [0.2.0] – 2026-12-05 (etap 1 zaakceptowany przez Karola)
+
 ### Etap 1 – stabilizacja (2026-12-05, gałąź `etap-1`)
 
 #### Dodano

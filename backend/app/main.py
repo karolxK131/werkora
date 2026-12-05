@@ -39,7 +39,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Wyceny Elektryczne API", version="0.1.0", lifespan=lifespan,
+app = FastAPI(title="Wyceny Elektryczne API", version="0.2.0", lifespan=lifespan,
               description="System wycen i ofertowania prac elektrycznych. Dokumentacja silnika: docs/SILNIK.md")
 
 app.add_middleware(CORSMiddleware, allow_origins=list(cfg.cors_origins), allow_credentials=True,
