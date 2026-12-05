@@ -1,49 +1,57 @@
 # SECURITY_REPORT – stan bezpieczeństwa
 
-Data: 2026-12-05. Wersja: MVP 0.1.0. Podstawa: przegląd kodu i testy na żywej instancji (TESTING_REPORT.md §3). Identyfikatory jak w MASTER_AUDIT.md.
+Data: 2026-12-05 (przegląd końcowy etapu 1, gałąź `etap-1`). Identyfikatory jak w MASTER_AUDIT.md.
+Poprzednia wersja (MVP 0.1.0) – historia w Git.
 
 ## 1. Mechanizmy, które istnieją
 
 | Obszar | Implementacja | Ocena |
 |---|---|---|
-| Hasła | bcrypt z solą (`auth.py`), minimum 8 znaków | dobre |
-| Sesja | JWT HS256, ważność 12 h (`TOKEN_HOURS`), sprawdzanie aktywności konta przy każdym żądaniu | podstawowe |
-| Role | `admin`, `estimator`, `viewer` przez zależności FastAPI | podstawowe, zbyt zgrubne |
-| Dziennik | `audit_log`: logowania, zmiany, usunięcia (z danymi usuniętych pozycji) | dobre |
-| SQL injection | wyłącznie ORM / parametryzowane zapytania SQLAlchemy | brak podatności znalezionych |
-| Wyrażenia ilości | własny parser AST (tylko liczby i + − × ÷), bez `eval` | dobre |
-| XSS | React escapuje dane, brak `dangerouslySetInnerHTML`; PDF escapuje tekst (`xml.sax.saxutils.escape`) | dobre |
-| Upload logo | tylko PNG/JPG, maks. 2 MB | dobre |
-| CORS | lista z `CORS_ORIGINS`, domyślnie `localhost:5173` | poprawne |
-| Błędy | ogólny komunikat 500 bez szczegółów, szczegóły w logu | dobre |
-| Sieć (instalacja lokalna) | `start.bat` nasłuchuje na 127.0.0.1 | ogranicza ryzyko |
+| Hasła | bcrypt z solą; min. 10 znaków, nie tylko litery/cyfry, zakaz znanych haseł (`Admin12345`) | dobre |
+| Pierwsze uruchomienie | losowe hasło startowe (16 znaków), tylko w oknie `start.bat` i w pliku poza repo (nie w logu), plik usuwany po zmianie; wymuszona zmiana hasła egzekwowana przez serwer (403 dla innych operacji); logowanie znanym hasłem domyślnym też wymusza zmianę; brak uniwersalnego hasła; w produkcji `seed` wymaga generowanego hasła i prawdziwego adresu | dobre |
+| Sesja | JWT HS256, 12 h; `token_version` – zmiana/reset hasła, dezaktywacja i zmiana roli unieważniają wcześniejsze tokeny; po zmianie hasła nowy token | poprawione; docelowo sesje po stronie serwera + cookie HttpOnly (E4) |
+| Sekrety | `SECRET_KEY` losowy w `backend/.env` (poza repo), walidacja: min. 32 znaki, odrzucenie znanych kluczy, wymagany w produkcji; brak sekretów w historii Git (skan 2026-12-05) | dobre |
+| Konfiguracja | `app/config.py` – walidacja przy starcie, produkcja wymaga PostgreSQL, CORS bez `*` | dobre |
+| Role | `admin`, `estimator`, `viewer`; rozbicie kosztów w PDF tylko dla edytorów (E1-06) | podstawowe – Employee bez kosztów w etapie 4 (EMPLOYEE_ROLE_SECURITY_SPEC.md) |
+| Rynki | DE/EUR blokowane na wejściu API flagą `ENABLED_MARKETS` | dobre |
+| Walidacja danych | wspólne zakresy (`app/limits.py`), wyrażenia ilości z limitem długości/zakresu/zagnieżdżenia | dobre |
+| Eksporty | XLSX bez formuł, CSV z neutralizacją (M-06) | dobre |
+| Dziennik | `audit_log`: logowania, zmiany hasła, wymuszenia zmiany, oferty z liczbą braków cen | dobre |
+| SQL injection / XSS | ORM z parametrami; React escapuje, PDF escapuje tekst | brak znalezionych |
+| Zależności | `pip-audit` i `npm audit` w CI (blokujące); stan: 0 podatności | dobre |
+| Kopie | kopia z SHA-256 i weryfikacją, ćwiczenie odtworzenia wykonane (BACKUP_AND_RECOVERY §2) | dobre (lokalnie) |
+| Sieć (lokalnie) | nasłuch tylko na 127.0.0.1 | ogranicza ryzyko |
 
 ## 2. Podatności i braki
 
 | ID | Klasa | Opis | Status |
 |---|---|---|---|
-| C-01 | CRITICAL | Brak izolacji danych firm – przy wielu firmach w jednej instancji każdy użytkownik widzi wszystko | otwarte (E3) |
-| H-04 | HIGH | Stały `SECRET_KEY` w `start.bat` (podrabianie tokenu admina), jawne hasło `Admin12345` bez wymuszenia zmiany | otwarte (E1-05) |
-| H-02 | HIGH | Viewer pobiera ofertę z ujawnionymi kosztami (`reveal_breakdown=true`) – potwierdzone | otwarte (E1-06) |
-| M-14 | MEDIUM | Brak limitu prób logowania (30 prób bez blokady), brak unieważniania tokenów po zmianie hasła, token w `localStorage` (dostępny dla skryptów przy ewentualnym XSS) | otwarte (E4-01, E4-03, E7-02) |
-| M-11 | MEDIUM | Viewer widzi listę użytkowników z e-mailami; estimator zmienia stawki i współczynniki całej firmy | otwarte (E4-05) |
-| M-06 | MEDIUM | Wstrzykiwanie formuł w eksportach XLSX/CSV – potwierdzone | otwarte (E1-13) |
-| M-15 | MEDIUM | Brak logów bezpieczeństwa poza dziennikiem aplikacji, brak alertów | otwarte (E6-04) |
-| – | MEDIUM | Brak nagłówków bezpieczeństwa (CSP, HSTS, X-Frame-Options), `/docs` i `/openapi.json` publiczne | otwarte (E7-03) |
-| – | MEDIUM | Brak HTTPS w konfiguracji (wymagany przy wystawieniu poza localhost) | otwarte (E6-02) |
-| – | MEDIUM | RODO: brak funkcji eksportu/usunięcia danych klienta, brak retencji dziennika, kopia JSON zawiera dane osobowe klientów bez szyfrowania | otwarte (E7-04) |
-| M-19 | MEDIUM | Import bez limitu rozmiaru pliku (możliwe zużycie pamięci) | otwarte (etap 9) |
+| C-01 | CRITICAL | Brak izolacji danych firm | otwarte (etap 3) |
+| H-04 | HIGH | Stały `SECRET_KEY` i `Admin12345` w `start.bat` | **naprawione** (E1-05, przegląd) |
+| H-02 | HIGH | Viewer pobiera ofertę z ujawnionymi kosztami | **naprawione** (E1-06) |
+| – | HIGH | Viewer widzi koszty w edytorze, API i XLSX | otwarte – specyfikacja gotowa, wdrożenie etap 4 (D-03) |
+| M-14 | MEDIUM | Brak limitu prób logowania; token w `localStorage` | częściowo: unieważnianie tokenów **naprawione**; limit prób i cookie HttpOnly – etap 4/7 |
+| M-11 | MEDIUM | Viewer widzi listę użytkowników; estimator zmienia stawki firmy | otwarte (etap 4) |
+| M-06 | MEDIUM | Formuły w eksportach | **naprawione** (E1-13) |
+| M-20 | MEDIUM | `react-router-dom` z podatnościami | **naprawione** (7.18.7, E1-16) |
+| L-07 | LOW | Brak skanu zależności w CI | **naprawione** (E1-09) |
+| – | MEDIUM | Ochrona gałęzi `main` niedostępna na darmowym planie GitHub dla repo prywatnego | otwarte – rekomendacja w DEPLOYMENT_GUIDE §4 (GitHub Pro) |
+| M-15 | MEDIUM | Brak logów bezpieczeństwa i alertów | otwarte (E6-04) |
+| – | MEDIUM | Brak nagłówków bezpieczeństwa, `/docs` publiczne | otwarte (E7-03) |
+| – | MEDIUM | Brak HTTPS (wymagany poza localhost) | otwarte (E6-02) |
+| – | MEDIUM | RODO: eksport/usunięcie danych klienta, retencja dziennika; eksport JSON z danymi klientów bez szyfrowania | otwarte (E7-04) |
+| M-19 | MEDIUM | Import bez limitu rozmiaru pliku | otwarte |
 | L-03 | LOW | Logo dostępne bez logowania | do decyzji |
-| L-07 | LOW | Brak skanowania podatności zależności w CI (`pip-audit`, `npm audit`) | otwarte (E1-09) |
-| M-20 | MEDIUM | `react-router-dom` 6.30 z podatnościami (npm audit: 1 high, 1 moderate); brak SSR i przekierowań z danych użytkownika ogranicza ryzyko | otwarte (E1-16) |
 
 ## 3. Ocena ryzyka w obecnym użyciu
 
-Dla instalacji jednostanowiskowej na komputerze Karola (127.0.0.1, jeden użytkownik) ryzyko jest **niskie**, a najważniejsze zagrożenie to utrata danych (C-02), nie atak. Wystawienie aplikacji w sieci lub w internecie bez zadań E1-05, E1-06, E4-01, E7-03 i E6-02 jest **niezalecane**. Plan docelowy: SECURITY_PLAN.md.
+Instalacja jednostanowiskowa (127.0.0.1): ryzyko **niskie**; utrata danych ograniczona kopiami przy
+każdym starcie (kopie na tym samym dysku – zalecana kopia poza komputerem). Wystawienie w sieci lub
+internecie nadal **niezalecane** przed etapami 3, 4, 6 i 7.
 
 ## 4. Rekomendowana kolejność
 
-1. E1-05 (klucz i hasło), E1-06 (oferta), E1-13 (formuły), E1-16 (React Router) – etap 1.
-2. E3 (izolacja firm), E4 (sesje, limity, role) – przed udostępnieniem innym firmom.
+1. Akceptacja etapu 1 (test `start.bat` u Karola), GitHub Pro + ochrona `main`.
+2. Etap 3 (izolacja firm) i 4 (sesje po stronie serwera, limity logowania, rola Employee wg specyfikacji).
 3. E6-02 (HTTPS), E7-03 (nagłówki), E7-04 (RODO) – przed pilotażem.
 4. E7-06 (skan i test penetracyjny) – przed komercjalizacją.

@@ -1,0 +1,85 @@
+{
+ "id": "S10",
+ "status": "synthetic",
+ "source": "PRZYKŁAD SYNTETYCZNY – fikcyjne ceny, stawki i normy; NIE jest kosztorysem firmy. Zaokrąglenie połówek w górę (0,005 → 0,01)",
+ "assumptions": "Ceny dobrane tak, by składniki kończyły się na pół grosza: 1 × 10,125 = 10,125 → 10,13 (zaokrąglenie handlowe; zaokrąglenie bankowe dałoby 10,12). Norma 0,37 h, stawka 87,50 zł/h. Bez narzutów. VAT 23%.",
+ "hand_calculation": "P1 Element A (1 szt): M = 1×1×1×10,125 = 10,125 ≈ 10,13; koszt bezpośredni 10,13; cena jedn. = 10,13 / 1 ≈ 10,13; wartość 1×10,13 = 10,13\nP2 Element B (1 szt): R = 1×1×0,37 h×87,5 zł/h = 32,375 ≈ 32,38; koszt bezpośredni 32,38; 0,37 rbh; cena jedn. = 32,38 / 1 ≈ 32,38; wartość 1×32,38 = 32,38\nP3 Element C (3 szt): M = 3×1×1×2,335 = 7,005 ≈ 7,01; R = 3×1×0,02 h×87,5 zł/h = 5,25 ≈ 5,25; koszt bezpośredni 12,26; 0,06 rbh; cena jedn. = 12,26 / 3 ≈ 4,09; wartość 3×4,09 = 12,27\nSumy: M 17,14, R 37,63, S 0,00, T 0,00, D 0,00; koszty bezpośrednie 54,77\nNetto = suma wartości pozycji = 54,78\nVAT 23% = 54,78 × 0,23 ≈ 12,60; brutto = 67,38; roboczogodziny 0,43",
+ "project": {
+  "method": "detailed",
+  "vat_rate": "23"
+ },
+ "surcharges": [],
+ "sections": [
+  {
+   "name": "Test zaokrągleń",
+   "items": [
+    {
+     "name": "Element A",
+     "unit": "szt",
+     "quantity": "1",
+     "components": [
+      {
+       "kind": "M",
+       "name": "Materiał A",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "waste_pct": "0",
+       "unit_cost": "10.125"
+      }
+     ]
+    },
+    {
+     "name": "Element B",
+     "unit": "szt",
+     "quantity": "1",
+     "components": [
+      {
+       "kind": "R",
+       "name": "Robota B",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "norm_hours": "0.37",
+       "unit_cost": "87.50"
+      }
+     ]
+    },
+    {
+     "name": "Element C",
+     "unit": "szt",
+     "quantity": "3",
+     "components": [
+      {
+       "kind": "M",
+       "name": "Materiał C",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "waste_pct": "0",
+       "unit_cost": "2.335"
+      },
+      {
+       "kind": "R",
+       "name": "Robota C",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "norm_hours": "0.02",
+       "unit_cost": "87.50"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "expected": {
+  "M": "17.14",
+  "R": "37.63",
+  "S": "0.00",
+  "T": "0.00",
+  "D": "0.00",
+  "direct_cost": "54.77",
+  "net": "54.78",
+  "vat": "12.60",
+  "gross": "67.38",
+  "labor_hours": "0.4300"
+ },
+ "tolerance": "0.00"
+}

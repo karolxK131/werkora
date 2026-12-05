@@ -25,7 +25,7 @@ def test_requires_login(client):
     assert client.get("/api/projects").status_code == 401
 
 
-def test_full_workflow(client, auth, db):
+def test_full_workflow(client, auth, db, de_enabled):
     # 1-3: projekt, klient, rodzaj instalacji
     p = _create_project(client, auth, installation_type="Instalacja elektryczna")
     pid = p["id"]
@@ -175,7 +175,7 @@ def test_price_history_and_project_snapshot(client, auth, db):
     assert r["price_changes"][0]["new"] == "25.0000"
 
 
-def test_no_price_transfer_between_markets(client, auth, db):
+def test_no_price_transfer_between_markets(client, auth, db, de_enabled):
     p = _create_project(client, auth, name="Projekt DE", country="DE")
     assert p["currency"] == "EUR" and D(p["vat_rate"]) == 19
     sec = p["sections"][0]
@@ -259,6 +259,13 @@ def test_viewer_cannot_edit(client, auth):
                                                        "role": "viewer", "password": "Viewer1234"})
     t = client.post("/api/auth/login", data={"username": "view@example.com", "password": "Viewer1234"}).json()
     h = {"Authorization": f"Bearer {t['access_token']}"}
+    # konto założone przez administratora: najpierw wymuszona zmiana hasła (E1-05)
+    assert t["user"]["must_change_password"] is True
+    assert client.get("/api/projects", headers=h).status_code == 403
+    r = client.post("/api/auth/change-password", headers=h,
+                    json={"old_password": "Viewer1234", "new_password": "Viewer-Nowe-2026"})
+    assert r.status_code == 200, r.text
+    h = {"Authorization": f"Bearer {r.json()['access_token']}"}
     assert client.get("/api/projects", headers=h).status_code == 200
     assert client.post("/api/projects", headers=h, json={"name": "x"}).status_code == 403
 

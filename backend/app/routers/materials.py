@@ -13,8 +13,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from .. import limits as L
 from ..auth import audit, current_user, editor
+from .. import markets as M
 from ..db import get_db
+from ..exports.safe import csv_safe_row, csv_unescape, xlsx_append
 from ..models import (
     AssemblyMaterial,
     ItemComponent,
@@ -107,7 +110,7 @@ class MaterialIn(BaseModel):
     image_url: str = ""
     vat_rate: Decimal = Field(default=Decimal("23"), ge=0, le=100)
     attributes: dict = {}
-    modules: Decimal | None = None
+    modules: Decimal | None = Field(default=None, gt=0, le=1000)
     description: str = ""
 
 
@@ -184,9 +187,9 @@ def delete_material(mid: int, user: User = Depends(editor), db: Session = Depend
 class PriceIn(BaseModel):
     supplier_id: int
     currency: str = Field(pattern="^[A-Z]{3}$")
-    list_price: Decimal | None = Field(default=None, ge=0)
-    purchase_price: Decimal | None = Field(default=None, ge=0)
-    sell_price: Decimal | None = Field(default=None, ge=0)
+    list_price: Decimal | None = Field(default=None, ge=0, le=L.PRICE_MAX)
+    purchase_price: Decimal | None = Field(default=None, ge=0, le=L.PRICE_MAX)
+    sell_price: Decimal | None = Field(default=None, ge=0, le=L.PRICE_MAX)
     note: str = ""
 
 
@@ -211,6 +214,7 @@ def add_price(db: Session, m: Material, s: Supplier, currency: str, list_price, 
 def create_price(mid: int, body: PriceIn, user: User = Depends(editor), db: Session = Depends(get_db)):
     m = get_or_404(db, Material, mid)
     s = get_or_404(db, Supplier, body.supplier_id, "Nie znaleziono dostawcy")
+    M.require_currency(body.currency)
     p = add_price(db, m, s, body.currency, body.list_price, body.purchase_price, body.sell_price, "manual",
                   body.note)
     if p:
@@ -247,7 +251,7 @@ def _rows_from_upload(name: str, content: bytes) -> list[dict]:
     text = content.decode("utf-8-sig", errors="replace")
     dialect = csv.Sniffer().sniff(text.splitlines()[0], delimiters=";,\t")
     rdr = csv.DictReader(io.StringIO(text), dialect=dialect)
-    return [{(k or "").strip().lower(): v for k, v in r.items()} for r in rdr]
+    return [{(k or "").strip().lower(): csv_unescape(v) for k, v in r.items()} for r in rdr]
 
 
 def _category(db: Session, path: str) -> int | None:
@@ -360,7 +364,7 @@ def export_materials(fmt: str, _: User = Depends(current_user), db: Session = De
         buf = io.StringIO()
         w = csv.writer(buf, delimiter=";")
         w.writerow(COLUMNS)
-        w.writerows(rows)
+        w.writerows(csv_safe_row(r) for r in rows)
         data = ("﻿" + buf.getvalue()).encode("utf-8")
         return StreamingResponse(io.BytesIO(data), media_type="text/csv",
                                  headers={"Content-Disposition": "attachment; filename=materialy.csv"})
@@ -368,9 +372,9 @@ def export_materials(fmt: str, _: User = Depends(current_user), db: Session = De
         wb = Workbook()
         ws = wb.active
         ws.title = "Materiały"
-        ws.append(COLUMNS)
+        xlsx_append(ws, COLUMNS)
         for r in rows:
-            ws.append(r)
+            xlsx_append(ws, r)
         buf = io.BytesIO()
         wb.save(buf)
         buf.seek(0)

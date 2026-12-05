@@ -2,7 +2,7 @@ import { Alert, Badge, Button, Card, ColorInput, FileButton, Group, Image, Modal
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useMe } from '../App'
-import { api, download, fmtDateTime, getToken, notifyError, notifyOk } from '../api'
+import { api, download, fmtDateTime, getToken, notifyError, notifyOk, setToken } from '../api'
 import { SurchargeEditor } from './project/SettingsTab'
 
 function Company({ isAdmin }: { isAdmin: boolean }) {
@@ -170,7 +170,7 @@ function Users() {
               onChange={(v) => setEdit({ ...edit, active: v === 'true' })}
               allowDeselect={false}
             />
-            <PasswordInput label={edit.id ? 'Nowe hasło (opcjonalnie)' : 'Hasło (min. 8 znaków)'} value={edit.password} onChange={(e) => setEdit({ ...edit, password: e.currentTarget.value })} />
+            <PasswordInput label={edit.id ? 'Nowe hasło (opcjonalnie; użytkownik zmieni je przy logowaniu)' : 'Hasło startowe (min. 10 znaków; użytkownik zmieni je przy logowaniu)'} value={edit.password} onChange={(e) => setEdit({ ...edit, password: e.currentTarget.value })} />
             <Button
               onClick={async () => {
                 try {
@@ -198,12 +198,13 @@ function Account() {
   return (
     <Stack maw={360}>
       <PasswordInput label="Obecne hasło" value={f.old_password} onChange={(e) => setF({ ...f, old_password: e.currentTarget.value })} />
-      <PasswordInput label="Nowe hasło (min. 8 znaków)" value={f.new_password} onChange={(e) => setF({ ...f, new_password: e.currentTarget.value })} />
+      <PasswordInput label="Nowe hasło (min. 10 znaków, litery i cyfry)" value={f.new_password} onChange={(e) => setF({ ...f, new_password: e.currentTarget.value })} />
       <Button
         onClick={async () => {
           try {
-            await api('/auth/change-password', { body: f })
-            notifyOk('Zmieniono hasło')
+            const r = await api<{ access_token: string }>('/auth/change-password', { body: f })
+            setToken(r.access_token) // pozostałe sesje tego konta zostały wylogowane
+            notifyOk('Zmieniono hasło. Inne sesje tego konta zostały wylogowane.')
             setF({ old_password: '', new_password: '' })
           } catch (e) {
             notifyError(e)
@@ -221,11 +222,13 @@ function Backup() {
   return (
     <Stack>
       <Alert>
-        Eksport JSON zawiera wszystkie dane (projekty, wersje, materiały, ceny, zestawy, klientów) bez haseł. Pełna kopia bazy PostgreSQL: polecenie pg_dump opisane w README –
-        zalecana codziennie, automatycznie.
+        Eksport JSON to wgląd w dane (projekty, wersje, materiały, ceny, zestawy, klientów, bez haseł i logo). To nie
+        jest kopia zapasowa: nie da się z niego odtworzyć bazy. Kopia bazy SQLite powstaje automatycznie przy każdym
+        uruchomieniu start.bat (katalog backend\backups). Ręcznie: python -m app.backup create, odtworzenie: python -m
+        app.backup restore PLIK --yes (opis w README).
       </Alert>
       <Button w="fit-content" onClick={() => download('/admin/backup').catch(notifyError)}>
-        Pobierz eksport wszystkich danych (JSON)
+        Pobierz eksport danych (JSON)
       </Button>
       <Title order={5}>Dziennik operacji (ostatnie 100)</Title>
       <div className="table-scroll">

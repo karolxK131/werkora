@@ -14,13 +14,14 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from ..auth import admin, audit, current_user, editor
+from ..auth import EDITOR_ROLES, admin, audit, current_user, editor
+from .. import markets as M
 from ..db import Base, get_db
 from ..exports.pdf import build_offer_pdf
 from ..exports.xlsx import build_estimate_xlsx
 from ..models import Offer, Project, ProjectVersion, User
 from ..services import versions as V
-from ..services.estimate import calculate_data, project_to_dict, recalc_and_cache
+from ..services.estimate import calculate_data, calculate_project, missing_prices, project_to_dict
 from ..util import get_or_404, jsonable, to_dict
 from .projects import load_project
 from .settings import company
@@ -38,6 +39,8 @@ class OfferIn(BaseModel):
     reveal_breakdown: bool = False
     include_variants: bool = False
     mark_sent: bool = False
+    # E1-14: oferta z brakami cen tylko po świadomym potwierdzeniu
+    accept_missing_prices: bool = False
 
 
 def _variants(db: Session, p: Project) -> list[dict]:
@@ -46,7 +49,7 @@ def _variants(db: Session, p: Project) -> list[dict]:
     out = []
     for v in db.scalars(select(Project).where(Project.variant_group == p.variant_group,
                                               Project.deleted_at.is_(None)).order_by(Project.id)):
-        rj = recalc_and_cache(load_project(db, v.id))
+        _, rj = calculate_project(load_project(db, v.id))
         out.append({"name": v.name, "variant_name": v.variant_name, "net": rj["net"], "gross": rj["gross"]})
     return out
 
@@ -68,9 +71,17 @@ def _render(db: Session, offer: Offer, v: ProjectVersion, body: OfferIn) -> byte
 def create_offer(pid: int, body: OfferIn, user: User = Depends(editor), db: Session = Depends(get_db)):
     """Tworzy ofertę: zapisuje wersję projektu (stan zamrożony) i generuje PDF."""
     p = load_project(db, pid)
+    M.require_market(p.country)
+    if body.language:
+        M.require_language(body.language)
     _, rj = calculate_data(project_to_dict(p))
     if not any(s["items"] for s in rj["sections"]):
         raise HTTPException(422, "Projekt nie zawiera pozycji")
+    missing = missing_prices(rj)
+    if missing and not body.accept_missing_prices:
+        more = f" (i {len(missing) - 5} więcej)" if len(missing) > 5 else ""
+        raise HTTPException(422, f"Brakuje cen w {len(missing)} miejscach: " + "; ".join(missing[:5]) + more +
+                            ". Uzupełnij ceny albo zaznacz „Generuj mimo braków cen”.")
     c = company(db)
     count = db.scalar(select(func.count()).select_from(Offer).where(Offer.project_id == pid)) or 0
     v = V.create_version(db, p, f"Oferta {count + 1} ({'szczegółowa' if body.kind == 'detailed' else 'uproszczona'})",
@@ -86,7 +97,7 @@ def create_offer(pid: int, body: OfferIn, user: User = Depends(editor), db: Sess
     if body.mark_sent and p.status in ("new", "in_progress", "ready"):
         p.status = "sent"
     audit(db, user, "create_offer", "offer", offer.id, project_id=pid, number=offer.number, kind=body.kind,
-          net=rj["net"], version=v.number)
+          net=rj["net"], version=v.number, missing_prices=len(missing))
     db.commit()
     return StreamingResponse(io.BytesIO(pdf), media_type="application/pdf",
                              headers={"Content-Disposition": f'attachment; filename="{_safe(offer.number)}.pdf"',
@@ -105,8 +116,11 @@ def list_offers(project_id: int | None = None, limit: int = 50, _: User = Depend
 
 @router.get("/offers/{oid}/pdf")
 def offer_pdf(oid: int, reveal_breakdown: bool = False, include_variants: bool = False,
-              _: User = Depends(current_user), db: Session = Depends(get_db)):
+              user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Ponowne pobranie oferty – zawsze z zamrożonej wersji, więc treść się nie zmienia."""
+    if reveal_breakdown and user.role not in EDITOR_ROLES:
+        # H-02 / E1-06: rozbicie kosztów (M/R/S, narzuty) tylko dla ról edytujących
+        raise HTTPException(403, "Rozbicie kosztów w ofercie jest dostępne tylko dla administratora i kosztorysanta")
     o = get_or_404(db, Offer, oid, "Nie znaleziono oferty")
     v = db.get(ProjectVersion, o.version_id)
     pdf = _render(db, o, v, OfferIn(kind=o.kind, reveal_breakdown=reveal_breakdown,
@@ -136,8 +150,12 @@ def export_xlsx(pid: int, version_id: int | None = None, _: User = Depends(curre
 
 @router.get("/dashboard")
 def dashboard(_: User = Depends(current_user), db: Session = Depends(get_db)):
-    projects = db.scalars(select(Project).where(Project.deleted_at.is_(None))
-                          .options(selectinload(Project.client))).all()
+    # H-03 / E1-07: sumy tylko w jednej walucie raportowej. Projekty w innych walutach (np. EUR z wyłączonego
+    # rynku DE) nie są dodawane do kwot PLN; zwracamy ich liczbę, żeby nie zniknęły bez śladu.
+    all_projects = db.scalars(select(Project).where(Project.deleted_at.is_(None))
+                              .options(selectinload(Project.client))).all()
+    projects = [p for p in all_projects if p.currency == M.REPORT_CURRENCY]
+    excluded = len(all_projects) - len(projects)
     by_status: dict[str, int] = {}
     for p in projects:
         by_status[p.status] = by_status.get(p.status, 0) + 1
@@ -176,8 +194,8 @@ def dashboard(_: User = Depends(current_user), db: Session = Depends(get_db)):
                         "accepted": total([p for p in ps if p in accepted])})
 
     recent = sorted(projects, key=lambda p: p.updated_at, reverse=True)[:8]
-    offers = db.scalars(select(Offer).options(selectinload(Offer.project)).order_by(Offer.issued_at.desc())
-                        .limit(8)).all()
+    offers = db.scalars(select(Offer).where(Offer.currency == M.REPORT_CURRENCY).options(selectinload(Offer.project))
+                        .order_by(Offer.issued_at.desc()).limit(8)).all()
     return {
         "projects_total": len(projects),
         "current_estimates": len(current),
@@ -192,7 +210,9 @@ def dashboard(_: User = Depends(current_user), db: Session = Depends(get_db)):
         "win_rate_pct": str((win_rate * 100).quantize(Decimal("0.1"))),
         "by_status": by_status,
         "monthly": monthly,
-        "currencies": sorted({p.currency for p in projects}),
+        "currency": M.REPORT_CURRENCY,
+        "currencies": [M.REPORT_CURRENCY],
+        "excluded_other_currency": excluded,
         "recent_projects": [{"id": p.id, "number": p.number, "name": p.name, "status": p.status,
                              "client_name": p.client.name if p.client else "", "total_net": str(p.total_net),
                              "currency": p.currency, "updated_at": p.updated_at.isoformat()} for p in recent],
@@ -208,7 +228,7 @@ def dashboard(_: User = Depends(current_user), db: Session = Depends(get_db)):
 
 @router.get("/admin/backup")
 def backup(user: User = Depends(admin), db: Session = Depends(get_db)):
-    """Eksport wszystkich danych do JSON (bez haseł). Pełny backup bazy: pg_dump (README)."""
+    """Eksport danych do JSON (bez haseł i logo). To NIE jest kopia zapasowa – kopie: python -m app.backup."""
     out = {"created_at": datetime.now(timezone.utc).isoformat(), "format": "wyceny-backup-1", "tables": {}}
     for table in Base.metadata.sorted_tables:
         rows = db.execute(table.select()).mappings().all()

@@ -1,0 +1,97 @@
+{
+ "id": "S11",
+ "status": "synthetic",
+ "source": "PRZYKŁAD SYNTETYCZNY – fikcyjne ceny, stawki i normy; NIE jest kosztorysem firmy. Pozycja o ilości 0 obok zwykłej",
+ "assumptions": "Pozycja 2 ma ilość 0 (np. opcja nie zamówiona) – powinna dać 0,00 i nie psuć sum. Narzuty NM 15%, NR 30%. VAT 23%.",
+ "hand_calculation": "P1 Dzwonek z transformatorem (1 kpl): M = 1×1×1×89 = 89 ≈ 89,00; R = 1×1×1 h×85 zł/h = 85 ≈ 85,00; koszt bezpośredni 174,00; 1 rbh; narzuty: NM 15% × M (89) = 13,35; NR 30% × R (85) = 25,5; cena jedn. = 212,85 / 1 ≈ 212,85; wartość 1×212,85 = 212,85\nP2 Wideodomofon (opcja) (0 kpl): M = 0×1×1×799 = 0 ≈ 0,00; R = 0×1×3 h×85 zł/h = 0 ≈ 0,00; koszt bezpośredni 0,00; narzuty: NM 15% × M (0) = 0; NR 30% × R (0) = 0; ilość 0 → wartość 0,00\nSumy: M 89,00, R 85,00, S 0,00, T 0,00, D 0,00; koszty bezpośrednie 174,00\nNetto = suma wartości pozycji = 212,85\nVAT 23% = 212,85 × 0,23 ≈ 48,96; brutto = 261,81; roboczogodziny 1",
+ "project": {
+  "method": "detailed",
+  "vat_rate": "23"
+ },
+ "surcharges": [
+  {
+   "code": "NM",
+   "name": "Narzut na materiały",
+   "pct": "15",
+   "base": [
+    "M"
+   ],
+   "kind": "profit"
+  },
+  {
+   "code": "NR",
+   "name": "Narzut na robociznę",
+   "pct": "30",
+   "base": [
+    "R"
+   ],
+   "kind": "profit"
+  }
+ ],
+ "sections": [
+  {
+   "name": "Opcje",
+   "items": [
+    {
+     "name": "Dzwonek z transformatorem",
+     "unit": "kpl",
+     "quantity": "1",
+     "components": [
+      {
+       "kind": "M",
+       "name": "Zestaw dzwonkowy",
+       "unit": "kpl",
+       "qty_per_unit": "1",
+       "waste_pct": "0",
+       "unit_cost": "89.00"
+      },
+      {
+       "kind": "R",
+       "name": "Montaż dzwonka",
+       "unit": "kpl",
+       "qty_per_unit": "1",
+       "norm_hours": "1",
+       "unit_cost": "85"
+      }
+     ]
+    },
+    {
+     "name": "Wideodomofon (opcja)",
+     "unit": "kpl",
+     "quantity": "0",
+     "components": [
+      {
+       "kind": "M",
+       "name": "Zestaw wideodomofonu",
+       "unit": "kpl",
+       "qty_per_unit": "1",
+       "waste_pct": "0",
+       "unit_cost": "799.00"
+      },
+      {
+       "kind": "R",
+       "name": "Montaż wideodomofonu",
+       "unit": "kpl",
+       "qty_per_unit": "1",
+       "norm_hours": "3",
+       "unit_cost": "85"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "expected": {
+  "M": "89.00",
+  "R": "85.00",
+  "S": "0.00",
+  "T": "0.00",
+  "D": "0.00",
+  "direct_cost": "174.00",
+  "net": "212.85",
+  "vat": "48.96",
+  "gross": "261.81",
+  "labor_hours": "1.0000"
+ },
+ "tolerance": "0.00"
+}

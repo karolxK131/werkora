@@ -12,7 +12,9 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .. import engine as E
+from .. import limits as L
 from ..auth import audit, current_user, editor
+from .. import markets as M
 from ..db import get_db
 from ..models import (
     PROJECT_STATUSES,
@@ -43,7 +45,7 @@ from ..services.catalog import (
     material_component,
     refresh_prices,
 )
-from ..services.estimate import project_to_dict, recalc_and_cache
+from ..services.estimate import calculate_project, project_to_dict, recalc_and_cache
 from ..util import eval_quantity, get_or_404, to_dict
 from .settings import SurchargeIn, company, validate_surcharges
 
@@ -90,8 +92,9 @@ def project_brief(p: Project) -> dict:
     return d
 
 
-def project_full(db: Session, p: Project) -> dict:
-    rj = recalc_and_cache(p)
+def project_full(db: Session, p: Project, persist: bool = True) -> dict:
+    """Pełny projekt z kalkulacją. persist=False: tylko odczyt (GET), bez zmiany sum podręcznych (M-16)."""
+    rj = recalc_and_cache(p) if persist else calculate_project(p)[1]
     d = to_dict(p)
     d["client"] = to_dict(p.client) if p.client else None
     d["sections"] = [
@@ -164,14 +167,14 @@ class ProjectCreate(BaseModel):
     object_type: str = ""
     installation_type: str = ""
     investment_address: str = ""
-    area_m2: Decimal | None = Field(default=None, ge=0)
+    area_m2: Decimal | None = Field(default=None, ge=0, le=L.AREA_MAX)
     floors: int | None = Field(default=None, ge=0)
     deadline: date | None = None
     notes: str = ""
     start: Literal["empty", "sections", "template", "project"] = "sections"
     template_id: int | None = None
     source_project_id: int | None = None
-    template_scale: Decimal | None = None  # przeskalowanie ilości szablonu (np. powierzchnia/powierzchnia szablonu)
+    template_scale: Decimal | None = Field(default=None, gt=0, le=L.SCALE_MAX)  # przeskalowanie ilości szablonu (np. powierzchnia/powierzchnia szablonu)
 
 
 def next_number(db: Session, prefix: str) -> str:
@@ -216,6 +219,7 @@ def create_project(body: ProjectCreate, user: User = Depends(editor), db: Sessio
     market = db.get(Market, body.country)
     if market is None:
         raise HTTPException(422, f"Nieobsługiwany kraj {body.country}")
+    M.require_market(market.code)
     client_id = body.client_id
     if body.new_client:
         cl = Client(**body.new_client.model_dump())
@@ -265,7 +269,8 @@ def create_project(body: ProjectCreate, user: User = Depends(editor), db: Sessio
                                      "rynkami")
         data = project_to_dict(src)
         V.replace_content(p, data)
-        p.surcharges, p.method = src.surcharges, src.method
+        # L-05: te same ustawienia kalkulacji co „Duplikuj” (narzuty, VAT, współczynniki, ekipa, treść oferty)
+        V.apply_settings(p, data["project"])
         p.based_on_id = src.id
         p.status = "in_progress"
     audit(db, user, "create", "project", p.id, project_id=p.id, start=body.start)
@@ -277,9 +282,7 @@ def create_project(body: ProjectCreate, user: User = Depends(editor), db: Sessio
 @router.get("/projects/{pid}")
 def get_project(pid: int, _: User = Depends(current_user), db: Session = Depends(get_db)):
     p = load_project(db, pid, include_deleted=True)
-    out = project_full(db, p)
-    db.commit()  # zapis odświeżonych sum podręcznych
-    return out
+    return project_full(db, p, persist=False)  # GET nie zapisuje (M-16); sumy odświeżają zmiany
 
 
 class ProjectUpdate(BaseModel):
@@ -288,23 +291,23 @@ class ProjectUpdate(BaseModel):
     investment_address: str | None = None
     object_type: str | None = None
     installation_type: str | None = None
-    area_m2: Decimal | None = None
+    area_m2: L.Area | None = None
     floors: int | None = None
     vat_rate: Decimal | None = Field(default=None, ge=0, le=100)
     deadline: date | None = None
     responsible_id: int | None = None
     notes: str | None = None
     method: Literal["detailed", "simplified", "lump_sum", "unit_price", "individual"] | None = None
-    lump_sum_net: Decimal | None = Field(default=None, ge=0)
+    lump_sum_net: Decimal | None = Field(default=None, ge=0, le=L.MONEY_MAX)
     surcharges: list[SurchargeIn] | None = None
-    level_factors: dict[str, Decimal] | None = None
-    condition_factors: dict[str, Decimal] | None = None
+    level_factors: dict[str, L.Factor] | None = None  # M-04: tylko dodatnie, maks. 10
+    condition_factors: dict[str, L.Factor] | None = None
     default_level: str | None = None
     conditions: list[str] | None = None
     crew_size: int | None = Field(default=None, ge=1)
     hours_per_day: Decimal | None = Field(default=None, gt=0, le=24)
     productivity: Decimal | None = Field(default=None, gt=0, le=5)
-    deadline_days: Decimal | None = Field(default=None, ge=0)
+    deadline_days: Decimal | None = Field(default=None, ge=0, le=L.DAYS_MAX)
     preferred_supplier_id: int | None = None
     offer_language: Literal["pl", "de"] | None = None
     execution_time: str | None = None
@@ -329,6 +332,8 @@ def update_project(pid: int, body: ProjectUpdate, user: User = Depends(editor), 
         get_or_404(db, Client, data["client_id"], "Nie znaleziono klienta")
     if data.get("preferred_supplier_id"):
         get_or_404(db, Supplier, data["preferred_supplier_id"], "Nie znaleziono dostawcy")
+    if data.get("offer_language") and data["offer_language"] != p.offer_language:
+        M.require_language(data["offer_language"])
     changed = {}
     for k, v in data.items():
         old = getattr(p, k)
@@ -381,6 +386,7 @@ class DuplicateIn(BaseModel):
 @router.post("/projects/{pid}/duplicate")
 def duplicate_project(pid: int, body: DuplicateIn, user: User = Depends(editor), db: Session = Depends(get_db)):
     src = load_project(db, pid)
+    M.require_market(src.country)
     data = project_to_dict(src)
     c = company(db)
     p = Project(number=next_number(db, c.project_number_prefix or "W"),
@@ -415,11 +421,10 @@ def variants(pid: int, _: User = Depends(current_user), db: Session = Depends(ge
     out = []
     for v in rows:
         full = load_project(db, v.id)
-        rj = recalc_and_cache(full)
+        _, rj = calculate_project(full)
         out.append({"id": v.id, "number": v.number, "name": v.name, "variant_name": v.variant_name,
                     "net": rj["net"], "gross": rj["gross"], "margin": rj["margin"], "margin_pct": rj["margin_pct"],
                     "costs": rj["costs"], "labor_hours": rj["labor_hours"]})
-    db.commit()
     return out
 
 
@@ -485,13 +490,13 @@ class ItemCreate(BaseModel):
     section_id: int
     source_type: Literal["assembly", "material", "labor", "manual"]
     source_id: int | None = None
-    quantity: Decimal | None = Field(default=None, ge=0)
+    quantity: Decimal | None = Field(default=None, ge=0, le=L.QTY_MAX)
     quantity_formula: str = ""
     name: str = ""
     unit: str = "szt"
-    unit_cost: Decimal | None = Field(default=None, ge=0)  # dla pozycji ręcznej (kalkulacja uproszczona)
-    labor_hours: Decimal | None = Field(default=None, ge=0)  # dla pozycji ręcznej
-    fixed_unit_price: Decimal | None = Field(default=None, ge=0)
+    unit_cost: Decimal | None = Field(default=None, ge=0, le=L.PRICE_MAX)  # dla pozycji ręcznej (kalkulacja uproszczona)
+    labor_hours: Decimal | None = Field(default=None, ge=0, le=L.HOURS_MAX)  # dla pozycji ręcznej
+    fixed_unit_price: Decimal | None = Field(default=None, ge=0, le=L.PRICE_MAX)
     room: str = ""
     floor: str = ""
     building: str = ""
@@ -556,10 +561,10 @@ def add_item(pid: int, body: ItemCreate, user: User = Depends(editor), db: Sessi
 class ItemUpdate(BaseModel):
     name: str | None = None
     unit: str | None = None
-    quantity: Decimal | None = Field(default=None, ge=0)
+    quantity: Decimal | None = Field(default=None, ge=0, le=L.QTY_MAX)
     quantity_formula: str | None = None
     pricing_mode: Literal["calculated", "fixed_unit_price"] | None = None
-    fixed_unit_price: Decimal | None = Field(default=None, ge=0)
+    fixed_unit_price: Decimal | None = Field(default=None, ge=0, le=L.PRICE_MAX)
     difficulty_level: str | None = None
     conditions: list[str] | None = None
     inherit_conditions: bool | None = None
@@ -656,10 +661,10 @@ class ComponentIn(BaseModel):
     labor_norm_id: int | None = None
     name: str = ""
     unit: str = "szt"
-    qty_per_unit: Decimal = Field(default=Decimal("1"), ge=0)
-    waste_pct: Decimal = Field(default=Decimal("0"), ge=0)
-    unit_cost: Decimal | None = Field(default=None, ge=0)
-    norm_hours: Decimal | None = Field(default=None, ge=0)
+    qty_per_unit: Decimal = Field(default=Decimal("1"), ge=0, le=L.QTY_MAX)
+    waste_pct: Decimal = Field(default=Decimal("0"), ge=0, le=L.PCT_MAX)
+    unit_cost: Decimal | None = Field(default=None, ge=0, le=L.PRICE_MAX)
+    norm_hours: Decimal | None = Field(default=None, ge=0, le=L.HOURS_MAX)
     cost_component: Literal["T", "D"] = "D"
 
 
@@ -693,11 +698,11 @@ def add_component(iid: int, body: ComponentIn, user: User = Depends(editor), db:
 class ComponentUpdate(BaseModel):
     name: str | None = None
     unit: str | None = None
-    qty_per_unit: Decimal | None = Field(default=None, ge=0)
-    waste_pct: Decimal | None = Field(default=None, ge=0)
-    unit_cost: Decimal | None = Field(default=None, ge=0)
-    norm_hours: Decimal | None = Field(default=None, ge=0)
-    hours_by_level: dict[str, Decimal] | None = None
+    qty_per_unit: Decimal | None = Field(default=None, ge=0, le=L.QTY_MAX)
+    waste_pct: Decimal | None = Field(default=None, ge=0, le=L.PCT_MAX)
+    unit_cost: Decimal | None = Field(default=None, ge=0, le=L.PRICE_MAX)
+    norm_hours: Decimal | None = Field(default=None, ge=0, le=L.HOURS_MAX)
+    hours_by_level: dict[str, L.Hours] | None = None
     cost_component: Literal["T", "D"] | None = None
 
 
@@ -817,20 +822,20 @@ class CableIn(BaseModel):
     add_to_project: bool = False
     name: str = ""
     cable_material_id: int | None = None
-    route_length: Decimal = Field(ge=0)
+    route_length: Decimal = Field(ge=0, le=L.QTY_MAX)
     runs: int = Field(default=1, ge=1)
     points: int = Field(default=0, ge=0)
-    drop_per_point: Decimal = Field(default=Decimal("0"), ge=0)
+    drop_per_point: Decimal = Field(default=Decimal("0"), ge=0, le=L.QTY_MAX)
     branches: int = Field(default=0, ge=0)
-    branch_length: Decimal = Field(default=Decimal("0"), ge=0)
-    end_allowance: Decimal = Field(default=Decimal("0"), ge=0)
-    reserve_pct: Decimal = Field(default=Decimal("0"), ge=0)
+    branch_length: Decimal = Field(default=Decimal("0"), ge=0, le=L.QTY_MAX)
+    end_allowance: Decimal = Field(default=Decimal("0"), ge=0, le=L.QTY_MAX)
+    reserve_pct: Decimal = Field(default=Decimal("0"), ge=0, le=L.PCT_MAX)
     method: str = "podtynkowy"
     conduit_material_id: int | None = None
     tray_material_id: int | None = None
     fixing_material_id: int | None = None
-    fixing_spacing: Decimal | None = Field(default=None, gt=0)
-    conduit_reserve_pct: Decimal = Field(default=Decimal("0"), ge=0)
+    fixing_spacing: Decimal | None = Field(default=None, gt=0, le=L.QTY_MAX)
+    conduit_reserve_pct: Decimal = Field(default=Decimal("0"), ge=0, le=L.PCT_MAX)
     cable_labor_norm_id: int | None = None  # układanie przewodu [m]
     route_labor_norm_id: int | None = None  # wykonanie trasy (peszel/koryto) [m]
 
@@ -903,7 +908,7 @@ def cable_calculator(pid: int, body: CableIn, user: User = Depends(current_user)
 class SwbDeviceIn(BaseModel):
     material_id: int
     quantity: int = Field(ge=1)
-    modules: Decimal | None = Field(default=None, gt=0)
+    modules: Decimal | None = Field(default=None, gt=0, le=L.QTY_MAX)
 
 
 class SwitchboardIn(BaseModel):
@@ -913,7 +918,7 @@ class SwitchboardIn(BaseModel):
     enclosure_material_id: int | None = None
     rows: int = Field(ge=1)
     modules_per_row: int = Field(ge=1)
-    reserve_pct: Decimal = Field(default=Decimal("20"), ge=0)
+    reserve_pct: Decimal = Field(default=Decimal("20"), ge=0, le=L.PCT_MAX)
     devices: list[SwbDeviceIn]
     accessories: list[SwbDeviceIn] = []  # szyny, listwy, oznaczniki, przewody – bez modułów
     enclosure_labor_norm_id: int | None = None

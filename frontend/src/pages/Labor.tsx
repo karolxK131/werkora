@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useCanEdit } from '../App'
 import { api, notifyError, notifyOk } from '../api'
 import { EditableText } from '../components/Editable'
+import { useAppConfig } from '../appConfig'
 
 function Norms() {
   const qc = useQueryClient()
@@ -122,6 +123,7 @@ function Norms() {
 }
 
 function Trades() {
+  const cfg = useAppConfig()
   const qc = useQueryClient()
   const canEdit = useCanEdit()
   const { data = [] } = useQuery({ queryKey: ['trades'], queryFn: () => api('/labor-trades') })
@@ -183,7 +185,7 @@ function Trades() {
       {canEdit && (
         <Group align="flex-end">
           <TextInput label="Nowy rodzaj pracy" value={n.name} onChange={(e) => setN({ ...n, name: e.currentTarget.value })} />
-          <Select label="Rynek" w={100} data={['PL', 'DE']} value={n.market} onChange={(v) => setN({ ...n, market: v || 'PL' })} />
+          <Select label="Rynek" w={100} data={cfg.enabled_markets} value={n.market} onChange={(v) => setN({ ...n, market: v || 'PL' })} />
           <TextInput label="Stawka" w={100} value={n.hourly_rate} onChange={(e) => setN({ ...n, hourly_rate: e.currentTarget.value })} />
           <Button
             disabled={!n.name}

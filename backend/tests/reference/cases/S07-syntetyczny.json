@@ -1,0 +1,124 @@
+{
+ "id": "S07",
+ "status": "synthetic",
+ "source": "PRZYKŁAD SYNTETYCZNY – fikcyjne ceny, stawki i normy; NIE jest kosztorysem firmy. Pozycja z ceną stałą obok pozycji liczonych (reguła M-01)",
+ "assumptions": "Pozycja 2 ma ręczną cenę jednostkową 450 zł/szt. Według obecnej reguły M-01 jej koszt wchodzi do sum M/R, ale nie do podstaw narzutów, a jej wartość = cena stała × ilość. Narzuty: Kz 6% od M (koszt), Kp 65% od R+S (koszt), Z 12% od R+S+Kp. VAT 23%. Przypadek dokumentuje regułę obecną; NIE jest jej akceptacją ani zmianą.",
+ "hand_calculation": "P1 Gniazdo siłowe 400 V 16 A (2 szt): M = 2×1×1×42,6 = 85,2 ≈ 85,20; R = 2×1×0,8 h×88 zł/h = 140,8 ≈ 140,80; koszt bezpośredni 226,00; 1,6 rbh; narzuty: KZ 6% × M (85,2) = 5,112; KP 65% × R+S (140,8) = 91,52; Z 12% × R+S+KP (232,32) = 27,8784; cena jedn. = 350,5104 / 2 ≈ 175,26; wartość 2×175,26 = 350,52\nP2 Wymiana licznika – ryczałt podwykonawcy (1 szt): D = 1×1×320 = 320 ≈ 320,00; koszt bezpośredni 320,00; CENA STAŁA 450,00 zł/szt (poza podstawą narzutów, reguła M-01) → wartość 1×450,00 = 450,00\nP3 Przewód YDY 5x2,5 n/t (18 m): M = 18×1×1,05×8,15 = 154,035 ≈ 154,04; R = 18×1×0,08 h×88 zł/h = 126,72 ≈ 126,72; koszt bezpośredni 280,76; 1,44 rbh; narzuty: KZ 6% × M (154,04) = 9,2424; KP 65% × R+S (126,72) = 82,368; Z 12% × R+S+KP (209,088) = 25,09056; cena jedn. = 397,46096 / 18 ≈ 22,08; wartość 18×22,08 = 397,44\nSumy: M 239,24, R 267,52, S 0,00, T 0,00, D 320,00; koszty bezpośrednie 826,76\nNetto = suma wartości pozycji = 1 197,96\nVAT 23% = 1 197,96 × 0,23 ≈ 275,53; brutto = 1 473,49; roboczogodziny 3,04",
+ "project": {
+  "method": "detailed",
+  "vat_rate": "23"
+ },
+ "surcharges": [
+  {
+   "code": "KZ",
+   "name": "Koszty zakupu",
+   "pct": "6",
+   "base": [
+    "M"
+   ],
+   "kind": "cost"
+  },
+  {
+   "code": "KP",
+   "name": "Koszty pośrednie",
+   "pct": "65",
+   "base": [
+    "R",
+    "S"
+   ],
+   "kind": "cost"
+  },
+  {
+   "code": "Z",
+   "name": "Zysk",
+   "pct": "12",
+   "base": [
+    "R",
+    "S",
+    "KP"
+   ],
+   "kind": "profit"
+  }
+ ],
+ "sections": [
+  {
+   "name": "Instalacja",
+   "items": [
+    {
+     "name": "Gniazdo siłowe 400 V 16 A",
+     "unit": "szt",
+     "quantity": "2",
+     "components": [
+      {
+       "kind": "M",
+       "name": "Gniazdo 5P 16A natynk.",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "waste_pct": "0",
+       "unit_cost": "42.60"
+      },
+      {
+       "kind": "R",
+       "name": "Montaż gniazda siłowego",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "norm_hours": "0.8",
+       "unit_cost": "88"
+      }
+     ]
+    },
+    {
+     "name": "Wymiana licznika – ryczałt podwykonawcy",
+     "unit": "szt",
+     "quantity": "1",
+     "components": [
+      {
+       "kind": "D",
+       "name": "Usługa podwykonawcy",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "unit_cost": "320.00"
+      }
+     ],
+     "fixed_unit_price": "450.00"
+    },
+    {
+     "name": "Przewód YDY 5x2,5 n/t",
+     "unit": "m",
+     "quantity": "18",
+     "components": [
+      {
+       "kind": "M",
+       "name": "YDY 5x2,5",
+       "unit": "m",
+       "qty_per_unit": "1",
+       "waste_pct": "5",
+       "unit_cost": "8.15"
+      },
+      {
+       "kind": "R",
+       "name": "Układanie przewodu n/t w korycie",
+       "unit": "m",
+       "qty_per_unit": "1",
+       "norm_hours": "0.08",
+       "unit_cost": "88"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "expected": {
+  "M": "239.24",
+  "R": "267.52",
+  "S": "0.00",
+  "T": "0.00",
+  "D": "320.00",
+  "direct_cost": "826.76",
+  "net": "1197.96",
+  "vat": "275.53",
+  "gross": "1473.49",
+  "labor_hours": "3.0400"
+ },
+ "tolerance": "0.00"
+}

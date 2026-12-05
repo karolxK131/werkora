@@ -22,7 +22,7 @@ import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app.db import Base, DATABASE_URL  # noqa: E402
 import app.models  # noqa: E402,F401
-config.set_main_option("sqlalchemy.url", DATABASE_URL)
+config.set_main_option("sqlalchemy.url", (config.attributes.get("database_url") or DATABASE_URL).replace("%", "%%"))
 target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,
@@ -75,6 +75,9 @@ def run_migrations_online() -> None:
         )
 
         with context.begin_transaction():
+            if connection.dialect.name == "postgresql":
+                # Blokada przed równoczesnymi migracjami (np. dwa wdrożenia naraz); zwalniana z końcem transakcji.
+                connection.exec_driver_sql("SELECT pg_advisory_xact_lock(724391001)")
             context.run_migrations()
 
 

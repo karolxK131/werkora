@@ -7,7 +7,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import limits as L
 from ..auth import admin, audit, current_user, editor
+from .. import markets as M
 from ..db import get_db
 from ..engine import Surcharge
 from ..engine.calc import _validate_surcharges
@@ -33,7 +35,7 @@ router = APIRouter(prefix="/api", tags=["ustawienia"])
 class SurchargeIn(BaseModel):
     code: str = Field(min_length=1, max_length=10)
     name: str
-    pct: Decimal
+    pct: L.SurchargePct
     base: list[str]
     kind: str = Field(default="profit", pattern="^(cost|profit)$")
     enabled: bool = True
@@ -92,6 +94,16 @@ def surcharge_presets(_: User = Depends(current_user)):
 # ---------- firma ----------
 
 
+def _company_defaults() -> dict:
+    """Domyślne wartości kolumn (default=...) dla obiektu, który nie jest zapisywany w bazie."""
+    out = {}
+    for col in CompanySettings.__table__.columns:
+        if col.name not in ("id", "default_surcharges", "logo") and col.default is not None and \
+                not callable(col.default.arg):
+            out[col.name] = col.default.arg
+    return out
+
+
 def company(db: Session) -> CompanySettings:
     c = db.get(CompanySettings, 1)
     if c is None:
@@ -124,8 +136,9 @@ class CompanyIn(BaseModel):
 
 @router.get("/settings/company")
 def get_company(_: User = Depends(current_user), db: Session = Depends(get_db)):
-    c = company(db)
-    db.commit()
+    # GET bez zapisu (M-16): brak ustawień = wartości domyślne, zapis dopiero przy PUT
+    c = db.get(CompanySettings, 1) or CompanySettings(
+        id=1, default_surcharges=SURCHARGE_PRESETS["wykonawczy"]["surcharges"], **_company_defaults())
     d = to_dict(c, exclude=("logo",))
     d["has_logo"] = c.logo is not None
     return d
@@ -170,7 +183,14 @@ def get_logo(db: Session = Depends(get_db)):
 
 @router.get("/markets")
 def markets(_: User = Depends(current_user), db: Session = Depends(get_db)):
-    return [to_dict(m) for m in db.scalars(select(Market).order_by(Market.code))]
+    """Rynki dostępne dla użytkowników (ENABLED_MARKETS). Wyłączone rynki zostają w bazie."""
+    return [to_dict(m) for m in db.scalars(select(Market).where(Market.code.in_(M.enabled_markets()))
+                                           .order_by(Market.code))]
+
+
+@router.get("/app-config")
+def app_config(_: User = Depends(current_user)):
+    return M.app_config()
 
 
 # ---------- współczynniki trudności ----------
@@ -220,16 +240,19 @@ class TradeIn(BaseModel):
     name: str
     market: str = Field(pattern="^[A-Z]{2}$")
     currency: str = Field(pattern="^[A-Z]{3}$")
-    hourly_rate: Decimal = Field(ge=0)
+    hourly_rate: Decimal = Field(ge=0, le=L.PRICE_MAX)
 
 
 @router.get("/labor-trades")
 def list_trades(_: User = Depends(current_user), db: Session = Depends(get_db)):
-    return [to_dict(t) for t in db.scalars(select(LaborTrade).order_by(LaborTrade.market, LaborTrade.name))]
+    return [to_dict(t) for t in db.scalars(select(LaborTrade).where(LaborTrade.market.in_(M.enabled_markets()))
+                                           .order_by(LaborTrade.market, LaborTrade.name))]
 
 
 @router.post("/labor-trades")
 def create_trade(body: TradeIn, user: User = Depends(editor), db: Session = Depends(get_db)):
+    M.require_market(body.market)
+    M.require_currency(body.currency)
     t = LaborTrade(**body.model_dump())
     db.add(t)
     db.flush()
@@ -324,6 +347,8 @@ def list_suppliers(_: User = Depends(current_user), db: Session = Depends(get_db
 
 @router.post("/suppliers")
 def create_supplier(body: SupplierIn, user: User = Depends(editor), db: Session = Depends(get_db)):
+    M.require_market(body.country)
+    M.require_currency(body.currency)
     if db.scalar(select(Supplier).where(Supplier.name == body.name)):
         raise HTTPException(409, "Dostawca o tej nazwie już istnieje")
     s = Supplier(**body.model_dump())
@@ -337,6 +362,10 @@ def create_supplier(body: SupplierIn, user: User = Depends(editor), db: Session 
 @router.put("/suppliers/{sid}")
 def update_supplier(sid: int, body: SupplierIn, user: User = Depends(editor), db: Session = Depends(get_db)):
     s = get_or_404(db, Supplier, sid)
+    if body.country != s.country:
+        M.require_market(body.country)
+    if body.currency != s.currency:
+        M.require_currency(body.currency)
     for k, v in body.model_dump().items():
         setattr(s, k, v)
     audit(db, user, "update", "supplier", s.id)
@@ -349,7 +378,7 @@ def update_supplier(sid: int, body: SupplierIn, user: User = Depends(editor), db
 
 class TemplateItemIn(BaseModel):
     assembly: str
-    quantity: Decimal = Field(ge=0)
+    quantity: Decimal = Field(ge=0, le=L.QTY_MAX)
 
 
 class TemplateSectionIn(BaseModel):
@@ -360,7 +389,7 @@ class TemplateSectionIn(BaseModel):
 class TemplateIn(BaseModel):
     name: str
     object_type: str = ""
-    area_m2: Decimal | None = None
+    area_m2: L.Area | None = None
     description: str = ""
     sections: list[TemplateSectionIn]
 

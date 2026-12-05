@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Data | 2026-12-05 |
-| Wersja | archiwum `wyceny-mvp.tar.gz` (2026-12-01), bez zmian w kodzie |
+| Data | 2026-12-05 (etap 0: §1–5; etap 1 i przegląd końcowy: §6) |
+| Wersja | §1–5: archiwum `wyceny-mvp.tar.gz` (0.1.0); §6: gałąź `etap-1` |
 | Środowisko | Linux (kontener), Python 3.12, Node 22.23, SQLite, zależności z `requirements.txt` i `package-lock.json` |
 
 ## 1. Testy automatyczne backendu
@@ -85,13 +85,75 @@ Dodatkowo: daty w odpowiedziach na SQLite bez strefy czasowej (`2026-12-05T13:36
 | `npm audit --omit=dev` | `react-router` 6.30: 1 high, 1 moderate (M-20) |
 | `npm outdated` / `pip list --outdated` | wersje główne: Mantine 9, React Router 7, Recharts 3; backend tylko poprawki |
 
+## 6. Etap 1 i przegląd końcowy (2026-12-05, gałąź `etap-1`)
+
+### 6.1 Testy automatyczne
+
+Backend: **143 passed, 1 skipped** (po dodaniu syntetycznych kosztorysów S02–S13; wcześniej 129) (pominięty: kosztorysy Karola – brak danych, D-14), pokrycie 85%
+(było 82%). Frontend (Vitest): **7 passed**. CI (GitHub Actions) zielone na każdym commicie gałęzi.
+
+| Plik | Testy | Zakres |
+|---|---:|---|
+| `test_engine.py`, `test_demo_project.py`, `test_api.py` | 34 | testy z 0.1.0 (dostosowane: hasło testowe, nowy token po zmianie hasła, flaga DE w testach rynku DE) |
+| `test_golden.py` | 9 | 8 przypadków złotych z wersji 0.1.0 – wynik co do grosza |
+| `test_reference.py` | 18 | format kosztorysów referencyjnych, szablon XLSX → JSON, przykład S01 i 12 syntetycznych S02–S13 (fikcyjne ceny, rachunek kontrolny bez silnika, `docs/reference-cases/RAPORT_SYNTETYCZNY.md`), aktualność JSON i XLSX; przypadki Karola – pominięte do czasu dostarczenia |
+| `test_upgrade.py` | 1 | prawdziwa baza 0.1.0 → kopia → migracje → `alembic check` → sumy i przeliczenie bez zmian → odtworzenie kopii |
+| `test_migrate.py` | 8 | jedna głowa, pusta baza, kopia przed migracją, idempotencja, blokada równoczesnej migracji, odmowa przy nieznanej wersji, aplikacja nie migruje, `SCHEMA_CHECK=strict`, `/api/health` |
+| `test_backup.py` | 7 | kopia → zniszczenie → odtworzenie = identyczny stan, uszkodzona kopia, brak manifestu, rotacja, CLI |
+| `test_passwords.py`, `test_setup_local.py` | 10 | wymuszona zmiana hasła, reguły haseł, unieważnianie sesji (zmiana/reset hasła, zmiana roli), hasło startowe nie trafia na wyjście/log, usuwanie pliku z hasłem, `.env` z losowym kluczem |
+| `test_config.py` | 21 | walidacja konfiguracji, parser `.env` (znaki specjalne, `=`, komentarze, cudzysłowy, puste wartości, błędne linie, priorytet środowiska) |
+| `test_production_db.py` | 4 | D-07 b: brak DEMO, example.com i stałego hasła w produkcji; SQLite odrzucony |
+| `test_markets.py`, `test_roles.py`, `test_timestamps.py`, `test_validation.py`, `test_export_safety.py`, `test_missing_prices.py`, `test_cleanup.py` | 31 | E1-06…E1-15 |
+| `test_e2e_flow.py` | 1 | pełny przepływ przez API: logowanie, zmiana hasła, projekt, pozycje, kalkulacja, zapis, PDF, XLSX, ponowne otwarcie |
+
+Inne: `alembic upgrade`/`downgrade -1`/`check` dla obu nowych migracji, `pip-audit` 0, `npm audit` 0,
+build i oxlint (ostrzeżenia tylko z kodu 0.1.0).
+
+### 6.2 Testy ręczne / ćwiczenia
+
+- Serwer na zaktualizowanej bazie 0.1.0: logowanie `Admin12345` → 403 do czasu zmiany → zmiana →
+  dashboard 27 725,08 PLN, daty z `+00:00`, SPA 200.
+- Symulacja `start.bat` (te same polecenia na Linuksie): nowa instalacja, drugi start, aktualizacja bazy
+  0.1.0; hasło startowe nie występuje w `start.log`.
+- Ćwiczenie odtworzenia kopii w osobnej lokalizacji z uruchomieniem aplikacji: wszystkie kroki OK
+  (BACKUP_AND_RECOVERY.md §2).
+
+### 6.3 Ocena pokrycia przepływów użytkownika
+
+Pokryte testami API: logowanie i zmiana hasła, projekt (nowy, z szablonu, z projektu, duplikat,
+warianty), pozycje (zestaw, materiał, robocizna, ręczna, formuły), kalkulacja, zapis ustawień, oferta
+PDF (tworzenie i ponowne pobranie), eksport XLSX/CSV, import, wersje, kopie. **Niepokryte:**
+interfejs w przeglądarce (poza 7 testami komponentów) – w tym wpisywanie danych w formularzach,
+nawigacja i pobieranie plików z UI.
+
+### 6.4 Plan testów E2E w przeglądarce (do wdrożenia, propozycja: etap 4–5)
+
+Narzędzie: Playwright (Chromium), uruchamiany w CI na zbudowanym frontendzie i backendzie z bazą
+testową tworzoną przez `app.migrate` + `app.seed --demo` (osobna baza na przebieg).
+
+| # | Scenariusz | Sprawdzenia |
+|---|---|---|
+| 1 | Logowanie | błędne hasło – komunikat; poprawne – panel główny |
+| 2 | Wymuszona zmiana hasła | ekran zmiany, różne hasła – błąd, słabe hasło – komunikat serwera, sukces – panel; stara sesja w drugiej karcie – wylogowana |
+| 3 | Nowy projekt | kreator: klient, sekcje domyślne; numer projektu |
+| 4 | Dodanie pozycji | zestaw z biblioteki, formuła `4*3`, pozycja ręczna; sumy w nagłówku |
+| 5 | Kalkulacja | zmiana narzutu i VAT → netto/VAT/brutto zgodne z API |
+| 6 | Zapis | odświeżenie strony – dane zostają |
+| 7 | PDF | generowanie oferty, plik pobrany, ponowne pobranie z listy ofert |
+| 8 | XLSX | eksport pobrany, nazwa pliku = numer projektu |
+| 9 | Ponowne otwarcie | wylogowanie, logowanie, projekt z tymi samymi kwotami i wersją |
+| 10 | Uprawnienia | podgląd: brak przycisków edycji, brak przełącznika ujawnienia kosztów |
+
+Kryterium: scenariusze 1–9 zielone w CI przed pilotażem.
+
 ## 4. Czego nie testowano
 
-- Uruchomienia na Windows przez `start.bat` (analiza skryptu, nie wykonanie). Karol uruchamia program lokalnie, więc ten wariant działa w praktyce.
+- Uruchomienia nowego `start.bat` na Windows – czeka na test Karola (paczka `wyceny-etap1-aktualizacja.zip`; uwaga: paczka sprzed przeglądu końcowego, nowa paczka po akceptacji zmian).
 - Interfejsu w przeglądarce klik po kliku (sprawdzone build, serwowanie i API, z którego UI korzysta). Ręczny przegląd UI planuję w etapie 5 razem z testami E2E.
-- PostgreSQL.
+- PostgreSQL (w tym blokada migracji `pg_advisory_xact_lock`) – etap 2.
+- Kosztorysy referencyjne Karola (D-14).
 - Obciążenia większego niż 40 równoległych żądań i projektów większych niż demo.
 
 ## 5. Regresja
 
-Nie dotyczy (kod nie był zmieniany). Od etapu 1 każdy etap kończy się pełnym przebiegiem testów, testem migracji i uruchomieniem aplikacji z wpisem w tym dokumencie.
+Etap 1: pełny przebieg testów po każdym zadaniu, 8 testów złotych bez zmian co do grosza po każdej zmianie, test migracji na prawdziwej bazie 0.1.0, uruchomienie aplikacji (§6).

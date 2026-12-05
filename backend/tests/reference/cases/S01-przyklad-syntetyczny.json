@@ -1,0 +1,23 @@
+{
+ "id": "S01",
+ "status": "synthetic",
+ "source": "PRZYKŁAD SYNTETYCZNY – nie jest kosztorysem firmy. Pokazuje tylko format pliku.",
+ "assumptions": "1 pozycja, 10 szt. Materiał 2 szt./jedn. po 5,00 zł, odpad 10%. Robocizna 0,5 h/jedn., stawka 80,00 zł/h. Narzuty: 20% od M, 35% od R. VAT 23%.",
+ "hand_calculation": "M = 10 × 2 × 1,10 × 5,00 = 110,00; R = 10 × 0,5 × 80,00 = 400,00; narzuty = 22,00 + 140,00 = 162,00; netto = 110,00 + 400,00 + 162,00 = 672,00 (cena jedn. 67,20); VAT 23% = 154,56; brutto = 826,56; roboczogodziny = 5,00.",
+ "project": {"vat_rate": "23", "method": "detailed"},
+ "surcharges": [
+  {"code": "NM", "name": "Narzut na materiały", "pct": "20", "base": ["M"], "kind": "profit"},
+  {"code": "NR", "name": "Narzut na robociznę", "pct": "35", "base": ["R"], "kind": "profit"}
+ ],
+ "sections": [
+  {"name": "Instalacja", "items": [
+   {"name": "Gniazdo podwójne", "unit": "szt", "quantity": "10", "components": [
+    {"kind": "M", "name": "Materiał przykładowy", "unit": "szt", "qty_per_unit": "2", "waste_pct": "10", "unit_cost": "5.00"},
+    {"kind": "R", "name": "Montaż", "unit": "szt", "qty_per_unit": "1", "norm_hours": "0.5", "unit_cost": "80.00"}
+   ]}
+  ]}
+ ],
+ "expected": {"M": "110.00", "R": "400.00", "S": "0.00", "T": "0.00", "D": "0.00", "direct_cost": "510.00",
+              "net": "672.00", "vat": "154.56", "gross": "826.56", "labor_hours": "5.00"},
+ "tolerance": "0.00"
+}

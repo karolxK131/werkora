@@ -1,20 +1,77 @@
 # IMPLEMENTATION_STATUS – stan realizacji
 
-Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 14:30**.
+Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 16:45** (akceptacja etapu 1, wersja 0.2.0).
 
 ## Stan etapów
 
 | Etap | Status | Uwagi |
 |---|---|---|
-| 0. Audyt techniczny | **zakończony**, decyzje D-01…D-14 udzielone | dokumenty w `docs/`, kod bez zmian |
-| 1. Stabilizacja MVP | nie rozpoczęty | czeka na zgodę Karola na start (W-5); repozytorium i CI czekają na podłączenie GitHuba |
-| 2. SQLite → PostgreSQL | nie rozpoczęty | |
+| 0. Audyt techniczny | **zakończony**, decyzje D-01…D-14 udzielone | dokumenty w `docs/` |
+| 1. Stabilizacja MVP | **zakończony i zaakceptowany 2026-12-05** (test paczki na Windows OK; bez GitHub Pro – ręczna dyscyplina `main`) | scalony do `main` jako 0.2.0; E1-10b (kosztorysy rzeczywiste) otwarte |
+| 2. SQLite → PostgreSQL | **planowanie** – plan do akceptacji Karola przed kodem | gałąź `etap-2` |
 | 3. Multi-tenancy | nie rozpoczęty | |
 | 4. System użytkowników | nie rozpoczęty | |
 | 5. Historia i niezmienność | nie rozpoczęty | |
 | 6. Infrastruktura produkcyjna | nie rozpoczęty | |
 | 7. Bezpieczeństwo i RODO | nie rozpoczęty | |
 | 8. Płatności i administracja SaaS | nie rozpoczęty | |
+
+## Przegląd końcowy etapu 1 (2026-12-05 16:30)
+
+**1. Co zweryfikowano:** bezpieczeństwo migracji przy starcie (wniosek: dobre lokalnie, niebezpieczne
+jako wzór dla produkcji – rozdzielone); konto początkowe (hasło trafiało do `start.log` – poprawione;
+brak unieważniania sesji – poprawione); kopie SQLite (rzeczywiste ćwiczenie odtworzenia); parser `.env`
+(brak komentarzy w linii, `export`, ciche ignorowanie błędnych linii – poprawione); pokrycie przepływów
+testami; GitHub (prywatność, `.gitignore`, historia, CI, ochrona `main`); strategia bazy produkcyjnej
+(D-07 b); ekspozycja danych kosztowych w 36 trasach GET (pod rolę Employee).
+
+**2. Co poprawiono:** `python -m app.migrate` (osobny krok, jedna głowa migracji, odmowa przy
+nieznanej wersji bazy, blokada równoczesnych migracji: PostgreSQL advisory lock / SQLite plik,
+kopia przed migracją); aplikacja tylko sprawdza schemat (`SCHEMA_CHECK`, `strict` w produkcji),
+`/api/health` sprawdza bazę i schemat; `users.token_version` – zmiana/reset hasła, dezaktywacja
+i zmiana roli unieważniają tokeny; hasło startowe tylko w pliku, plik usuwany po zmianie hasła;
+utwardzony parser `.env`; blokady produkcyjne w `app.seed` (D-07 b); struktura i szablon XLSX
+kosztorysów referencyjnych; skrypt ćwiczenia odtworzenia; test przepływu E2E przez API.
+Nowe dokumenty: BACKUP_AND_RECOVERY.md, EMPLOYEE_ROLE_SECURITY_SPEC.md, docs/reference-cases/.
+
+**3. Jakie testy wykonano:** pełny pytest, Vitest, migracje w górę/w dół + `alembic check`, test
+aktualizacji bazy 0.1.0, ćwiczenie odtworzenia z uruchomieniem aplikacji, symulacja `start.bat`,
+skan historii Git pod kątem sekretów, inwentaryzacja tras GET, CI.
+
+**4. Wyniki:** backend 143 passed / 1 skipped (kosztorysy Karola; +14 testów z syntetycznymi S02–S13, 12/12 zgodne co do grosza), pokrycie 85%; frontend 7/7;
+testy złote bez zmian co do grosza; ćwiczenie odtworzenia – wszystkie kroki OK; `pip-audit`
+i `npm audit` – 0; w historii Git brak sekretów; CI zielone.
+
+**5. Pozostałe problemy:** viewer/Employee nadal widzi koszty w edytorze, API i XLSX (etap 4, spec.
+gotowa); limit prób logowania i sesje w cookie HttpOnly (etap 4/7); H-01 PDF z bieżących danych firmy
+(etap 5); H-05 VAT per pozycja (etap 5); M-01 narzuty kosztowe przy cenach stałych – **bez zmian, czeka
+na decyzję Karola**; ochrona `main` niedostępna na darmowym planie GitHub; tagów nie da się wysłać
+z tej sesji; blokada migracji PostgreSQL nieprzetestowana na PostgreSQL; `start.bat` nieuruchomiony
+na Windows.
+
+**6. Warunki akceptacji etapu 1:** (a) test nowego `start.bat` na komputerze Karola (nowa paczka po
+przeglądzie); (b) decyzja w sprawie ochrony `main` (GitHub Pro) albo akceptacja procesu „tylko gałęzie
++ akceptacja”. Po akceptacji: scalenie `etap-1` → `main`, wersja 0.2.0.
+
+**7. Do kolejnych etapów:** E1-10b kosztorysy referencyjne **rzeczywiste** (zalecane przed etapem 2; syntetyczne S02–S13 sprawdzają implementację, nie praktykę firmy), testy E2E
+w przeglądarce (etap 4–5), wdrożenie roli Employee (etap 4), PITR i automatyczne testy odtworzenia
+(etap 6), limit logowania i sesje serwerowe (etap 4/7), M-01 (po decyzji Karola).
+
+## Raport z etapu 1 (2026-12-05)
+
+**Co wykonano:** repozytorium `karolxK131/wyceny` z CI; kopie i odtwarzanie SQLite; kopia i migracje przy każdym starcie; sekrety i hasło startowe poza skryptem, wymuszona zmiana hasła; ochrona rozbicia kosztów w ofercie; wyłączenie DE/EUR flagą bez usuwania; dashboard tylko PLN; daty UTC; wspólne zakresy wartości; neutralizacja formuł w eksportach; blokada ofert z brakami cen; GET bez zapisu; Vitest i React Router 7. Szczegóły i sposób testowania: PROJECT_TASKS.md, CHANGELOG.md.
+
+**Zmienione pliki (najważniejsze):** nowe `backend/app/{config,backup,setup_local,markets,limits}.py`, `backend/app/exports/safe.py`, `backend/.env.example`, migracja `c7a1a15554f6`, `start.bat`, `.github/workflows/ci.yml`, `frontend/src/appConfig.ts`, `frontend/src/components/ForcePasswordChange.tsx`; zmiany w `auth.py`, `models.py`, `seed.py`, `util.py`, routerach, `engine/calc.py` i `engine/models.py` (tylko ostrzeżenie o sprzęcie bez ceny), stronach frontendu (wybór rynków/walut, dashboard, oferta, hasło), README.
+
+**Decyzje techniczne:** konfiguracja bez nowej biblioteki (własny parser `.env`); kopia SQLite przez API kopii SQLite z manifestem; DE/EUR blokowane na wejściu API (dane i kod zostają, D-02 a); zakresy liczb wyprowadzone z typów NUMERIC pod etap 2; dashboard w jednej walucie raportowej; wymuszona zmiana hasła egzekwowana po stronie serwera.
+
+**Testy i wyniki:** backend 101/101 (pokrycie 85%, było 82%), frontend 6/6 (Vitest), `alembic check` bez różnic, migracja w górę i w dół, test aktualizacji prawdziwej bazy 0.1.0, 8 testów złotych co do grosza bez zmian, `pip-audit` 0, `npm audit` 0. Ręcznie: serwer na zaktualizowanej bazie 0.1.0 (logowanie `Admin12345` → wymuszona zmiana → praca, dashboard 27 725,08 PLN, daty z offsetem, SPA). CI zielone na każdym commicie gałęzi.
+
+**Znane problemy (nadal otwarte):** H-01 oferta PDF renderowana ponownie z bieżących danych firmy (etap 5), H-05 VAT per pozycja (E5-06), M-01 narzuty kosztowe przy cenach stałych (zmiana algorytmu: wymaga testu porównawczego i zgody), rola podglądu nadal widzi koszty w edytorze i w XLSX (pełne ukrycie w etapie 4, D-03), M-14 limit prób logowania i unieważnianie sesji (etap 4/7). `start.bat` sprawdzony logicznie i na Linuksie (te same polecenia), nie uruchomiony na Windows.
+
+**Pozostałe ryzyka:** E1-10b – brak prawdziwych kosztorysów do testów porównawczych; pierwsze uruchomienie nowego `start.bat` u Karola wyloguje użytkowników (nowy klucz) i poprosi o zmianę hasła `Admin12345`.
+
+**Następny rekomendowany krok:** test `start.bat` na komputerze Karola (aktualizacja istniejącej instalacji), przesłanie kosztorysów (D-14), akceptacja etapu 1 i scalenie `etap-1` do `main`, potem etap 2 (PostgreSQL).
 
 ## Raport z etapu 0
 

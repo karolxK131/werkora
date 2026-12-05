@@ -60,6 +60,7 @@ class EquipmentLine:
     unit: str
     qty_per_unit: Decimal
     unit_cost: Decimal
+    price_missing: bool = False  # np. cena sprzętu w innej walucie niż projekt (M-02)
 
 
 @dataclass(frozen=True)

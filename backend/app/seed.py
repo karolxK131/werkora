@@ -7,13 +7,15 @@ Użycie:
 from __future__ import annotations
 
 import argparse
+import secrets
 from decimal import Decimal
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from . import seed_data as S
-from .auth import hash_password
+from .auth import hash_password, password_problem
 from .db import SessionLocal
 from .models import (
     Assembly,
@@ -105,10 +107,12 @@ def seed_base(db: Session) -> None:
     db.flush()
 
 
-def ensure_admin(db: Session, email: str, password: str, name: str = "Administrator") -> User:
+def ensure_admin(db: Session, email: str, password: str, name: str = "Administrator",
+                 must_change_password: bool = False) -> User:
     u = db.scalar(select(User).where(User.email == email.lower()))
     if u is None:
-        u = User(email=email.lower(), name=name, role="admin", password_hash=hash_password(password))
+        u = User(email=email.lower(), name=name, role="admin", password_hash=hash_password(password),
+                 must_change_password=must_change_password)
         db.add(u)
         db.flush()
     return u
@@ -177,24 +181,58 @@ def seed_demo(db: Session, user: User | None = None) -> Project | None:
     return p
 
 
+def generate_password() -> str:
+    alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"
+    while True:
+        pw = "-".join("".join(secrets.choice(alphabet) for _ in range(4)) for _ in range(4))
+        if any(c.isdigit() for c in pw) and any(c.isalpha() for c in pw):
+            return pw
+
+
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description="Inicjalizacja bazy (katalog, administrator, opcjonalnie DEMO)")
     ap.add_argument("--admin-email", required=True)
-    ap.add_argument("--admin-password", required=True)
+    g = ap.add_mutually_exclusive_group(required=True)
+    g.add_argument("--admin-password", help="hasło administratora (min. 10 znaków)")
+    g.add_argument("--generate-password", action="store_true",
+                   help="wygeneruj losowe hasło startowe; zmiana wymuszana przy pierwszym logowaniu")
+    ap.add_argument("--password-file", help="zapisz wygenerowane hasło do pliku (poza repozytorium)")
     ap.add_argument("--admin-name", default="Administrator")
     ap.add_argument("--demo", action="store_true", help="dodaj dane DEMO i projekt testowy")
     a = ap.parse_args()
-    if len(a.admin_password) < 8:
-        raise SystemExit("Hasło musi mieć co najmniej 8 znaków")
+    from .config import settings
+    if settings.is_production:
+        # D-07 b: produkcja startuje z pustą bazą; żadnych danych demo ani przykładowych kont.
+        if a.demo:
+            raise SystemExit("Dane DEMO są zablokowane w środowisku produkcyjnym (D-07 b).")
+        if a.admin_email.lower().endswith(("@example.com", "@example.org", "@example.net")):
+            raise SystemExit("W produkcji podaj prawdziwy adres administratora (nie example.com).")
+        if a.admin_password:
+            raise SystemExit("W produkcji użyj --generate-password (hasło startowe z wymuszoną zmianą).")
+    if a.admin_password and (problem := password_problem(a.admin_password)):
+        raise SystemExit(problem)
+    password = a.admin_password or generate_password()
     db = SessionLocal()
     try:
         seed_base(db)
-        u = ensure_admin(db, a.admin_email, a.admin_password, a.admin_name)
+        existed = db.scalar(select(User).where(User.email == a.admin_email.lower())) is not None
+        u = ensure_admin(db, a.admin_email, password, a.admin_name, must_change_password=a.generate_password)
         if a.demo:
             p = seed_demo(db, u)
             if p:
                 print(f"Projekt testowy: {p.number} – netto {p.total_net} PLN")
         db.commit()
+        if existed:
+            print(f"Konto {a.admin_email} już istnieje – hasło bez zmian.")
+        elif a.generate_password:
+            msg = (f"Pierwsze logowanie: {a.admin_email}\nHasło startowe: {password}\n"
+                   "Program poprosi o zmianę hasła przy pierwszym logowaniu. Po zmianie to hasło przestaje działać.\n")
+            if a.password_file:
+                # Hasło tylko w pliku (start.bat pokazuje go w oknie), nigdy w logu.
+                Path(a.password_file).write_text(msg, encoding="utf-8")
+                print(f"Hasło startowe konta {a.admin_email} zapisano w pliku {a.password_file}.")
+            else:
+                print(msg)
         print("Gotowe.")
     finally:
         db.close()

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
 
 permissions:
@@ -51,7 +51,9 @@ jobs:
       - run: npm ci
       - name: Lint (oxlint)
         run: npm run lint
+      - name: Testy (Vitest)
+        run: npm test
       - name: Build (tsc + vite)
         run: npm run build
-      - name: Audyt zależności (npm audit) - nieblokujący do E1-16
-        run: npm audit --audit-level=high || echo "::warning::npm audit zgłasza podatności (znane M-20, naprawa w E1-16)"
+      - name: Audyt zależności (npm audit)
+        run: npm audit --audit-level=moderate

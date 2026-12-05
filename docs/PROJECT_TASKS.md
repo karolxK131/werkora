@@ -3,7 +3,7 @@
 Statusy: `TODO` · `IN_PROGRESS` · `TESTING` · `BLOCKED` · `DONE`.
 Zasada: `DONE` tylko po implementacji **i** rzeczywiście wykonanych testach, z wpisem, jak testowano. Dokument jest aktualizowany po każdym zadaniu. Opisy, nakłady i kryteria – PRODUCT_ROADMAP.md (wersja 2, etapy 0–8). Stan etapów – IMPLEMENTATION_STATUS.md.
 
-Ostatnia aktualizacja: 2026-12-05 14:30 (po decyzjach Karola D-01…D-14, przed rozpoczęciem etapu 1).
+Ostatnia aktualizacja: 2026-12-05 16:30 (przegląd końcowy etapu 1, czeka na test start.bat i akceptację Karola).
 
 ## Etap 0 – Audyt techniczny
 
@@ -12,27 +12,51 @@ Ostatnia aktualizacja: 2026-12-05 14:30 (po decyzjach Karola D-01…D-14, przed 
 | E0-01 | Audyt MVP i rejestr problemów (MASTER_AUDIT) | DONE | 34/34 testy, migracje, build, 15 testów celowanych na żywej instancji |
 | E0-02 | Audyt pod SaaS i dokumenty z master promptu (PROJECT_AUDIT, CURRENT/TARGET_ARCHITECTURE, MIGRATION_PLAN, SECURITY_PLAN, TECHNICAL_DECISIONS, IMPLEMENTATION_STATUS) | DONE | dodatkowo: `typeof()` kwot w SQLite, `pip-audit`, `npm audit`, `npm outdated` |
 | E0-03 | Decyzje D-01…D-14 | DONE | odpowiedzi Karola 2026-12-05 14:22, wpisane w TECHNICAL_DECISIONS §2–3; D-10, D-12 odłożone, D-11 czeka na księgowego |
-| E0-04 | Zgoda na rozpoczęcie etapu 1 | BLOCKED | czeka na Karola (W-5) |
+| E0-04 | Zgoda na rozpoczęcie etapu 1 | DONE | Karol 2026-12-05: repozytorium + CI, potem etap 1 |
 
 ## Etap 1 – Stabilizacja MVP
 
 | ID | Zadanie | Problem | Status | Uwagi |
 |---|---|---|---|---|
-| E1-02 | Repozytorium Git z kodem 0.1.0 | – | BLOCKED | wymaga podłączenia GitHuba (D-13) |
-| E1-03 | Kopia i odtworzenie SQLite | C-02 | TODO | |
-| E1-04 | Kopia + migracje przy każdym starcie | C-03 | TODO | |
-| E1-05 | Sekrety poza skryptami i repo, wymuszenie zmiany hasła | H-04 | TODO | |
-| E1-06 | Koszty w ofercie tylko dla edytora | H-02 | TODO | |
-| E1-07 | Rynek DE/EUR wyłączony flagą, dashboard tylko PLN | H-03, W-1 | TODO | D-02 a: bez usuwania kodu i danych |
-| E1-08 | Daty z offsetem UTC | M-05 | TODO | |
-| E1-09 | CI | H-06 | BLOCKED | zależy od E1-02 |
-| E1-10 | Testy złote silnika | zasada 4 | TODO | demo od razu; 10–15 kosztorysów od Karola (D-14) dołączane po otrzymaniu; kopia obecnej bazy po pełnej kopii i weryfikacji (W-4) |
-| E1-11 | Moduł konfiguracji z walidacją, `.env.example` | H-04, L-08 | TODO | |
-| E1-12 | Ujednolicona walidacja zakresów | M-04, H-07 | TODO | |
-| E1-13 | Neutralizacja formuł w XLSX/CSV | M-06 | TODO | |
-| E1-14 | Ostrzeżenia o brakach cen sprzętu i robocizny | M-02 | TODO | |
-| E1-15 | Porządki w duplikatach, GET bez zapisu | L-05, M-16 | TODO | |
-| E1-16 | Vitest + pierwsze testy frontendu, React Router 7 | H-06, M-20 | TODO | |
+| E1-02 | Repozytorium Git z kodem 0.1.0 | – | DONE | prywatne `karolxK131/wyceny`, `main` = 0.1.0 + dokumenty; etap 1 na gałęzi `etap-1`; `start.bat` dodany dopiero po usunięciu sekretów |
+| E1-03 | Kopia i odtworzenie SQLite | C-02 | DONE | `app/backup.py` (create/list/verify/restore, manifest SHA-256 + liczby wierszy + sumy projektów). `test_backup.py`: kopia → zniszczenie danych → odtworzenie = identyczny stan; uszkodzona kopia i brak manifestu odrzucone; rotacja tylko kopii automatycznych |
+| E1-04 | Kopia + migracje przy każdym starcie | C-03 | DONE | nowy `start.bat`: kopia (przy błędzie stop) → `alembic upgrade head` przy każdym starcie. `test_upgrade.py`: baza utworzona kodem 0.1.0 → kopia → migracje → `alembic check`, dane i sumy bez zmian, przeliczenie silnikiem = zapisane sumy, odtworzenie kopii = stan 0.1.0. Ręcznie: serwer na zaktualizowanej bazie 0.1.0 (logowanie, dashboard, SPA) |
+| E1-05 | Sekrety poza skryptami i repo, wymuszenie zmiany hasła | H-04 | DONE | `backend/.env` z losowym kluczem (`app/setup_local.py`), losowe hasło startowe, `users.must_change_password` (migracja `c7a1a15554f6`), 403 dla innych operacji do czasu zmiany; logowanie hasłem `Admin12345` wymusza zmianę. `test_passwords.py`, `test_setup_local.py`, `test_config.py`, testy frontendu |
+| E1-06 | Koszty w ofercie tylko dla edytora | H-02 | DONE | `reveal_breakdown` dla roli podglądu → 403. `test_roles.py` |
+| E1-07 | Rynek DE/EUR wyłączony flagą, dashboard tylko PLN | H-03, W-1 | DONE | `ENABLED_MARKETS=PL`, `app/markets.py`, `/api/app-config`; nowe projekty/stawki/dostawcy/ceny/oferty DE → 422, dane DE zostają i można je otworzyć; dashboard tylko PLN + liczba pominiętych. `test_markets.py`; testy DE działają po włączeniu flagi |
+| E1-08 | Daty z offsetem UTC | M-05 | DONE | typ `UTCDateTime`; API zwraca `+00:00`. `test_timestamps.py` |
+| E1-09 | CI | H-06 | DONE | GitHub Actions: pytest, migracje + `alembic check`, pip-audit, Vitest, oxlint, build, npm audit (blokujący). Wszystkie przebiegi na `etap-1` zielone |
+| E1-10 | Testy złote silnika – przypadki demo | zasada 4 | DONE | 8 przypadków wygenerowanych na wersji 0.1.0 (narzuty 3 układów, rabat, ceny stałe, ryczałt, poziomy i warunki, ekipa, sprzęt/transport/braki). Każda zmiana etapu 1 sprawdzona: wynik co do grosza bez zmian |
+| E1-10b | Testy złote – kosztorysy Karola i kopia obecnej bazy | zasada 4, W-4 | BLOCKED | czeka na 10–15 **rzeczywistych** kosztorysów (D-14) i plik bazy z komputera Karola; syntetyczne S02–S13 (R-10) tego nie zastępują; generator `tests/golden/generate.py` gotowy |
+| E1-11 | Moduł konfiguracji z walidacją, `.env.example` | H-04, L-08 | DONE | `app/config.py`, produkcja wymaga `SECRET_KEY` i PostgreSQL, znane klucze odrzucane. `test_config.py` |
+| E1-12 | Ujednolicona walidacja zakresów | M-04, H-07 | DONE | `app/limits.py` (granice z typów NUMERIC), współczynniki 0–10, narzut −100…1000%, wyrażenia ilości z limitem długości/zakresu. `test_validation.py` |
+| E1-13 | Neutralizacja formuł w XLSX/CSV | M-06 | DONE | XLSX: tekst zawsze jako tekst; CSV: apostrof, import go usuwa. `test_export_safety.py` |
+| E1-14 | Ostrzeżenia o brakach cen sprzętu i robocizny | M-02 | DONE | ostrzeżenie silnika dla sprzętu bez ceny; oferta z brakami cen wymaga potwierdzenia. `test_missing_prices.py`, testy złote bez zmian |
+| E1-15 | Porządki w duplikatach, GET bez zapisu | L-05, M-16 | DONE | GET bez INSERT/UPDATE/DELETE (sprawdzane nasłuchem SQL), „Nowy z projektu” = ustawienia jak „Duplikuj”. `test_cleanup.py` |
+| E1-16 | Vitest + pierwsze testy frontendu, React Router 7 | H-06, M-20 | DONE | react-router-dom 7.18.7, `npm audit` 0 podatności, testy Vitest w CI (7) |
+
+### Przegląd końcowy etapu 1 (polecenie Karola 2026-12-05 16:04)
+
+| ID | Zadanie | Status | Jak testowano / uwagi |
+|---|---|---|---|
+| R-01 | Migracje jako osobny krok (`app.migrate`), kontrola kolejności, blokada równoczesnych migracji, aplikacja tylko sprawdza schemat | DONE | `test_migrate.py` (8), symulacja `start.bat`; blokada PostgreSQL w `env.py` – test na PostgreSQL w etapie 2 |
+| R-02 | Pierwsze uruchomienie: hasło poza logiem, plik usuwany po zmianie, unieważnianie sesji (`token_version`, migracja `c87f11fb4c82`) | DONE | `test_passwords.py`, Vitest (nowy token po zmianie) |
+| R-03 | Rzeczywiste ćwiczenie kopii i odtworzenia + wymagania PITR (D-08) | DONE | `docs/audit/backup_restore_drill.py`: wszystkie kroki OK; BACKUP_AND_RECOVERY.md §3 |
+| R-04 | Struktura i szablon kosztorysów referencyjnych | DONE | `tests/reference`, szablon XLSX, konwersja, przykład syntetyczny oznaczony; kosztorysy Karola – E1-10b |
+| R-05 | Specyfikacja bezpieczeństwa roli Employee | DONE (specyfikacja) | EMPLOYEE_ROLE_SECURITY_SPEC.md, inwentaryzacja 36 tras GET; wdrożenie – etap 4 |
+| R-06 | Weryfikacja parsera `.env` | DONE | utwardzony (export, komentarze w linii, cudzysłowy, błędy z numerem linii); 9 nowych testów; zostaje własny parser (bez nowej zależności) |
+| R-07 | Test przepływu E2E (API) + plan E2E w przeglądarce | DONE (API) | `test_e2e_flow.py`; plan Playwright – TESTING_REPORT §6.4, wdrożenie etap 4–5 |
+| R-08 | GitHub: prywatność, `.gitignore`, sekrety w historii, CI, ochrona `main`, rollback | DONE (weryfikacja) | repo prywatne, brak sekretów i plików `.env`/`.db`; ochrona `main` wymaga GitHub Pro – rekomendacja w DEPLOYMENT_GUIDE §4 |
+| R-10 | 12 syntetycznych kosztorysów referencyjnych S02–S13 (fikcyjne ceny, na prośbę Karola) | DONE | rachunek kontrolny niezależny od silnika (`tests/reference/synthetic_cases.py`), 12/12 zgodne co do grosza, test mutacyjny zaokrągleń wykrywa różnice; RAPORT_SYNTETYCZNY.md. **Nie zamyka E1-10b** (brak danych rzeczywistych) |
+| R-09 | D-07 b: produkcja z pustą bazą, blokady danych demo | DONE | `test_production_db.py`; MIGRATION_PLAN §0 |
+
+### Warunki akceptacji etapu 1
+
+| Warunek | Status |
+|---|---|
+| Test nowego `start.bat` na komputerze Karola (aktualizacja istniejącej bazy, logowanie, zmiana hasła, projekty) | czeka na Karola – po przeglądzie potrzebna nowa paczka |
+| Decyzja Karola o włączeniu ochrony `main` (GitHub Pro) albo akceptacja procesu bez niej | czeka na Karola |
+| Kosztorysy referencyjne (E1-10b) | **nie blokuje** etapu 1 (rekomendacja: wymagane przed etapem 2, bo migracja PostgreSQL potrzebuje testu porównawczego na prawdziwych danych) |
 
 ## Etap 2 – SQLite → PostgreSQL
 
