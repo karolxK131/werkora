@@ -160,6 +160,19 @@ strefy; blokada migracji czeka na zwolnienie; równoległe wersje i projekty maj
 Test mutacyjny: po usunięciu blokad numeracji testy równoległe padają w 3 z 3 przebiegów.
 Raport zgodności bazy 0.1.0: `docs/reports/E2-05-baza-0.1.0/migration_report.md` (ZGODNE).
 
+## 8. Etap 3 – firmy i izolacja (2026-12-05, gałąź `etap-3`)
+
+| Wariant | Wynik lokalnie | CI (93cf8eb) |
+|---|---|---|
+| SQLite | 238 passed, 24 skipped (testy tylko PostgreSQL, kosztorysy Karola) | zielone |
+| PostgreSQL 18 (rola właściciela, schemat z modeli) | 251 passed, 11 skipped (moduł kopii SQLite, kosztorysy Karola) | zielone |
+| PostgreSQL 18 + RLS (schemat z migracji, rola `wyceny_app` bez BYPASSRLS) | 251 passed, 11 skipped | 252 passed, 11 skipped; `app.db_roles check` OK |
+
+Nowe w 3b: `test_rls.py` (10), `test_isolation_routes.py` (88 przypadków generowanych z OpenAPI, 3 pominięte
+z uzasadnieniem: klucz w obrębie własnej firmy, format eksportu). Testy mutacyjne: polityka `USING (true)` →
+5 z 10 testów RLS pada; cofnięcie poprawki `client_id` i filtra eksportu → 3 testy izolacji padają; test „sam
+RLS bez filtra ORM” uruchomiony bez RLS → pada (pokazuje dane firmy A). Testy złote i referencyjne bez zmian.
+
 ## 4. Czego nie testowano
 
 - Uruchomienia nowego `start.bat` na Windows – czeka na test Karola (paczka `wyceny-etap1-aktualizacja.zip`; uwaga: paczka sprzed przeglądu końcowego, nowa paczka po akceptacji zmian).

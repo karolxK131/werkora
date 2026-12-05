@@ -75,11 +75,11 @@ Ostatnia aktualizacja: 2026-12-05 16:30 (przegląd końcowy etapu 1, czeka na te
 |---|---|---|
 | E3-01 | Tabele firm, `tenant_id` (NOT NULL), unikalności per firma – rewizja `e3a1f0c2b7d9` | TESTING (3a) – migracja na danych i pustej bazie, downgrade z danymi, obie bazy |
 | E3-02 | Firma nr 1 i uzupełnienie `tenant_id` (w migracji; pusta baza bez firmy) | TESTING (3a) – baza 0.1.0, test PostgreSQL z rolami, wyniki silnika bez zmian |
-| E3-03 | Kontekst firmy: filtr w każdym zapytaniu (`app/tenancy.py`), firma w tokenie, przełączanie | TESTING (3a) – `test_tenancy.py`; `SET LOCAL` w PostgreSQL – 3b |
-| E3-04 | RLS + FORCE, role bazy (NOT NULL i unikalności przeniesione do 3a) | TODO (3b) |
+| E3-03 | Kontekst firmy: filtr w każdym zapytaniu (`app/tenancy.py`), firma w tokenie, przełączanie | TESTING – `test_tenancy.py`; firma w `set_config('app.tenant_id', …, true)` (3b) – `test_rls.py` |
+| E3-04 | RLS + FORCE (rewizja `f3b4c5d6e7a8`), rola `wyceny_app` bez BYPASSRLS (`app.db_roles`), kontrola przy starcie (NOT NULL i unikalności przeniesione do 3a) | TESTING – `test_rls.py` (10, test mutacyjny polityki), CI `backend (postgres-rls)` |
 | E3-05 | Ustawienia i biblioteka startowa per firma, `catalog_ref` (D-06 a, W-2) | TESTING (3a) – nowa firma bez cen i bez przykładów, `python -m app.tenants` |
-| E3-06 | Generowane testy izolacji | TODO |
-| E3-07 | Dokumentacja modelu firm i autoryzacji | TODO |
+| E3-06 | Generowane testy izolacji (z OpenAPI: wszystkie trasy, odwołania w treści, listy i eksporty, suma kontrolna) | TESTING – `test_isolation_routes.py` (88 przypadków); znalezione i naprawione przecieki – raport etapu 3 |
+| E3-07 | Dokumentacja modelu firm i autoryzacji | TESTING – `TENANCY_AND_AUTH.md` (przegląd przy akceptacji) |
 
 ## Etap 4 – System użytkowników
 
@@ -155,3 +155,5 @@ Raporty per piętro/pomieszczenie, edytor tekstów oferty, import wsadowy (M-19)
 | 2026-12-05 | E2-05 | → częściowo (baza 0.1.0); baza Karola czeka na plik | raport E2-05 |
 | 2026-12-05 | etap 2 | zaakceptowany, scalony do `main` (0.3.0, PR #2) | decyzja Karola |
 | 2026-12-05 | E3-01/02/03/05 | → TESTING (część 3a); NOT NULL i unikalności per firma przeniesione z E3-04 do 3a | raport 3a |
+| 2026-12-05 | 3a | zaakceptowana przez Karola, start 3b | decyzja Karola |
+| 2026-12-05 | E3-04, E3-06, E3-07 | → TESTING (DONE po akceptacji etapu 3) | CI 3 warianty, raport etapu 3 |
