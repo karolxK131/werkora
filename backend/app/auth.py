@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import secrets
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
@@ -12,12 +10,13 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
+from .config import settings
 from .db import get_db
 from .models import AuditLog, User
 
-SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_urlsafe(32)
+SECRET_KEY = settings.secret_key
 ALGO = "HS256"
-TOKEN_HOURS = int(os.environ.get("TOKEN_HOURS", "12"))
+TOKEN_HOURS = settings.token_hours
 
 oauth2 = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 

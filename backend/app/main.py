@@ -1,12 +1,11 @@
 import logging
-import os
-from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from .config import settings as cfg
 from .routers import auth, library, materials, offers, projects, settings
 
 log = logging.getLogger("wyceny")
@@ -14,8 +13,8 @@ log = logging.getLogger("wyceny")
 app = FastAPI(title="Wyceny Elektryczne API", version="0.1.0",
               description="System wycen i ofertowania prac elektrycznych. Dokumentacja silnika: docs/SILNIK.md")
 
-origins = [o for o in os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",") if o]
-app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=True, allow_methods=["*"],
+app.add_middleware(CORSMiddleware, allow_origins=list(cfg.cors_origins), allow_credentials=True,
+                   allow_methods=["*"],
                    allow_headers=["*"], expose_headers=["X-Offer-Id", "Content-Disposition"])
 
 
@@ -42,7 +41,7 @@ def health():
 
 
 # Serwowanie zbudowanego frontendu (produkcja: jeden proces)
-DIST = Path(os.environ.get("FRONTEND_DIST", Path(__file__).resolve().parents[2] / "frontend" / "dist"))
+DIST = cfg.frontend_dist
 if DIST.exists():
     app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
 

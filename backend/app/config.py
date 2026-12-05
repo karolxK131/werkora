@@ -1,0 +1,145 @@
+"""Konfiguracja aplikacji (E1-11).
+
+Jedno miejsce odczytu ustawień ze zmiennych środowiskowych. Opcjonalnie wczytuje plik
+backend/.env (KLUCZ=wartość), który NIE trafia do repozytorium. Zmienne ustawione
+w środowisku mają pierwszeństwo przed plikiem .env.
+
+Błędna konfiguracja zatrzymuje start z czytelnym komunikatem (ConfigError), zamiast
+uruchamiać aplikację z niebezpiecznymi wartościami domyślnymi. Opis zmiennych:
+backend/.env.example.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import secrets
+from dataclasses import dataclass
+from pathlib import Path
+
+log = logging.getLogger("wyceny.config")
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+ENVIRONMENTS = ("development", "test", "production")
+KNOWN_MARKETS = ("PL", "DE")
+# Znane, publicznie widoczne klucze (np. z dawnego start.bat) – nigdy nie wolno ich używać.
+FORBIDDEN_SECRETS = {"lokalny-klucz-0123456789abcdef0123456789abcdef", "change-me", "changeme", "secret"}
+MIN_SECRET_LEN = 32
+
+
+class ConfigError(RuntimeError):
+    pass
+
+
+def load_dotenv(path: Path) -> None:
+    """Minimalny parser .env: linie KLUCZ=wartość, # komentarze, opcjonalne cudzysłowy."""
+    if not path.is_file():
+        return
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key, val = key.strip(), val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in "\"'":
+            val = val[1:-1]
+        os.environ.setdefault(key, val)
+
+
+def _int(name: str, default: int, lo: int, hi: int) -> int:
+    raw = os.environ.get(name)
+    if raw in (None, ""):
+        return default
+    try:
+        v = int(raw)
+    except ValueError:
+        raise ConfigError(f"{name} musi być liczbą całkowitą (jest: {raw!r})") from None
+    if not lo <= v <= hi:
+        raise ConfigError(f"{name} musi być w zakresie {lo}–{hi} (jest: {v})")
+    return v
+
+
+@dataclass(frozen=True)
+class Settings:
+    app_env: str
+    database_url: str
+    secret_key: str
+    secret_key_generated: bool
+    token_hours: int
+    cors_origins: tuple[str, ...]
+    frontend_dist: Path
+    enabled_markets: tuple[str, ...]
+    backup_dir: Path
+    backup_keep: int
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env == "production"
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.database_url.startswith("sqlite")
+
+    def market_enabled(self, market: str | None) -> bool:
+        return (market or "PL") in self.enabled_markets
+
+
+def load_settings() -> Settings:
+    if os.environ.get("WYCENY_NO_DOTENV") != "1":
+        load_dotenv(BACKEND_DIR / ".env")
+
+    env = (os.environ.get("APP_ENV") or "development").strip().lower()
+    if env not in ENVIRONMENTS:
+        raise ConfigError(f"APP_ENV musi być jednym z: {', '.join(ENVIRONMENTS)} (jest: {env!r})")
+
+    key = os.environ.get("SECRET_KEY") or ""
+    generated = False
+    if key:
+        if key in FORBIDDEN_SECRETS:
+            raise ConfigError("SECRET_KEY ma znaną, publiczną wartość. Wygeneruj nowy klucz: "
+                              "python -c \"import secrets; print(secrets.token_urlsafe(48))\"")
+        if len(key) < MIN_SECRET_LEN:
+            raise ConfigError(f"SECRET_KEY musi mieć co najmniej {MIN_SECRET_LEN} znaków")
+    elif env == "production":
+        raise ConfigError("SECRET_KEY jest wymagany w środowisku produkcyjnym")
+    else:
+        key = secrets.token_urlsafe(48)
+        generated = True
+
+    db_url = os.environ.get("DATABASE_URL") or "sqlite:///./wyceny.db"
+    if env == "production" and db_url.startswith("sqlite") and os.environ.get("ALLOW_SQLITE_IN_PRODUCTION") != "1":
+        raise ConfigError("Produkcja wymaga PostgreSQL (DATABASE_URL=postgresql+psycopg://...). "
+                          "SQLite tylko lokalnie.")
+
+    markets = tuple(dict.fromkeys(m.strip().upper() for m in (os.environ.get("ENABLED_MARKETS") or "PL").split(",")
+                                  if m.strip()))
+    unknown = [m for m in markets if m not in KNOWN_MARKETS]
+    if unknown or not markets:
+        raise ConfigError(f"ENABLED_MARKETS: dozwolone {', '.join(KNOWN_MARKETS)} (jest: {', '.join(markets) or '–'})")
+
+    origins = tuple(o.strip() for o in (os.environ.get("CORS_ORIGINS") or "http://localhost:5173").split(",")
+                    if o.strip())
+    if "*" in origins:
+        raise ConfigError("CORS_ORIGINS nie może zawierać '*' (wysyłane są dane logowania)")
+
+    dist = Path(os.environ.get("FRONTEND_DIST") or BACKEND_DIR.parent / "frontend" / "dist")
+    backup_dir = Path(os.environ.get("BACKUP_DIR") or BACKEND_DIR / "backups")
+
+    return Settings(
+        app_env=env,
+        database_url=db_url,
+        secret_key=key,
+        secret_key_generated=generated,
+        token_hours=_int("TOKEN_HOURS", 12, 1, 168),
+        cors_origins=origins,
+        frontend_dist=dist,
+        enabled_markets=markets,
+        backup_dir=backup_dir,
+        backup_keep=_int("BACKUP_KEEP", 30, 1, 1000),
+    )
+
+
+settings = load_settings()
+if settings.secret_key_generated:
+    log.warning("Brak SECRET_KEY: użyto klucza tymczasowego. Po restarcie wszyscy zostaną wylogowani. "
+                "Ustaw SECRET_KEY w backend/.env.")
