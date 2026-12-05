@@ -1,6 +1,6 @@
 # IMPLEMENTATION_STATUS – stan realizacji
 
-Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 23:00** (etap 5a wykonana – raport cząstkowy; 4b odłożony).
+Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-06 00:50** (etap 5 wykonany – raport do akceptacji; 4b odłożony).
 
 ## Stan etapów
 
@@ -11,10 +11,61 @@ Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 23:00** (et
 | 2. SQLite → PostgreSQL | **zakończony i zaakceptowany 2026-12-05** (PostgreSQL 18) | scalony do `main` jako 0.3.0; E2-05 dla bazy Karola – gdy prześle plik |
 | 3. Multi-tenancy | **zakończony i zaakceptowany 2026-12-05** | scalony do `main` jako 0.4.0 (PR #3) |
 | 4. System użytkowników | plan zaakceptowany z U-1…U-6; **4a zaakceptowana 2026-12-05, scalona do `main` jako 0.5.0**; 4b odłożony decyzją Karola (wrócimy po domenie i DNS dla EmailLabs) | gałąź `etap-4` |
-| 5. Historia i niezmienność | plan zaakceptowany z H-1…H-6; **5a zaakceptowana 2026-12-05, scalona do `main` jako 0.6.0**; 5b w realizacji | gałąź `etap-5` |
+| 5. Historia i niezmienność | plan zaakceptowany z H-1…H-6; **5a zaakceptowana 2026-12-05, scalona do `main` jako 0.6.0**; **5b wykonana 2026-12-06 – czeka na akceptację** (scalenie jako 0.7.0) | gałąź `etap-5`; E5-06 (VAT) czeka na księgowego |
 | 6. Infrastruktura produkcyjna | nie rozpoczęty | |
 | 7. Bezpieczeństwo i RODO | nie rozpoczęty | |
 | 8. Płatności i administracja SaaS | nie rozpoczęty | |
+
+## Raport z etapu 5 (2026-12-06 00:50) – część 5b, do akceptacji
+
+**1. Co zrobiono (5b):**
+- **E5-03 Zatwierdzanie i blokada:** wersja ma status robocza/zatwierdzona; wystawienie oferty zatwierdza jej
+  wersję. Projekt po wysłaniu oferty jest zablokowany: każda trasa zmieniająca pozycje, ilości, ceny, narzuty
+  i dane projektu zwraca 409. Odblokowanie tylko „Wróć do wyceny” z powodem (3–500 znaków) zapisanym
+  w historii projektu; wysłana oferta i zatwierdzona wersja zostają nietknięte. Dwie warstwy: aplikacja
+  (sprawdzenie przed zapisem) i baza (wyzwalacze na SQLite i PostgreSQL – zapytanie SQL z pominięciem
+  aplikacji też nie przejdzie).
+- **E5-04 Historia zestawów:** każda zmiana zestawu zostawia poprzedni skład (materiały, robocizna, sprzęt)
+  do wglądu; zapisana wersja jest niezmienna (aplikacja + baza). Widok „Historia składu” w karcie zestawu.
+- **E5-07 Historia ustawień:** każda zmiana stawek robocizny, współczynników trudności i ustawień firmy
+  (narzuty domyślne, warunki, dane na ofercie, logo jako odcisk SHA-256) zapisuje w tej samej transakcji:
+  co, było → jest, kto, kiedy. Zakładka „Ustawienia → Historia zmian” (tylko role z kosztami). Historii nie
+  da się zmienić ani usunąć.
+- **E5-05 Testy niezmienności:** po wysłaniu oferty test zmienia ceny materiałów, stawki, współczynniki,
+  narzuty domyślne, warunki, dane i logo firmy, skład zestawu, a potem podmienia silnik na „zepsuty”.
+  Zatwierdzona wersja (dane i sumy), sumy projektu i pobrany PDF – bez zmian co do grosza i bajtu;
+  rozjazd przeliczenia jest pokazany (`recalculation_differs`), nie ukryty. „Wróć do wyceny” + przywrócenie
+  zatwierdzonej wersji odtwarza dokładnie sumy wystawionej oferty.
+- **E5-08 Interfejs:** znacznik „Zablokowany – oferta wysłana”, baner z przyciskiem „Wróć do wyceny”
+  (okno z powodem), pola edycji wyłączone, statusy „przed wysłaniem” niedostępne z zablokowanego projektu;
+  w Wersjach znacznik zatwierdzona/robocza i przycisk „Zatwierdź”; historia zestawu i ustawień.
+
+**2. Naprawione przy okazji:** funkcja wyzwalacza z poprzedniego commita czytała kolumnę `status`, której
+nie ma w tabeli dokumentów – w PostgreSQL blokada działała, ale z mylącym błędem; teraz funkcja nie czyta
+kolumn, a test sprawdza dokładny komunikat. Na PostgreSQL bez RLS (schemat z `create_all`) znak `%`
+w treści wyzwalacza psuł tworzenie schematu w testach – poprawione.
+
+**3. Testy:** SQLite 684/27 pominiętych, PostgreSQL 695/16, PostgreSQL+RLS z magazynem S3 696/15;
+frontend 23 (Vitest) + test w przeglądarce (blokada, „Wróć do wyceny”, wersje, historie). Silnik obliczeń,
+testy złote i referencyjne bez zmian (M-01 nietknięty).
+
+**4. Interpretacja do potwierdzenia:** H-3 mówiło o blokadzie w statusach „wysłana” i „zaakceptowana”.
+Zablokowałem wszystkie statusy po wysłaniu oferty: wysłany, oczekuje na odpowiedź, zaakceptowany,
+w realizacji, zakończony (w każdym z nich klient ma już ofertę). „Odrzucony”, „zarchiwizowany” i statusy
+przed wysłaniem – bez blokady. Zmiana statusu między statusami zablokowanymi (np. wysłany → zaakceptowany)
+jest dozwolona; przeniesienie do kosza też.
+
+**5. Zmiany odczuwalne:** po aktualizacji projekty z wysłaną ofertą będą zablokowane (wersje, z których
+wystawiono oferty, są oznaczone jako zatwierdzone przez migrację). Historia zestawów i ustawień zaczyna się
+od aktualizacji – wcześniejsze zmiany są tylko w dzienniku zdarzeń. Stawki VAT są wspólne dla rynku i nie da
+się ich zmienić z aplikacji, więc nie ma ich w historii (E5-06 czeka na księgowego).
+
+**6. Migracje (tylko dodają):** `d7f4a5b6c8e9` (status wersji + wyzwalacze), `e8a5b6c7d9f0` (historia
+zestawów), `f9b6c7d8e0a1` (historia ustawień). Nowe tabele firmy mają RLS + FORCE.
+
+**7. Co zostaje:** E5-06 (VAT 8/23 na pozycji) – czeka na księgowego (D-11). 4b – po domenie i DNS.
+Uwaga na etap 7 (RODO): usunięcie danych firmy będzie musiało świadomie obejść wyzwalacze niezmienności
+(osobna procedura operatora z wpisem w dzienniku) – dziś nie da się tych danych usunąć z aplikacji ani SQL.
 
 ## Raport cząstkowy etapu 5a (2026-12-05 23:00)
 

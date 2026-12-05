@@ -209,6 +209,24 @@ uszkodzony/brakujący plik = błąd 500 z komunikatem; awaria magazynu = brak of
 odtworzona raz i oznaczona; izolacja dokumentów per firma; dysk bez nadpisywania i z kontrolą kluczy; S3 (gdy
 dostępny); `app.documents check`. `test_backup.py` (+2): kopia i odtworzenie plików dokumentów.
 
+## 11. Etap 5b – niezmienność i historia (2026-12-06, gałąź `etap-5`)
+
+| Wariant | Wynik lokalnie |
+|---|---|
+| SQLite | 684 passed, 27 skipped |
+| PostgreSQL 18 (schemat z `create_all`) | 695 passed, 16 skipped |
+| PostgreSQL 18 + RLS + magazyn S3 (SeaweedFS, schemat z migracji) | 696 passed, 15 skipped |
+| Frontend (Vitest) | 23 passed |
+| Przeglądarka (Playwright, baza próbna SQLite) | blokada, „Wróć do wyceny”, wersje, historia zestawu i ustawień – bez błędów strony |
+
+Nowe: `test_locking.py` (5) – każda trasa zmieniająca treść zablokowanego projektu = 409, odblokowanie tylko
+z powodem, wyzwalacze zatrzymują surowe `UPDATE`/`DELETE` (dokładny komunikat „wyceny:”), wersja robocza
+edytowalna; `test_assembly_history.py` (4) – wersje 1–3 zestawu do odczytu, Pracownik 403, inna firma 404,
+niezmienność w ORM i w bazie; `test_settings_history.py` (5) – stawka, współczynnik (dodanie/zmiana/usunięcie),
+narzuty i warunki firmy z autorem i starą wartością, brak wpisu przy zapisie bez zmiany, izolacja per firma,
+niezmienność; `test_immutability.py` (3) – zmiana wszystkich ustawień i „zepsuty” silnik nie zmieniają
+wersji, sum ani PDF; powrót do wyceny + przywrócenie wersji odtwarza sumy oferty.
+
 ## 4. Czego nie testowano
 
 - Uruchomienia nowego `start.bat` na Windows – czeka na test Karola (paczka `wyceny-etap1-aktualizacja.zip`; uwaga: paczka sprzed przeglądu końcowego, nowa paczka po akceptacji zmian).

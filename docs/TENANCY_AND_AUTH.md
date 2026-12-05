@@ -85,6 +85,10 @@ API użytkowników przyjmuje nadal nazwy `admin|estimator|viewer` (`viewer` = em
 - RLS działa niezależnie od filtra ORM: test `test_rls_alone_isolates_when_orm_filter_is_switched_off`
   wyłącza filtr aplikacji i sprawdza wszystkie trasy GET – baza nadal nie wydaje danych innej firmy.
 - SQLite (instalacja lokalna, jedna firma) nie ma RLS – tam działa tylko warstwa 1.
+- Etap 5: tabele `documents`, `assembly_versions`, `settings_changes` mają RLS + FORCE w swoich migracjach
+  (`test_rls` liczy 25 tabel). Niezależnie od RLS dane archiwalne są niezmienne: wyzwalacze
+  `wyceny_immutable()` (PostgreSQL) i `RAISE(ABORT, 'wyceny: …')` (SQLite) odrzucają `UPDATE`/`DELETE`
+  dokumentów, zatwierdzonych wersji, wersji zestawów i historii ustawień – także pod rolą właściciela schematu.
 
 ## 5. Role bazy (`app/db_roles.py`)
 
