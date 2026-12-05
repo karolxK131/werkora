@@ -11,6 +11,7 @@ from ..auth import (
     LOGIN_WINDOW_S,
     TOO_MANY,
     admin,
+    owner,
     audit,
     clear_session_cookies,
     client_ip,
@@ -211,19 +212,23 @@ def update_user(uid: int, body: UserIn, me: User = Depends(admin), db: Session =
     u = db.get(User, uid)
     new_role = ROLE_FROM_LEGACY[body.role]
     if m.role == "owner" and new_role != "owner":
-        new_role = "owner"  # przekazanie własności – etap 4; rola Owner nie jest zmieniana z tego formularza
+        new_role = "owner"  # rola właściciela zmienia się tylko przez przekazanie firmy (/api/tenant/transfer-owner)
+    if m.role == "owner" and not body.active:
+        raise HTTPException(403, "Właściciela firmy nie można dezaktywować – najpierw przekaż firmę innej osobie")
     if u.id == me.id and (LEGACY_ROLE[new_role] != "admin" or not body.active):
         raise HTTPException(400, "Nie możesz odebrać sobie uprawnień administratora")
     if (m.active and not body.active) or m.role != new_role:
-        u.token_version = (u.token_version or 0) + 1  # dezaktywacja / zmiana roli kończy sesje
+        # E4-06: zmiana roli / dezaktywacja kończy sesje tej osoby w TEJ firmie (w innych firmach pracuje dalej);
+        # uprawnienia i tak są czytane z członkostwa przy każdym żądaniu.
+        end_sessions(db, u.id, tenant_id=me.tenant_id)
     m.role, m.active = new_role, body.active
     u.name = body.name
     if body.password:
         others = db.scalar(select(TenantMember.id).where(TenantMember.user_id == uid,
                                                          TenantMember.tenant_id != me.tenant_id).limit(1))
         if others is not None:
-            raise HTTPException(409, "Konto należy też do innej firmy – reset hasła tylko przez właściciela "
-                                     "konta (etap 4)")
+            raise HTTPException(409, "Konto należy też do innej firmy – hasło zmienia sam użytkownik (reset e-mailem "
+                                     "w etapie 4b) albo operator poleceniem python -m app.passwords")
         if problem := password_problem(body.password, u.email):
             raise HTTPException(422, problem)
         u.password_hash = hash_password(body.password)
@@ -232,3 +237,47 @@ def update_user(uid: int, body: UserIn, me: User = Depends(admin), db: Session =
     audit(db, me, "update", "user", u.id, role=m.role, active=m.active)
     db.commit()
     return user_out(u, m)
+
+
+@router.delete("/users/{uid}")
+def remove_member(uid: int, me: User = Depends(admin), db: Session = Depends(get_db)):
+    """Odebranie dostępu do firmy (E4-06): usuwa członkostwo i sesje w tej firmie. Konto zostaje
+    (może należeć do innych firm); jego dane w dzienniku zdarzeń pozostają."""
+    m = db.scalar(select(TenantMember).where(TenantMember.tenant_id == me.tenant_id, TenantMember.user_id == uid))
+    if m is None:
+        raise HTTPException(404, "Nie znaleziono")
+    if m.role == "owner":
+        raise HTTPException(403, "Właściciela nie można usunąć z firmy – najpierw przekaż firmę innej osobie")
+    if uid == me.id:
+        raise HTTPException(400, "Nie możesz usunąć siebie z firmy")
+    n = end_sessions(db, uid, tenant_id=me.tenant_id)
+    db.delete(m)
+    audit(db, me, "remove_member", "user", uid, role=m.role, sessions=n)
+    db.commit()
+    return {"ok": True}
+
+
+tenant_router = APIRouter(prefix="/api/tenant", tags=["auth"])
+
+
+class OwnerTransfer(BaseModel):
+    user_id: int
+
+
+@tenant_router.post("/transfer-owner")
+def transfer_owner(body: OwnerTransfer, me: User = Depends(owner), db: Session = Depends(get_db)):
+    """Przekazanie firmy (E4-06): wskazany aktywny członek zostaje właścicielem, dotychczasowy – administratorem.
+    W firmie jest zawsze dokładnie jeden właściciel."""
+    target = db.scalar(select(TenantMember).where(TenantMember.tenant_id == me.tenant_id,
+                                                  TenantMember.user_id == body.user_id))
+    if target is None or not target.active:
+        raise HTTPException(404, "Nie znaleziono aktywnego członka firmy")
+    if target.user_id == me.id:
+        raise HTTPException(400, "Jesteś już właścicielem tej firmy")
+    current = db.scalar(select(TenantMember).where(TenantMember.tenant_id == me.tenant_id,
+                                                   TenantMember.user_id == me.id))
+    target.role, current.role = "owner", "admin"
+    end_sessions(db, target.user_id, tenant_id=me.tenant_id)  # nowa rola od następnego logowania
+    audit(db, me, "transfer_owner", "tenant", None, new_owner=target.user_id)
+    db.commit()
+    return {"ok": True, "owner_id": target.user_id}

@@ -55,6 +55,7 @@ BODY_KINDS = {
     "cable_material_id": "material", "conduit_material_id": "material", "tray_material_id": "material",
     "fixing_material_id": "material", "enclosure_material_id": "material", "cable_labor_norm_id": "norm",
     "route_labor_norm_id": "norm", "enclosure_labor_norm_id": "norm", "device_labor_norm_id": "norm",
+    "user_id": "user",
 }
 PATTERNS = {"^[A-Z]{2}$": "PL", "^[A-Z]{3}$": "PLN"}
 # Treść żądania wymagana, by trasa doszła do sprawdzenia firmy (np. poprawny status, tryb „dodaj do projektu”).

@@ -111,7 +111,7 @@ async def employee_view(request: Request, call_next):
     return JSONResponse(status_code=response.status_code, content=data, headers=headers)
 
 
-for r in (auth.router, auth.session_router, settings.router, materials.router, library.router, projects.router, offers.router):
+for r in (auth.router, auth.session_router, auth.tenant_router, settings.router, materials.router, library.router, projects.router, offers.router):
     app.include_router(r)
 
 
