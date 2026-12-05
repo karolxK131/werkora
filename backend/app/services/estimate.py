@@ -155,7 +155,8 @@ def dict_to_engine_input(data: dict[str, Any]) -> E.EstimateInput:
                                     _labor_rate(c, {}), _hours_by_level(c), c.get("trade_name") or "")
                     )
                 elif k == "equipment":
-                    eqs.append(E.EquipmentLine(c["name"], c["unit"], _d(c["qty_per_unit"]), _d(c["unit_cost"])))
+                    eqs.append(E.EquipmentLine(c["name"], c["unit"], _d(c["qty_per_unit"]), _d(c["unit_cost"]),
+                                               bool(c.get("price_missing"))))
                 elif k == "other":
                     others.append(
                         E.OtherCostLine(c["name"], c.get("cost_component") or "D", _d(c["qty_per_unit"]),
@@ -308,6 +309,22 @@ def calculate_data(data: dict[str, Any]) -> tuple[E.EstimateResult, dict[str, An
 
 def calculate_project(p: Project) -> tuple[E.EstimateResult, dict[str, Any]]:
     return calculate_data(project_to_dict(p))
+
+
+def missing_prices(rj: dict[str, Any]) -> list[str]:
+    """Pozycje z brakującą ceną materiału lub sprzętu albo zerową stawką robocizny (M-02, E1-14)."""
+    out = []
+    for s in rj["sections"]:
+        for it in s["items"]:
+            if it.get("pricing_mode") == "fixed_unit_price":
+                continue  # cena podana ręcznie – koszt składników nie wpływa na cenę
+            for ln in it["lines"]:
+                zero_rate = ln["kind"] == "labor" and Decimal(ln["unit_cost"]) == 0
+                if ln["price_missing"] or zero_rate:
+                    what = {"material": "materiał", "equipment": "sprzęt", "labor": "stawka robocizny"}.get(
+                        ln["kind"], ln["kind"])
+                    out.append(f"{s['name']} / {it['name']}: {what} '{ln['name']}'")
+    return out
 
 
 def summary(rj: dict[str, Any]) -> dict[str, Any]:

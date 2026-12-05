@@ -85,7 +85,7 @@ export function OfferTab({ p, mut, canEdit }: { p: any; mut: Mut; canEdit: boole
   const offers = useQuery({ queryKey: ['offers', p.id], queryFn: () => api(`/offers?project_id=${p.id}`) })
   const keys = ['scope_description', 'execution_time', 'payment_terms', 'warranty_terms', 'exclusions', 'offer_notes', 'offer_language']
   const [f, set] = useForm(p, keys)
-  const [opts, setOpts] = useState({ reveal_breakdown: false, include_variants: false, mark_sent: true })
+  const [opts, setOpts] = useState({ reveal_breakdown: false, include_variants: false, mark_sent: true, accept_missing_prices: false })
 
   async function save() {
     const body: any = {}
@@ -132,9 +132,15 @@ export function OfferTab({ p, mut, canEdit }: { p: any; mut: Mut; canEdit: boole
             <Switch label="Ujawnij strukturę kosztów (materiały / robocizna / narzuty)" checked={opts.reveal_breakdown} onChange={(e) => setOpts({ ...opts, reveal_breakdown: e.currentTarget.checked })} />
             <Switch label="Dołącz porównanie wariantów" disabled={!p.variant_group} checked={opts.include_variants} onChange={(e) => setOpts({ ...opts, include_variants: e.currentTarget.checked })} />
             <Switch label="Ustaw status „Wysłany”" checked={opts.mark_sent} onChange={(e) => setOpts({ ...opts, mark_sent: e.currentTarget.checked })} />
+            <Switch
+              label="Generuj mimo braków cen"
+              color="orange"
+              checked={opts.accept_missing_prices}
+              onChange={(e) => setOpts({ ...opts, accept_missing_prices: e.currentTarget.checked })}
+            />
           </Group>
           <Text size="xs" c="dimmed">
-            Oferta nie pokazuje cen zakupu, stawek, marży ani zysku – chyba że świadomie włączysz ujawnienie struktury kosztów. Każda oferta zapisuje zamrożoną wersję projektu.
+            Oferta nie pokazuje cen zakupu, stawek, marży ani zysku – chyba że świadomie włączysz ujawnienie struktury kosztów. Każda oferta zapisuje zamrożoną wersję projektu. Jeśli w kosztorysie brakuje cen materiałów, sprzętu lub stawek robocizny, program poda listę braków i wygeneruje ofertę dopiero po świadomym potwierdzeniu.
           </Text>
           {canEdit && (
             <Group justify="flex-end">

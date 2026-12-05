@@ -21,7 +21,7 @@ from ..exports.pdf import build_offer_pdf
 from ..exports.xlsx import build_estimate_xlsx
 from ..models import Offer, Project, ProjectVersion, User
 from ..services import versions as V
-from ..services.estimate import calculate_data, project_to_dict, recalc_and_cache
+from ..services.estimate import calculate_data, missing_prices, project_to_dict, recalc_and_cache
 from ..util import get_or_404, jsonable, to_dict
 from .projects import load_project
 from .settings import company
@@ -39,6 +39,8 @@ class OfferIn(BaseModel):
     reveal_breakdown: bool = False
     include_variants: bool = False
     mark_sent: bool = False
+    # E1-14: oferta z brakami cen tylko po świadomym potwierdzeniu
+    accept_missing_prices: bool = False
 
 
 def _variants(db: Session, p: Project) -> list[dict]:
@@ -75,6 +77,11 @@ def create_offer(pid: int, body: OfferIn, user: User = Depends(editor), db: Sess
     _, rj = calculate_data(project_to_dict(p))
     if not any(s["items"] for s in rj["sections"]):
         raise HTTPException(422, "Projekt nie zawiera pozycji")
+    missing = missing_prices(rj)
+    if missing and not body.accept_missing_prices:
+        more = f" (i {len(missing) - 5} więcej)" if len(missing) > 5 else ""
+        raise HTTPException(422, f"Brakuje cen w {len(missing)} miejscach: " + "; ".join(missing[:5]) + more +
+                            ". Uzupełnij ceny albo zaznacz „Generuj mimo braków cen”.")
     c = company(db)
     count = db.scalar(select(func.count()).select_from(Offer).where(Offer.project_id == pid)) or 0
     v = V.create_version(db, p, f"Oferta {count + 1} ({'szczegółowa' if body.kind == 'detailed' else 'uproszczona'})",
@@ -90,7 +97,7 @@ def create_offer(pid: int, body: OfferIn, user: User = Depends(editor), db: Sess
     if body.mark_sent and p.status in ("new", "in_progress", "ready"):
         p.status = "sent"
     audit(db, user, "create_offer", "offer", offer.id, project_id=pid, number=offer.number, kind=body.kind,
-          net=rj["net"], version=v.number)
+          net=rj["net"], version=v.number, missing_prices=len(missing))
     db.commit()
     return StreamingResponse(io.BytesIO(pdf), media_type="application/pdf",
                              headers={"Content-Disposition": f'attachment; filename="{_safe(offer.number)}.pdf"',

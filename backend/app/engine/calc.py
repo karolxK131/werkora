@@ -142,9 +142,11 @@ def _calc_item(
         e_qty = qty * q(e.qty_per_unit)
         cost = e_qty * q(e.unit_cost)
         exact["S"] += cost
+        if e.price_missing:
+            warnings.append(f"Brak ceny sprzętu '{e.name}' (brak ceny w walucie projektu) – przyjęto 0")
         lines.append(
             LineResult(kind="equipment", name=e.name, unit=e.unit, quantity=e_qty,
-                       unit_cost=q(e.unit_cost), cost=money(cost),
+                       unit_cost=q(e.unit_cost), cost=money(cost), price_missing=e.price_missing,
                        explanation=f"{qty} × {e.qty_per_unit} × {e.unit_cost}")
         )
 
