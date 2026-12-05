@@ -18,12 +18,12 @@ import secrets
 
 import bcrypt
 from fastapi import Depends, HTTPException, Request, Response, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from .config import settings
 from .db import get_db
-from .models import AuditLog, Tenant, TenantMember, User, UserSession
+from .models import AuditLog, LoginAttempt, Tenant, TenantMember, User, UserSession
 from .tenancy import set_tenant
 
 TOKEN_HOURS = settings.token_hours
@@ -35,17 +35,32 @@ SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # Hasła, które były publicznie zapisane w skryptach lub dokumentacji (E1-05). Logowanie takim hasłem
 # wymusza jego zmianę; nie można też ustawić ich jako nowego hasła.
 KNOWN_DEFAULT_PASSWORDS = {"Admin12345"}
-MIN_PASSWORD_LEN = 10
+MIN_PASSWORD_LEN = 12  # U-5 (etap 4a): nowe i zmieniane hasła; dotychczasowe działają do zmiany
+
+
+def _common_passwords() -> frozenset[str]:
+    from pathlib import Path
+
+    f = Path(__file__).parent / "data" / "common_passwords.txt"
+    return frozenset(line.strip().lower() for line in f.read_text(encoding="utf-8").splitlines()
+                     if line.strip() and not line.startswith("#"))
+
+
+COMMON_PASSWORDS = _common_passwords()
 # Ścieżki dostępne, gdy konto ma wymuszoną zmianę hasła.
 PASSWORD_CHANGE_PATHS = {"/api/auth/me", "/api/auth/change-password", "/api/auth/logout", "/api/auth/logout-all"}
 PASSWORD_CHANGE_REQUIRED = "Wymagana zmiana hasła przed dalszą pracą"
 
 
-def password_problem(pw: str) -> str | None:
+def password_problem(pw: str, email: str | None = None) -> str | None:
     if len(pw) < MIN_PASSWORD_LEN:
         return f"Hasło musi mieć co najmniej {MIN_PASSWORD_LEN} znaków"
     if pw in KNOWN_DEFAULT_PASSWORDS:
         return "To hasło jest publicznie znane – wybierz inne"
+    if pw.lower() in COMMON_PASSWORDS or len(set(pw)) < 4:
+        return "To hasło jest zbyt popularne lub przewidywalne – wybierz inne"
+    if email and len(local := email.split("@")[0].lower()) >= 4 and local in pw.lower():
+        return "Hasło nie może zawierać nazwy konta z adresu e-mail"
     if pw.isdigit() or pw.isalpha():
         return "Hasło musi zawierać litery i cyfry lub znaki specjalne"
     return None
@@ -77,6 +92,40 @@ def memberships(db: Session, user: User) -> list[TenantMember]:
 def default_tenant(db: Session, user: User):
     ms = memberships(db, user)
     return ms[0].tenant_id if ms else None
+
+
+# ---------------- limit prób logowania (E4-03a) ----------------
+
+LOGIN_LIMIT_ACCOUNT = 5   # nieudanych prób na konto w oknie
+LOGIN_LIMIT_IP = 20       # nieudanych prób z jednego adresu w oknie
+LOGIN_WINDOW_S = 60
+TOO_MANY = "Zbyt wiele nieudanych prób logowania. Spróbuj ponownie za minutę."
+
+
+def _key(kind: str, value: str) -> str:
+    return hmac.new(settings.secret_key.encode(), f"{kind}:{value}".encode(), hashlib.sha256).hexdigest()
+
+
+def client_ip(request: Request) -> str:
+    """Adres klienta z połączenia. Za odwrotnym proxy uvicorn musi działać z --proxy-headers
+    i --forwarded-allow-ips (etap 6), inaczej wszyscy mieliby adres proxy."""
+    return request.client.host if request.client else "?"
+
+
+def login_blocked(db: Session, email: str, ip: str) -> bool:
+    """Ta sama odpowiedź dla istniejącego i nieistniejącego konta (nie ujawnia, czy konto istnieje)."""
+    since = _now() - timedelta(seconds=LOGIN_WINDOW_S)
+    n_acc = db.scalar(select(func.count()).select_from(LoginAttempt).where(
+        LoginAttempt.account_key == _key("acc", email), LoginAttempt.ts > since))
+    n_ip = db.scalar(select(func.count()).select_from(LoginAttempt).where(
+        LoginAttempt.ip_key == _key("ip", ip), LoginAttempt.ts > since))
+    return n_acc >= LOGIN_LIMIT_ACCOUNT or n_ip >= LOGIN_LIMIT_IP
+
+
+def record_failed_login(db: Session, email: str, ip: str) -> None:
+    db.execute(delete(LoginAttempt).where(LoginAttempt.ts < _now() - timedelta(days=1)))
+    db.add(LoginAttempt(account_key=_key("acc", email), ip_key=_key("ip", ip)))
+    db.commit()
 
 
 def _hash(token: str) -> str:

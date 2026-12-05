@@ -38,7 +38,7 @@ export default function ForcePasswordChange({ email }: { email: string }) {
             <Title order={3}>Ustaw nowe hasło</Title>
             <Text size="sm" c="dimmed">
               Konto {email} używa hasła startowego lub hasła ustawionego przez administratora. Przed dalszą pracą ustaw
-              własne hasło: co najmniej 10 znaków, litery i cyfry lub znaki specjalne.
+              własne hasło: co najmniej 12 znaków, litery i cyfry lub znaki specjalne.
             </Text>
             {error && <Alert color="red">{error}</Alert>}
             <PasswordInput label="Obecne hasło" required value={f.old_password} onChange={(e) => setF({ ...f, old_password: e.currentTarget.value })} />

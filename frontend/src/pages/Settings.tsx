@@ -170,7 +170,7 @@ function Users() {
               onChange={(v) => setEdit({ ...edit, active: v === 'true' })}
               allowDeselect={false}
             />
-            <PasswordInput label={edit.id ? 'Nowe hasło (opcjonalnie; użytkownik zmieni je przy logowaniu)' : 'Hasło startowe (min. 10 znaków; użytkownik zmieni je przy logowaniu)'} value={edit.password} onChange={(e) => setEdit({ ...edit, password: e.currentTarget.value })} />
+            <PasswordInput label={edit.id ? 'Nowe hasło (opcjonalnie; użytkownik zmieni je przy logowaniu)' : 'Hasło startowe (min. 12 znaków; użytkownik zmieni je przy logowaniu)'} value={edit.password} onChange={(e) => setEdit({ ...edit, password: e.currentTarget.value })} />
             <Button
               onClick={async () => {
                 try {
@@ -198,7 +198,7 @@ function Account() {
   return (
     <Stack maw={360}>
       <PasswordInput label="Obecne hasło" value={f.old_password} onChange={(e) => setF({ ...f, old_password: e.currentTarget.value })} />
-      <PasswordInput label="Nowe hasło (min. 10 znaków, litery i cyfry)" value={f.new_password} onChange={(e) => setF({ ...f, new_password: e.currentTarget.value })} />
+      <PasswordInput label="Nowe hasło (min. 12 znaków, litery i cyfry)" value={f.new_password} onChange={(e) => setF({ ...f, new_password: e.currentTarget.value })} />
       <Button
         onClick={async () => {
           try {

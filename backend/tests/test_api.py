@@ -256,14 +256,14 @@ def test_cable_and_switchboard_calculators(client, auth, db):
 
 def test_viewer_cannot_edit(client, auth):
     client.post("/api/auth/users", headers=auth, json={"email": "view@example.com", "name": "Podgląd",
-                                                       "role": "viewer", "password": "Viewer1234"})
-    t = client.post("/api/auth/login", data={"username": "view@example.com", "password": "Viewer1234"}).json()
+                                                       "role": "viewer", "password": "Podglad-12345"})
+    t = client.post("/api/auth/login", data={"username": "view@example.com", "password": "Podglad-12345"}).json()
     h = {"Authorization": f"Bearer {t['access_token']}"}
     # konto założone przez administratora: najpierw wymuszona zmiana hasła (E1-05)
     assert t["user"]["must_change_password"] is True
     assert client.get("/api/projects", headers=h).status_code == 403
     r = client.post("/api/auth/change-password", headers=h,
-                    json={"old_password": "Viewer1234", "new_password": "Viewer-Nowe-2026"})
+                    json={"old_password": "Podglad-12345", "new_password": "Podglad-Nowe-2026"})
     assert r.status_code == 200, r.text
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}
     assert client.get("/api/projects", headers=h).status_code == 200

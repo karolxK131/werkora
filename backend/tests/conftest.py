@@ -158,3 +158,16 @@ def scratch_db():
     with admin.connect() as c:
         c.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
     admin.dispose()
+
+
+@pytest.fixture(autouse=True)
+def _reset_login_attempts():
+    """Limit prób logowania liczy po adresie, a wszystkie testy mają ten sam adres (testclient):
+    po każdym teście czyścimy próby, żeby testy nie blokowały się nawzajem (etap 4a)."""
+    yield
+    from sqlalchemy import delete
+
+    from app.models import LoginAttempt
+    with SessionLocal() as s:
+        s.execute(delete(LoginAttempt))
+        s.commit()

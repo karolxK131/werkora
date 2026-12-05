@@ -4,6 +4,10 @@ import pytest
 
 from app.auth import hash_password, password_problem
 from app.models import User
+from sqlalchemy import select
+
+from app.db import SessionLocal
+from tests.conftest import ADMIN, make_user
 
 
 def _login(client, email, pw):
@@ -50,7 +54,7 @@ def test_known_default_password_forces_change(client, legacy_admin):
 
 def test_admin_reset_forces_change_for_other_user(client, auth, db):
     r = client.post("/api/auth/users", headers=auth, json={"email": "reset@example.com", "name": "R",
-                                                          "role": "estimator", "password": "Start-1234"})
+                                                          "role": "estimator", "password": "Start-123456"})
     assert r.status_code == 200 and r.json()["must_change_password"] is True
     uid = r.json()["id"]
     assert client.post("/api/auth/users", headers=auth, json={"email": "weak@example.com", "name": "W",
@@ -60,7 +64,7 @@ def test_admin_reset_forces_change_for_other_user(client, auth, db):
     u.must_change_password = False
     db.commit()
     r = client.put(f"/api/auth/users/{uid}", headers=auth, json={"email": "reset@example.com", "name": "R",
-                                                                "role": "estimator", "password": "Reset-5678"})
+                                                                "role": "estimator", "password": "Nowe-Start-567890"})
     assert r.status_code == 200 and r.json()["must_change_password"] is True
 
 
@@ -68,6 +72,64 @@ def test_password_rules():
     assert password_problem("Dobre-Haslo-1") is None
     assert password_problem("Admin12345")
     assert password_problem("abc")
+    # U-5 (etap 4a): min. 12 znaków, lista popularnych haseł, bez nazwy konta z e-maila
+    assert "12 znaków" in password_problem("Krotkie-1234"[:11])
+    assert password_problem("Krotkie-1234") is None
+    assert "popularne" in password_problem("Password1234")
+    assert "popularne" in password_problem("aaaa1111aaaa")
+    assert "nazwy konta" in password_problem("Kowalski-2026!", "jan.kowalski@firma.pl".replace("jan.", ""))
+    assert password_problem("Kowalski-2026!", "anna@firma.pl") is None
+
+
+def test_login_limit_per_account_and_same_answer_for_unknown_account(client):
+    from app import auth as A
+    bad = {"username": "limit-nieistnieje@example.com", "password": "Zle-Haslo-1234"}
+    codes = [client.post("/api/auth/login", data=bad).status_code for _ in range(A.LOGIN_LIMIT_ACCOUNT + 1)]
+    assert codes[:A.LOGIN_LIMIT_ACCOUNT] == [401] * A.LOGIN_LIMIT_ACCOUNT and codes[-1] == 429
+    r = client.post("/api/auth/login", data=bad)
+    assert r.status_code == 429 and r.headers["Retry-After"] == "60"
+    assert "Zbyt wiele" in r.json()["detail"]
+
+
+def test_login_limit_blocks_correct_password_too_then_expires(client, auth):
+    from datetime import timedelta
+
+    from sqlalchemy import update
+
+    from app import auth as A
+    from app.models import LoginAttempt
+    make_user(client, auth, "limit-konto@example.com", "estimator")
+    for _ in range(A.LOGIN_LIMIT_ACCOUNT):
+        client.post("/api/auth/login", data={"username": "limit-konto@example.com", "password": "Zle-Haslo-1234"})
+    good = {"username": "limit-konto@example.com", "password": "Moje-Haslo-2026"}
+    assert client.post("/api/auth/login", data=good).status_code == 429  # zgadywanie zatrzymane przed hasłem
+    with SessionLocal() as s:  # minęła minuta
+        s.execute(update(LoginAttempt).values(ts=A._now() - timedelta(seconds=A.LOGIN_WINDOW_S + 1)))
+        s.commit()
+    assert client.post("/api/auth/login", data=good).status_code == 200
+
+
+def test_login_limit_per_ip(client, monkeypatch):
+    from app import auth as A
+    monkeypatch.setattr(A, "LOGIN_LIMIT_IP", 3)
+    for i in range(3):
+        client.post("/api/auth/login", data={"username": f"ip-{i}@example.com", "password": "Zle-Haslo-1234"})
+    r = client.post("/api/auth/login", data={"username": "ip-inne@example.com", "password": "Zle-Haslo-1234"})
+    assert r.status_code == 429
+    from sqlalchemy import delete
+
+    from app.models import LoginAttempt
+    with SessionLocal() as s:  # nie blokuj kolejnych testów z tego samego adresu
+        s.execute(delete(LoginAttempt))
+        s.commit()
+
+
+def test_attempts_store_no_plain_email_or_ip(client):
+    from app.models import LoginAttempt
+    client.post("/api/auth/login", data={"username": "jawny@example.com", "password": "Zle-Haslo-1234"})
+    with SessionLocal() as s:
+        rows = s.scalars(select(LoginAttempt)).all()
+        assert rows and all("jawny" not in r.account_key and "testclient" not in r.ip_key for r in rows)
 
 
 def test_seed_generated_password_is_strong():

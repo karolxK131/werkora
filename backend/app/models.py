@@ -148,6 +148,17 @@ class UserSession(Base):
     user_agent: Mapped[str] = mapped_column(String(200), default="")
 
 
+class LoginAttempt(Base):
+    """Nieudane próby logowania – limit 5/min na konto i 20/min na adres (etap 4a, E4-03a).
+    Tabela globalna; zamiast e-maila i adresu IP przechowywany jest skrót HMAC (dane osobowe)."""
+
+    __tablename__ = "login_attempts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ts: Mapped[datetime] = mapped_column(UTCDateTime(), default=now, index=True)
+    account_key: Mapped[str] = mapped_column(String(64), index=True)
+    ip_key: Mapped[str] = mapped_column(String(64), index=True)
+
+
 class CompanySettings(TenantMixin, Base, TimestampMixin):
     __tablename__ = "company_settings"
     id: Mapped[int] = mapped_column(primary_key=True)

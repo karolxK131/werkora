@@ -8,9 +8,14 @@ from ..auth import (
     KNOWN_DEFAULT_PASSWORDS,
     LEGACY_ROLE,
     ROLE_FROM_LEGACY,
+    LOGIN_WINDOW_S,
+    TOO_MANY,
     admin,
     audit,
     clear_session_cookies,
+    client_ip,
+    login_blocked,
+    record_failed_login,
     create_session,
     current_session,
     current_user,
@@ -80,8 +85,12 @@ def _session_response(db: Session, u: User, tenant_id, request: Request, respons
 @router.post("/login")
 def login(request: Request, response: Response, form: OAuth2PasswordRequestForm = Depends(),
           db: Session = Depends(get_db)):
-    u = db.scalar(select(User).where(User.email == form.username.strip().lower()))
+    email, ip = form.username.strip().lower(), client_ip(request)
+    if login_blocked(db, email, ip):
+        raise HTTPException(429, TOO_MANY, headers={"Retry-After": str(LOGIN_WINDOW_S)})
+    u = db.scalar(select(User).where(User.email == email))
     if not u or not u.active or not verify_password(form.password, u.password_hash):
+        record_failed_login(db, email, ip)
         raise HTTPException(401, "Nieprawidłowy e-mail lub hasło")
     if form.password in KNOWN_DEFAULT_PASSWORDS and not u.must_change_password:
         u.must_change_password = True
@@ -141,7 +150,7 @@ def change_password(body: PasswordChange, request: Request, response: Response, 
         raise HTTPException(400, "Błędne obecne hasło")
     if body.new_password == body.old_password:
         raise HTTPException(400, "Nowe hasło musi różnić się od obecnego")
-    if problem := password_problem(body.new_password):
+    if problem := password_problem(body.new_password, user.email):
         raise HTTPException(400, problem)
     user.password_hash = hash_password(body.new_password)
     user.must_change_password = False
@@ -176,7 +185,7 @@ def list_users(me: User = Depends(current_user), db: Session = Depends(get_db)):
 def create_user(body: UserIn, me: User = Depends(admin), db: Session = Depends(get_db)):
     if not body.password:
         raise HTTPException(422, "Hasło jest wymagane")
-    if problem := password_problem(body.password):
+    if problem := password_problem(body.password, body.email):
         raise HTTPException(422, problem)
     email = body.email.strip().lower()
     if db.scalar(select(User).where(User.email == email)):
@@ -215,7 +224,7 @@ def update_user(uid: int, body: UserIn, me: User = Depends(admin), db: Session =
         if others is not None:
             raise HTTPException(409, "Konto należy też do innej firmy – reset hasła tylko przez właściciela "
                                      "konta (etap 4)")
-        if problem := password_problem(body.password):
+        if problem := password_problem(body.password, u.email):
             raise HTTPException(422, problem)
         u.password_hash = hash_password(body.password)
         u.must_change_password = u.id != me.id
