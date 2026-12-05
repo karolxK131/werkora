@@ -100,6 +100,8 @@ def current_user(request: Request, token: str = Depends(oauth2), db: Session = D
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Brak dostępu do tej firmy – zaloguj się ponownie")
         user.tenant_id, user.tenant_role, user.role_level = m.tenant_id, m.role, LEGACY_ROLE[m.role]
         set_tenant(db, m.tenant_id)
+        if m.role == "employee":
+            _employee_gate(request)
     elif request.url.path not in TENANTLESS_PATHS:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Konto nie należy do żadnej aktywnej firmy")
     return user
@@ -116,19 +118,47 @@ def _uuid(v):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Nieprawidłowy token") from None
 
 
-EDITOR_ROLES = ("admin", "estimator")
+EDITOR_ROLES = ("admin", "estimator")  # poziomy (role_level) – zgodność z kodem sprzed etapu 4
 
 
-def editor(user: User = Depends(current_user)) -> User:
-    if user.role_level not in EDITOR_ROLES:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Brak uprawnień do edycji")
-    return user
+def _employee_gate(request: Request) -> None:
+    """Employee: tylko trasy z permissions.EMPLOYEE_ROUTES (domyślnie odmowa, przed kodem trasy).
+    Lista dozwolonych pól odpowiedzi trafia do request.state – stosuje ją warstwa pośrednia w main.py."""
+    from .permissions import EMPLOYEE_ROUTES
+
+    route = request.scope.get("route")
+    key = (request.method, getattr(route, "path", request.url.path))
+    if key not in EMPLOYEE_ROUTES:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Rola pracownika ma dostęp tylko do podglądu bez kosztów")
+    request.state.employee_view = EMPLOYEE_ROUTES[key]
 
 
-def admin(user: User = Depends(current_user)) -> User:
-    if user.role_level != "admin":
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Wymagane uprawnienia administratora")
-    return user
+MESSAGES = {"edit": "Brak uprawnień do edycji", "manage": "Wymagane uprawnienia administratora",
+            "owner": "Wymagana rola właściciela firmy", "costs": "Brak uprawnień do danych kosztowych",
+            "view": "Brak dostępu"}
+
+
+def require(perm: str):
+    """Zależność trasy: wymagane uprawnienie z permissions.PERMISSIONS (jedno miejsce decyzji)."""
+    from .permissions import PERMISSIONS, allowed
+
+    if perm not in PERMISSIONS:
+        raise ValueError(f"Nieznane uprawnienie {perm}")
+
+    def dep(user: User = Depends(current_user)) -> User:
+        if not allowed(user.tenant_role, perm):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, MESSAGES[perm])
+        return user
+
+    dep.perm = perm
+    dep.__name__ = f"require_{perm}"
+    return dep
+
+
+editor = require("edit")
+admin = require("manage")
+owner = require("owner")
+costs = require("costs")
 
 
 def audit(db: Session, user: User | None, action: str, entity: str, entity_id: int | None = None,

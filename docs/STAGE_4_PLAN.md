@@ -1,7 +1,6 @@
 # Plan etapu 4 – system użytkowników
 
-Stan: **plan do akceptacji** (2026-12-05). Wersja bazowa: 0.4.0 (`main`, etap 3 scalony). Gałąź: `etap-4`.
-Żaden kod etapu 4 nie powstanie przed akceptacją planu i decyzjami U-1…U-5.
+Stan: **zaakceptowany 2026-12-05** z rekomendacjami U-1…U-6 (dostawca e-maili: EmailLabs; 4a w realizacji, 4b po podaniu domeny). Wersja bazowa: 0.4.0 (`main`, etap 3 scalony). Gałąź: `etap-4`.
 
 ## 1. Cel
 

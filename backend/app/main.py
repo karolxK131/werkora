@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import IntegrityError
 
 from .config import settings as cfg
 from .db import engine
@@ -70,11 +71,44 @@ async def value_error(_: Request, exc: ValueError):
     return JSONResponse(status_code=422, content={"detail": str(exc)})
 
 
+@app.exception_handler(IntegrityError)
+async def integrity_error(_: Request, exc: IntegrityError):
+    """Naruszenie unikalności (np. ta sama nazwa dostawcy w firmie) = 409 zamiast 500 (etap 4a).
+    Sesja nie jest zatwierdzana (get_db ją zamyka), więc nic nie zostało zapisane."""
+    msg = str(exc.orig)
+    if "UNIQUE" in msg or "unique" in msg or type(exc.orig).__name__ == "UniqueViolation":
+        return JSONResponse(status_code=409, content={"detail": "Taka pozycja już istnieje (nazwa lub kod musi być "
+                                                                "unikalny w firmie). Dane nie zostały zmienione."})
+    log.warning("Naruszenie spójności danych: %s", msg)
+    return JSONResponse(status_code=422, content={"detail": "Dane naruszają reguły spójności. Dane nie zostały "
+                                                            "zmienione."})
+
+
 @app.exception_handler(Exception)
 async def unhandled(_: Request, exc: Exception):
     log.exception("Nieobsłużony błąd: %s", exc)
     return JSONResponse(status_code=500, content={"detail": "Błąd serwera – szczegóły w logach. Dane nie zostały "
                                                             "zmienione."})
+
+
+@app.middleware("http")
+async def employee_view(request: Request, call_next):
+    """Rola employee: odpowiedź JSON tylko z polami z listy dozwolonych (permissions.EMPLOYEE_ROUTES)."""
+    response = await call_next(request)
+    spec = getattr(request.state, "employee_view", None)
+    if spec is None or spec == "pass" or response.status_code >= 400:
+        return response
+    if not response.headers.get("content-type", "").startswith("application/json"):
+        log.error("Odpowiedź dla roli employee nie jest JSON – zablokowana: %s", request.url.path)
+        return JSONResponse(status_code=403, content={"detail": "Brak dostępu"})
+    import json
+
+    from .permissions import apply_view
+
+    body = b"".join([chunk async for chunk in response.body_iterator])
+    data = apply_view(spec, json.loads(body))
+    headers = {k: v for k, v in response.headers.items() if k.lower() not in ("content-length", "content-type")}
+    return JSONResponse(status_code=response.status_code, content=data, headers=headers)
 
 
 for r in (auth.router, auth.session_router, settings.router, materials.router, library.router, projects.router, offers.router):
