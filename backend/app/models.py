@@ -16,6 +16,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    TypeDecorator,
     UniqueConstraint,
     false,
 )
@@ -28,6 +29,31 @@ def now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class UTCDateTime(TypeDecorator):
+    """Znacznik czasu zawsze w UTC ze strefą (E1-08, M-05).
+
+    SQLite nie przechowuje strefy: zapisujemy czas UTC, a przy odczycie dopisujemy UTC,
+    więc API zwraca daty z offsetem (+00:00) i przeglądarka pokazuje właściwą godzinę.
+    PostgreSQL (timestamptz) zwraca już daty ze strefą – wtedy tylko przeliczamy na UTC.
+    """
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        value = value.astimezone(timezone.utc)
+        return value.replace(tzinfo=None) if dialect.name == "sqlite" else value
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+
 MONEY = Numeric(14, 2)
 PRICE = Numeric(14, 4)
 QTY = Numeric(14, 4)
@@ -35,8 +61,8 @@ PCT = Numeric(8, 4)
 
 
 class TimestampMixin:
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now, onupdate=now)
 
 
 # ---------------- użytkownicy, firma ----------------
@@ -175,7 +201,7 @@ class MaterialPrice(Base):
     list_price: Mapped[Decimal | None] = mapped_column(PRICE, nullable=True)
     purchase_price: Mapped[Decimal] = mapped_column(PRICE)
     sell_price: Mapped[Decimal | None] = mapped_column(PRICE, nullable=True)
-    valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    valid_from: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
     source: Mapped[str] = mapped_column(String(50), default="manual")  # manual / import / demo
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
     note: Mapped[str] = mapped_column(String(300), default="")
@@ -352,7 +378,7 @@ class Project(Base, TimestampMixin):
     total_cost: Mapped[Decimal] = mapped_column(MONEY, default=Decimal("0"))
     total_margin: Mapped[Decimal] = mapped_column(MONEY, default=Decimal("0"))
     total_hours: Mapped[Decimal] = mapped_column(QTY, default=Decimal("0"))
-    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
 
     client: Mapped[Client | None] = relationship()
@@ -428,7 +454,7 @@ class ItemComponent(Base):
     waste_pct: Mapped[Decimal] = mapped_column(PCT, default=Decimal("0"))
     unit_cost: Mapped[Decimal] = mapped_column(PRICE, default=Decimal("0"))
     price_missing: Mapped[bool] = mapped_column(Boolean, default=False)
-    price_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    price_date: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     supplier_name: Mapped[str] = mapped_column(String(200), default="")
     price_is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
     material_id: Mapped[int | None] = mapped_column(ForeignKey("materials.id", ondelete="SET NULL"), nullable=True)
@@ -452,7 +478,7 @@ class ProjectVersion(Base):
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     number: Mapped[int] = mapped_column(Integer)
     label: Mapped[str] = mapped_column(String(200), default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     data: Mapped[dict] = mapped_column(JSON)  # pełny stan projektu
     totals: Mapped[dict] = mapped_column(JSON)  # wynik silnika (podsumowanie)
@@ -468,7 +494,7 @@ class Offer(Base):
     kind: Mapped[str] = mapped_column(String(20))  # detailed / simple
     language: Mapped[str] = mapped_column(String(2), default="pl")
     currency: Mapped[str] = mapped_column(String(3))
-    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    issued_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
     valid_until: Mapped[date | None] = mapped_column(Date, nullable=True)
     net: Mapped[Decimal] = mapped_column(MONEY)
     gross: Mapped[Decimal] = mapped_column(MONEY)
@@ -492,7 +518,7 @@ class ProjectTemplate(Base, TimestampMixin):
 class AuditLog(Base):
     __tablename__ = "audit_log"
     id: Mapped[int] = mapped_column(primary_key=True)
-    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    ts: Mapped[datetime] = mapped_column(UTCDateTime(), default=now, index=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     action: Mapped[str] = mapped_column(String(50))
     entity: Mapped[str] = mapped_column(String(50))
