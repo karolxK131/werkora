@@ -83,3 +83,25 @@ def de_enabled(monkeypatch):
     from app import markets
 
     monkeypatch.setattr(markets, "settings", dataclasses.replace(markets.settings, enabled_markets=("PL", "DE")))
+
+
+@pytest.fixture()
+def scratch_db():
+    """Osobna, pusta baza PostgreSQL na czas testu (wymaga uprawnienia CREATEDB); na SQLite pomija test."""
+    import uuid
+
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine import make_url
+
+    from app.config import settings
+    if settings.is_sqlite:
+        pytest.skip("test wymaga PostgreSQL")
+    base = make_url(settings.database_url)
+    name = f"wyceny_scratch_{uuid.uuid4().hex[:8]}"
+    admin = create_engine(base.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    with admin.connect() as c:
+        c.execute(text(f'CREATE DATABASE "{name}"'))
+    yield base.set(database=name).render_as_string(hide_password=False)
+    with admin.connect() as c:
+        c.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+    admin.dispose()

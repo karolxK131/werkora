@@ -27,7 +27,10 @@ target_metadata = Base.metadata
 
 
 def include_object(obj, name, type_, reflected, compare_to):
-    """Indeksy trigramowe PostgreSQL (ix_trgm_*) są zarządzane tylko w migracjach (etap 2, E2-01)."""
+    """Poza porównaniem model ↔ baza: indeksy trigramowe PostgreSQL (ix_trgm_*, tylko w migracjach)
+    i tabela migration_runs (dziennik skryptu app.migrate_sqlite_to_pg) – etap 2."""
+    if type_ == "table" and name == "migration_runs":
+        return False
     return not (type_ == "index" and name and name.startswith("ix_trgm_"))
 
 # other values from the config, defined by the needs of env.py,

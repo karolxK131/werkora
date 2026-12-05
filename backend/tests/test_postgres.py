@@ -5,30 +5,13 @@ Uruchomienie lokalne: DATABASE_URL=postgresql+psycopg://... python -m pytest tes
 
 import threading
 import time
-import uuid
 
 import pytest
 from sqlalchemy import create_engine, select, text
-from sqlalchemy.engine import make_url
 
 from app.config import settings
 
 pytestmark = pytest.mark.skipif(settings.is_sqlite, reason="test wymaga PostgreSQL")
-
-
-@pytest.fixture()
-def scratch_db():
-    """Osobna, pusta baza na czas testu (wymaga uprawnienia CREATEDB)."""
-    base = make_url(settings.database_url)
-    name = f"wyceny_scratch_{uuid.uuid4().hex[:8]}"
-    admin = create_engine(base.set(database="postgres"), isolation_level="AUTOCOMMIT")
-    with admin.connect() as c:
-        c.execute(text(f'CREATE DATABASE "{name}"'))
-    url = base.set(database=name).render_as_string(hide_password=False)
-    yield url
-    with admin.connect() as c:
-        c.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
-    admin.dispose()
 
 
 def test_migrations_on_empty_postgres(scratch_db):
