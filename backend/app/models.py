@@ -597,7 +597,12 @@ class ProjectVersion(TenantMixin, Base):
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     data: Mapped[dict] = mapped_column(JSONType)  # pełny stan projektu
     totals: Mapped[dict] = mapped_column(JSONType)  # wynik silnika (podsumowanie)
-    __table_args__ = (UniqueConstraint("project_id", "number"),)
+    # E5-03: draft / approved; zatwierdzona = tylko do odczytu (app/immutability.py + wyzwalacz w bazie)
+    status: Mapped[str] = mapped_column(String(10), default="draft", server_default="draft")
+    approved_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    approved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    __table_args__ = (UniqueConstraint("project_id", "number"),
+                      CheckConstraint("status IN ('draft', 'approved')", name="ck_project_versions_status"))
 
 
 class Offer(TenantMixin, Base):
@@ -675,3 +680,6 @@ class AuditLog(Base):
 
 # Rejestracja filtra firmy (zdarzenia sesji) – zawsze razem z modelem.
 from . import tenancy  # noqa: E402,F401
+from . import immutability  # noqa: E402
+
+immutability.install_ddl_events(Base.metadata)

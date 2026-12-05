@@ -82,6 +82,12 @@ def create_version(db: Session, p: Project, label: str, user_id: int | None) -> 
     return v
 
 
+def approve(v: ProjectVersion, user_id: int | None) -> None:
+    from datetime import datetime, timezone
+
+    v.status, v.approved_by, v.approved_at = "approved", user_id, datetime.now(timezone.utc)
+
+
 def restore_version(db: Session, p: Project, v: ProjectVersion, user_id: int | None) -> ProjectVersion:
     """Przywraca wersję. Bieżący stan najpierw zapisywany jako nowa wersja (nic nie ginie)."""
     backup = create_version(db, p, f"Automatyczna kopia przed przywróceniem wersji {v.number}", user_id)

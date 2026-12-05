@@ -16,6 +16,7 @@ from .. import limits as L
 from ..auth import audit, current_user, editor
 from .. import markets as M
 from ..db import get_db
+from ..immutability import LOCKED_MSG, LOCKED_STATUSES, LockedError, allow_reopen
 from ..models import (
     PROJECT_STATUSES,
     Assembly,
@@ -109,9 +110,11 @@ def project_full(db: Session, p: Project, persist: bool = True) -> dict:
         for s in p.sections
     ]
     d["calculation"] = rj
+    d["locked"] = p.status in LOCKED_STATUSES
     d["versions"] = [
         {"id": v.id, "number": v.number, "label": v.label, "created_at": v.created_at.isoformat(),
-         "net": v.totals.get("net"), "gross": v.totals.get("gross")}
+         "net": v.totals.get("net"), "gross": v.totals.get("gross"), "status": v.status,
+         "approved_at": v.approved_at.isoformat() if v.approved_at else None}
         for v in db.scalars(select(ProjectVersion).where(ProjectVersion.project_id == p.id)
                             .order_by(ProjectVersion.number.desc()))
     ]
@@ -381,6 +384,24 @@ def set_status(pid: int, body: StatusIn, user: User = Depends(editor), db: Sessi
     old = p.status
     p.status = body.status
     touch(db, p, user, "status", old=old, new=body.status)
+    return commit_full(db, p)
+
+
+class ReopenIn(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+
+
+@router.post("/projects/{pid}/reopen")
+def reopen_project(pid: int, body: ReopenIn, user: User = Depends(editor), db: Session = Depends(get_db)):
+    """„Wróć do wyceny” (E5-03, H-3): projekt po wysłaniu oferty wraca do statusu „w trakcie wyceny”.
+    Wysłane oferty i zatwierdzone wersje zostają nietknięte; powód trafia do historii projektu."""
+    p = load_project(db, pid)
+    if p.status not in LOCKED_STATUSES:
+        raise HTTPException(409, "Projekt nie jest zablokowany – można go edytować")
+    old = p.status
+    allow_reopen(db)
+    p.status = "in_progress"
+    touch(db, p, user, "reopen", old=old, new=p.status, reason=body.reason.strip())
     return commit_full(db, p)
 
 
@@ -779,6 +800,8 @@ class RefreshIn(BaseModel):
 def refresh(pid: int, body: RefreshIn, user: User = Depends(editor), db: Session = Depends(get_db)):
     """Świadoma aktualizacja cen z bazy. Przed zmianą zapisywana jest wersja (można wrócić)."""
     p = load_project(db, pid)
+    if p.status in LOCKED_STATUSES:  # także gdy ceny się nie zmieniły – jasna odpowiedź zamiast pustej operacji
+        raise LockedError(LOCKED_MSG.format(status=p.status))
     if body.item_ids:
         _require_subset(body.item_ids, {it.id for s in p.sections for it in s.items}, "Pozycje spoza projektu")
     V.create_version(db, p, "Automatyczna kopia przed aktualizacją cen", user.id)
@@ -807,8 +830,27 @@ def get_version(vid: int, _: User = Depends(current_user), db: Session = Depends
     from ..services.estimate import calculate_data
 
     _, rj = calculate_data(v.data)
+    # Sumy zapisane przy tworzeniu wersji są wiążące; przeliczenie dzisiejszym silnikiem tylko do porównania.
+    from ..services.estimate import summary
+
+    recalculated = summary(rj)
     return {"id": v.id, "number": v.number, "label": v.label, "created_at": v.created_at.isoformat(),
-            "data": v.data, "calculation": rj}
+            "status": v.status, "approved_at": v.approved_at.isoformat() if v.approved_at else None,
+            "data": v.data, "calculation": rj, "totals": v.totals,
+            "recalculation_differs": {k: recalculated.get(k) for k in v.totals if recalculated.get(k) != v.totals[k]}}
+
+
+@router.post("/versions/{vid}/approve")
+def approve_version(vid: int, user: User = Depends(editor), db: Session = Depends(get_db)):
+    """Zatwierdzenie wersji (E5-03): od tej chwili tylko do odczytu – zmiana lub usunięcie odrzucane w aplikacji
+    i w bazie. Wystawienie oferty zatwierdza jej wersję automatycznie."""
+    v = get_or_404(db, ProjectVersion, vid, "Nie znaleziono wersji")
+    p = load_project(db, v.project_id, include_deleted=True)
+    if v.status == "approved":
+        raise HTTPException(409, f"Wersja {v.number} jest już zatwierdzona")
+    V.approve(v, user.id)
+    touch(db, p, user, "approve_version", "version", v.id, number=v.number)
+    return commit_full(db, p)
 
 
 @router.post("/versions/{vid}/restore")
