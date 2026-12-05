@@ -25,6 +25,11 @@ import app.models  # noqa: E402,F401
 config.set_main_option("sqlalchemy.url", (config.attributes.get("database_url") or DATABASE_URL).replace("%", "%%"))
 target_metadata = Base.metadata
 
+
+def include_object(obj, name, type_, reflected, compare_to):
+    """Indeksy trigramowe PostgreSQL (ix_trgm_*) są zarządzane tylko w migracjach (etap 2, E2-01)."""
+    return not (type_ == "index" and name and name.startswith("ix_trgm_"))
+
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
 # my_important_option = config.get_main_option("my_important_option")
@@ -70,7 +75,7 @@ def run_migrations_online() -> None:
 
     with connectable.connect() as connection:
         context.configure(
-            connection=connection, target_metadata=target_metadata,
+            connection=connection, target_metadata=target_metadata, include_object=include_object,
             render_as_batch=connection.dialect.name == "sqlite",
         )
 

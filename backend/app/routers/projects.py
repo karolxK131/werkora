@@ -23,6 +23,7 @@ from ..models import (
     AssemblyMaterial,
     AuditLog,
     Client,
+    CompanySettings,
     DifficultyFactor,
     EstimateItem,
     ItemComponent,
@@ -179,6 +180,9 @@ class ProjectCreate(BaseModel):
 
 def next_number(db: Session, prefix: str) -> str:
     year = date.today().year
+    # Szeregowanie numeracji projektów (PostgreSQL): blokada jedynego wiersza ustawień firmy do końca
+    # transakcji. W etapie 3 – wiersz ustawień danej firmy.
+    db.execute(select(CompanySettings.id).order_by(CompanySettings.id).limit(1).with_for_update())
     pat = f"{prefix}/{year}/%"
     nums = db.scalars(select(Project.number).where(Project.number.like(pat))).all()
     n = max([int(x.rsplit("/", 1)[1]) for x in nums if x.rsplit("/", 1)[1].isdigit()] or [0]) + 1

@@ -7,6 +7,9 @@ import time
 import pytest
 
 from app import backup as B
+from app.config import settings
+
+pytestmark = pytest.mark.skipif(not settings.is_sqlite, reason="moduł kopii dotyczy tylko SQLite (PostgreSQL: pg_dump)")
 
 
 @pytest.fixture()
