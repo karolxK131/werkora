@@ -23,6 +23,8 @@ class User(CompanyMixin, TimestampMixin, Base):
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=True)
     token_version: Mapped[int] = mapped_column(Integer, default=0)
     last_login_at: Mapped[datetime | None] = mapped_column(TS)
+    # konto ↔ kartoteka (księgowa zewnętrzna może nie mieć kartoteki)
+    employee_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("employees.id"), unique=True)
 
     __table_args__ = (
         UniqueConstraint("company_id", "email", name="uq_users_company_email"),

@@ -38,7 +38,7 @@ bcrypt.gensalt = lambda rounds=4, prefix=b"2b": _gensalt(4, prefix)
 
 def _reset_schema():
     with engine.begin() as conn:
-        conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
+        conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public; CREATE EXTENSION btree_gist"))
     Base.metadata.create_all(engine)
 
 

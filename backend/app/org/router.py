@@ -8,8 +8,20 @@ from ..core.audit import audit
 from ..core.db import get_db
 from ..core.security import require
 from ..identity.models import User
-from .models import Company, CompanySettings, PublicHoliday
-from .schemas import CompanyIn, CompanyOut, HolidayOut, SettingsIn, SettingsOut
+from .models import Company, CompanySettings, Position, PublicHoliday, Team, WorkSchedule, WorkScheduleDay
+from .schemas import (
+    CompanyIn,
+    CompanyOut,
+    HolidayOut,
+    NamedIn,
+    PositionOut,
+    ScheduleIn,
+    ScheduleOut,
+    SettingsIn,
+    SettingsOut,
+    TeamIn,
+    TeamOut,
+)
 
 router = APIRouter(prefix="/api/v1/org", tags=["organizacja"])
 
@@ -59,3 +71,118 @@ def holidays(year: int = Query(ge=2000, le=2100), user: User = Depends(require("
     return db.scalars(select(PublicHoliday).where(
         PublicHoliday.country == "PL", PublicHoliday.date >= date(year, 1, 1), PublicHoliday.date <= date(year, 12, 31))
         .order_by(PublicHoliday.date)).all()
+
+
+# ---------------- słowniki: zespoły, stanowiska, harmonogramy ----------------
+
+
+def _own(db: Session, model, obj_id: int, user: User):
+    obj = db.get(model, obj_id)
+    if obj is None or obj.company_id != user.company_id:
+        raise HTTPException(404, "Nie znaleziono")
+    return obj
+
+
+def _check_manager(db: Session, user: User, manager_user_id: int | None) -> None:
+    if manager_user_id is not None:
+        m = db.get(User, manager_user_id)
+        if m is None or m.company_id != user.company_id or not m.active:
+            raise HTTPException(422, "Nieznany kierownik")
+
+
+@router.get("/teams", response_model=list[TeamOut])
+def list_teams(user: User = Depends(require("authenticated")), db: Session = Depends(get_db)):
+    return db.scalars(select(Team).where(Team.company_id == user.company_id, Team.archived_at.is_(None))
+                      .order_by(Team.name)).all()
+
+
+@router.post("/teams", response_model=TeamOut, status_code=201)
+def create_team(body: TeamIn, user: User = Depends(require("employee.manage")), db: Session = Depends(get_db)):
+    _check_manager(db, user, body.manager_user_id)
+    t = Team(company_id=user.company_id, **body.model_dump())
+    db.add(t)
+    db.flush()
+    audit(db, user, "create", "team", t.id, **body.model_dump())
+    db.commit()
+    return t
+
+
+@router.put("/teams/{team_id}", response_model=TeamOut)
+def update_team(team_id: int, body: TeamIn, user: User = Depends(require("employee.manage")),
+                db: Session = Depends(get_db)):
+    t = _own(db, Team, team_id, user)
+    _check_manager(db, user, body.manager_user_id)
+    audit(db, user, "update", "team", t.id, before={"name": t.name, "manager_user_id": t.manager_user_id},
+          after=body.model_dump())
+    t.name, t.manager_user_id = body.name, body.manager_user_id
+    db.commit()
+    return t
+
+
+@router.get("/positions", response_model=list[PositionOut])
+def list_positions(user: User = Depends(require("authenticated")), db: Session = Depends(get_db)):
+    return db.scalars(select(Position).where(Position.company_id == user.company_id, Position.archived_at.is_(None))
+                      .order_by(Position.name)).all()
+
+
+@router.post("/positions", response_model=PositionOut, status_code=201)
+def create_position(body: NamedIn, user: User = Depends(require("employee.manage")), db: Session = Depends(get_db)):
+    p = Position(company_id=user.company_id, name=body.name)
+    db.add(p)
+    db.flush()
+    audit(db, user, "create", "position", p.id, name=body.name)
+    db.commit()
+    return p
+
+
+@router.put("/positions/{position_id}", response_model=PositionOut)
+def update_position(position_id: int, body: NamedIn, user: User = Depends(require("employee.manage")),
+                    db: Session = Depends(get_db)):
+    p = _own(db, Position, position_id, user)
+    audit(db, user, "update", "position", p.id, before=p.name, after=body.name)
+    p.name = body.name
+    db.commit()
+    return p
+
+
+def _schedule_days(body: ScheduleIn) -> list[WorkScheduleDay]:
+    idx = sorted(d.day_index for d in body.days)
+    if idx != list(range(7)):
+        raise HTTPException(422, "Harmonogram musi opisywać wszystkie 7 dni tygodnia (0 = poniedziałek)")
+    for d in body.days:
+        if d.is_working and (d.start_time is None or d.end_time is None):
+            raise HTTPException(422, "Dzień roboczy wymaga godzin od–do")
+    return [WorkScheduleDay(**d.model_dump()) if d.is_working else
+            WorkScheduleDay(day_index=d.day_index, is_working=False, break_min=0) for d in body.days]
+
+
+@router.get("/schedules", response_model=list[ScheduleOut])
+def list_schedules(user: User = Depends(require("authenticated")), db: Session = Depends(get_db)):
+    return db.scalars(select(WorkSchedule).where(
+        WorkSchedule.company_id == user.company_id, WorkSchedule.archived_at.is_(None))
+        .order_by(WorkSchedule.name)).all()
+
+
+@router.post("/schedules", response_model=ScheduleOut, status_code=201)
+def create_schedule(body: ScheduleIn, user: User = Depends(require("employee.manage")), db: Session = Depends(get_db)):
+    s = WorkSchedule(company_id=user.company_id, name=body.name, daily_norm_min=body.daily_norm_min,
+                     days=_schedule_days(body))
+    db.add(s)
+    db.flush()
+    audit(db, user, "create", "work_schedule", s.id, name=body.name)
+    db.commit()
+    return s
+
+
+@router.put("/schedules/{schedule_id}", response_model=ScheduleOut)
+def update_schedule(schedule_id: int, body: ScheduleIn, user: User = Depends(require("employee.manage")),
+                    db: Session = Depends(get_db)):
+    s = _own(db, WorkSchedule, schedule_id, user)
+    before = ScheduleOut.model_validate(s).model_dump(mode="json")
+    s.name, s.daily_norm_min = body.name, body.daily_norm_min
+    s.days.clear()
+    db.flush()
+    s.days.extend(_schedule_days(body))
+    audit(db, user, "update", "work_schedule", s.id, before=before)
+    db.commit()
+    return s
