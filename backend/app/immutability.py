@@ -84,7 +84,7 @@ def _check_project_status(session: Session, project) -> None:
 
 @event.listens_for(Session, "before_flush")
 def _guard(session: Session, _ctx, _instances) -> None:
-    from .models import Document, EstimateItem, ItemComponent, Offer, Project, ProjectSection, ProjectVersion
+    from .models import AssemblyVersion, Document, EstimateItem, ItemComponent, Offer, Project, ProjectSection, ProjectVersion
 
     with session.no_autoflush:
         touched: set[int] = set()
@@ -106,6 +106,9 @@ def _guard(session: Session, _ctx, _instances) -> None:
                     continue
                 if _old(obj, "status") == "approved" and (obj in session.deleted or _changed(obj)):
                     raise LockedError(f"Wersja {obj.number} jest zatwierdzona – nie można jej zmienić ani usunąć.")
+            elif isinstance(obj, AssemblyVersion):
+                if obj not in session.new and (obj in session.deleted or _changed(obj)):
+                    raise LockedError("Zapisana wersja zestawu nie może zostać zmieniona ani usunięta.")
             elif isinstance(obj, Document):
                 if obj not in session.new and (obj in session.deleted or _changed(obj)):
                     raise LockedError("Dokument z archiwum nie może zostać zmieniony ani usunięty.")
@@ -137,9 +140,8 @@ def _reset(session: Session) -> None:
 _PG_FN = """
 CREATE OR REPLACE FUNCTION wyceny_immutable() RETURNS trigger AS $$
 BEGIN
-  IF TG_TABLE_NAME = 'project_versions' AND TG_OP = 'UPDATE' AND OLD.status <> 'approved' THEN
-    RETURN NEW;
-  END IF;
+  -- warunki (np. tylko zatwierdzone wersje) są w klauzuli WHEN wyzwalacza; funkcja nie czyta kolumn,
+  -- bo jest wspólna dla tabel o różnych kolumnach
   RAISE EXCEPTION 'wyceny: % w tabeli % jest niedozwolone (dane niezmienne)', TG_OP, TG_TABLE_NAME
     USING ERRCODE = 'restrict_violation';
 END $$ LANGUAGE plpgsql
@@ -151,8 +153,11 @@ PG_GUARDS = [
     "FOR EACH ROW EXECUTE FUNCTION wyceny_immutable()",
     "CREATE TRIGGER trg_versions_immutable BEFORE UPDATE OR DELETE ON project_versions "
     "FOR EACH ROW WHEN (OLD.status = 'approved') EXECUTE FUNCTION wyceny_immutable()",
+    "CREATE TRIGGER trg_assembly_versions_immutable BEFORE UPDATE OR DELETE ON assembly_versions "
+    "FOR EACH ROW EXECUTE FUNCTION wyceny_immutable()",
 ]
 PG_DROP = [
+    "DROP TRIGGER IF EXISTS trg_assembly_versions_immutable ON assembly_versions",
     "DROP TRIGGER IF EXISTS trg_versions_immutable ON project_versions",
     "DROP TRIGGER IF EXISTS trg_documents_immutable ON documents",
     "DROP FUNCTION IF EXISTS wyceny_immutable()",
@@ -166,8 +171,14 @@ SQLITE_GUARDS = [
     "BEGIN SELECT RAISE(ABORT, 'wyceny: zmiana zatwierdzonej wersji jest niedozwolona'); END",
     "CREATE TRIGGER trg_versions_no_delete BEFORE DELETE ON project_versions WHEN OLD.status = 'approved' "
     "BEGIN SELECT RAISE(ABORT, 'wyceny: usunięcie zatwierdzonej wersji jest niedozwolone'); END",
+    "CREATE TRIGGER trg_assembly_versions_no_update BEFORE UPDATE ON assembly_versions "
+    "BEGIN SELECT RAISE(ABORT, 'wyceny: zmiana zapisanej wersji zestawu jest niedozwolona'); END",
+    "CREATE TRIGGER trg_assembly_versions_no_delete BEFORE DELETE ON assembly_versions "
+    "BEGIN SELECT RAISE(ABORT, 'wyceny: usunięcie zapisanej wersji zestawu jest niedozwolone'); END",
 ]
-SQLITE_DROP = ["DROP TRIGGER IF EXISTS trg_versions_no_delete", "DROP TRIGGER IF EXISTS trg_versions_no_update",
+SQLITE_DROP = ["DROP TRIGGER IF EXISTS trg_assembly_versions_no_delete",
+               "DROP TRIGGER IF EXISTS trg_assembly_versions_no_update",
+               "DROP TRIGGER IF EXISTS trg_versions_no_delete", "DROP TRIGGER IF EXISTS trg_versions_no_update",
                "DROP TRIGGER IF EXISTS trg_documents_no_delete", "DROP TRIGGER IF EXISTS trg_documents_no_update"]
 
 

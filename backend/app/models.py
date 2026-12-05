@@ -378,6 +378,20 @@ class Assembly(TenantMixin, Base, TimestampMixin):
     )
 
 
+class AssemblyVersion(TenantMixin, Base):
+    """Skład zestawu w danej wersji (E5-04) – zapisywany przy utworzeniu i przy każdej zmianie zestawu
+    (wersja zastępowana jest utrwalana tuż przed zmianą). Niezmienny (app/immutability.py)."""
+
+    __tablename__ = "assembly_versions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    assembly_id: Mapped[int] = mapped_column(ForeignKey("assemblies.id", ondelete="CASCADE"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    data: Mapped[dict] = mapped_column(JSONType)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    __table_args__ = (UniqueConstraint("assembly_id", "version", name="uq_assembly_versions_assembly_version"),)
+
+
 class AssemblyMaterial(TenantMixin, Base):
     __tablename__ = "assembly_materials"
     id: Mapped[int] = mapped_column(primary_key=True)

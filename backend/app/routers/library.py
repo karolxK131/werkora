@@ -10,7 +10,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .. import limits as L
-from ..auth import audit, current_user, editor
+from ..auth import audit, costs, current_user, editor
 from .. import markets as M
 from ..db import get_db
 from ..models import (
@@ -19,6 +19,7 @@ from ..models import (
     AssemblyEquipment,
     AssemblyLabor,
     AssemblyMaterial,
+    AssemblyVersion,
     AssemblyLabor as _AL,
     DifficultyFactor,
     EstimateItem,
@@ -30,7 +31,7 @@ from ..models import (
 )
 from ..services.catalog import item_from_assembly
 from ..services.estimate import calculate_project
-from ..util import get_or_404, to_dict
+from ..util import get_or_404, jsonable, to_dict
 from .settings import SURCHARGE_PRESETS
 
 router = APIRouter(prefix="/api", tags=["biblioteki"])
@@ -186,6 +187,43 @@ def _fill(db: Session, a: Assembly, body: AssemblyIn) -> None:
         a.equipment.append(AssemblyEquipment(sort=i, **e.model_dump()))
 
 
+def _snapshot(db: Session, a: Assembly, user_id: int | None) -> None:
+    """Utrwala bieżący skład zestawu jako jego aktualną wersję (jeśli jeszcze nie zapisana)."""
+    exists = db.scalar(select(AssemblyVersion.id).where(AssemblyVersion.assembly_id == a.id,
+                                                        AssemblyVersion.version == a.version))
+    if exists is None:
+        data = jsonable({k: v for k, v in assembly_out(a).items() if k not in ("created_at", "updated_at", "tenant_id")})
+        db.add(AssemblyVersion(assembly_id=a.id, version=a.version, data=data, created_by=user_id))
+        db.flush()
+
+
+@router.get("/assemblies/{aid}/versions")
+def assembly_versions(aid: int, _: User = Depends(costs), db: Session = Depends(get_db)):
+    """Historia składu zestawu (E5-04). Wersje zastąpione przed 0.7.0 nie były zapisywane – lista zaczyna się
+    od wersji bieżącej w chwili aktualizacji programu."""
+    a = _load(db, aid)
+    rows = db.execute(select(AssemblyVersion, User.name).outerjoin(User, User.id == AssemblyVersion.created_by)
+                      .where(AssemblyVersion.assembly_id == aid).order_by(AssemblyVersion.version.desc())).all()
+    out = [{"version": v.version, "created_at": v.created_at.isoformat(), "user": n, "current": v.version == a.version}
+           for v, n in rows]
+    if not any(x["current"] for x in out):
+        out.insert(0, {"version": a.version, "created_at": None, "user": None, "current": True})
+    return out
+
+
+@router.get("/assemblies/{aid}/versions/{version}")
+def assembly_version(aid: int, version: int, _: User = Depends(costs), db: Session = Depends(get_db)):
+    a = _load(db, aid)
+    v = db.scalar(select(AssemblyVersion).where(AssemblyVersion.assembly_id == aid, AssemblyVersion.version == version))
+    if v is not None:
+        return {"version": v.version, "created_at": v.created_at.isoformat(), "current": v.version == a.version,
+                **{"data": v.data}}
+    if version == a.version:
+        return {"version": a.version, "created_at": None, "current": True, "data": assembly_out(a)}
+    raise HTTPException(404, f"Wersja {version} zestawu nie została zapisana (zastąpiona przed wprowadzeniem "
+                             "historii zestawów w 0.7.0)")
+
+
 @router.get("/assemblies/{aid}")
 def get_assembly(aid: int, _: User = Depends(current_user), db: Session = Depends(get_db)):
     return assembly_out(_load(db, aid))
@@ -199,6 +237,7 @@ def create_assembly(body: AssemblyIn, user: User = Depends(editor), db: Session 
     db.add(a)
     _fill(db, a, body)
     db.flush()
+    _snapshot(db, _load(db, a.id), user.id)
     audit(db, user, "create", "assembly", a.id, code=a.code)
     db.commit()
     return assembly_out(_load(db, a.id))
@@ -210,9 +249,13 @@ def update_assembly(aid: int, body: AssemblyIn, user: User = Depends(editor), db
     a = _load(db, aid)
     if db.scalar(select(Assembly).where(Assembly.code == body.code, Assembly.id != aid)):
         raise HTTPException(409, f"Kod {body.code} jest już używany")
+    _snapshot(db, a, None)  # wersja zastępowana – utrwalona przed zmianą (E5-04)
     _fill(db, a, body)
     a.version += 1
     a.is_demo = False
+    db.flush()
+    db.expire(a)
+    _snapshot(db, _load(db, aid), user.id)
     audit(db, user, "update", "assembly", a.id, version=a.version)
     db.commit()
     return assembly_out(_load(db, aid))
