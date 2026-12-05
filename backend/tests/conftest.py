@@ -53,3 +53,22 @@ def db():
     s = SessionLocal()
     yield s
     s.close()
+
+
+def make_user(client, auth, email: str, role: str) -> dict:
+    """Konto o danej roli po wymuszonej zmianie hasła; zwraca nagłówki autoryzacji."""
+    start, final = "Start-Haslo-1", "Moje-Haslo-2026"
+    r = client.post("/api/auth/users", headers=auth, json={"email": email, "name": role, "role": role,
+                                                          "password": start})
+    pw = start if r.status_code == 200 else final
+    t = client.post("/api/auth/login", data={"username": email, "password": pw}).json()
+    h = {"Authorization": f"Bearer {t['access_token']}"}
+    if t["user"]["must_change_password"]:
+        assert client.post("/api/auth/change-password", headers=h,
+                           json={"old_password": start, "new_password": final}).status_code == 200
+    return h
+
+
+@pytest.fixture(scope="session")
+def viewer(client, auth):
+    return make_user(client, auth, "viewer-fixture@example.com", "viewer")

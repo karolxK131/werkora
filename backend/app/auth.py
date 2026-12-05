@@ -68,8 +68,11 @@ def current_user(request: Request, token: str = Depends(oauth2), db: Session = D
     return user
 
 
+EDITOR_ROLES = ("admin", "estimator")
+
+
 def editor(user: User = Depends(current_user)) -> User:
-    if user.role not in ("admin", "estimator"):
+    if user.role not in EDITOR_ROLES:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Brak uprawnień do edycji")
     return user
 

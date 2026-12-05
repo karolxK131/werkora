@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from ..auth import admin, audit, current_user, editor
+from ..auth import EDITOR_ROLES, admin, audit, current_user, editor
 from ..db import Base, get_db
 from ..exports.pdf import build_offer_pdf
 from ..exports.xlsx import build_estimate_xlsx
@@ -105,8 +105,11 @@ def list_offers(project_id: int | None = None, limit: int = 50, _: User = Depend
 
 @router.get("/offers/{oid}/pdf")
 def offer_pdf(oid: int, reveal_breakdown: bool = False, include_variants: bool = False,
-              _: User = Depends(current_user), db: Session = Depends(get_db)):
+              user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Ponowne pobranie oferty – zawsze z zamrożonej wersji, więc treść się nie zmienia."""
+    if reveal_breakdown and user.role not in EDITOR_ROLES:
+        # H-02 / E1-06: rozbicie kosztów (M/R/S, narzuty) tylko dla ról edytujących
+        raise HTTPException(403, "Rozbicie kosztów w ofercie jest dostępne tylko dla administratora i kosztorysanta")
     o = get_or_404(db, Offer, oid, "Nie znaleziono oferty")
     v = db.get(ProjectVersion, o.version_id)
     pdf = _render(db, o, v, OfferIn(kind=o.kind, reveal_breakdown=reveal_breakdown,
