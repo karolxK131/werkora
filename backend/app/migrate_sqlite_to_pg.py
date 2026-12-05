@@ -188,7 +188,7 @@ def _offer_pdfs(session: Session, limit: int = 20) -> dict[str, str]:
     from reportlab import rl_config
 
     from .models import Offer, ProjectVersion
-    from .routers.offers import OfferIn, _render
+    from .routers.offers import _render
 
     from .tenancy import use_tenant
 
@@ -200,7 +200,7 @@ def _offer_pdfs(session: Session, limit: int = 20) -> dict[str, str]:
             with use_tenant(session, tid):
                 for o in session.scalars(select(Offer).order_by(Offer.id).limit(limit)):
                     v = session.get(ProjectVersion, o.version_id)
-                    pdf = _render(session, o, v, OfferIn(kind=o.kind))
+                    pdf, _ = _render(session, o, v, kind=o.kind, reveal_breakdown=False, variants=None)
                     out[str(o.id)] = hashlib.sha256(pdf).hexdigest()
                 session.rollback()  # _render może dopisać domyślne ustawienia firmy – nic nie zapisujemy
         return out

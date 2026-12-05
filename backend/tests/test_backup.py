@@ -88,3 +88,51 @@ def test_manifest_is_json(live, tmp_path):
     b = B.create("Ręczna Kopia!", source=live, out_dir=tmp_path)
     m = json.loads(B.manifest_path(b).read_text(encoding="utf-8"))
     assert m["format"] == "wyceny-sqlite-backup-1" and m["reason"] == "r-czna-kopia"
+
+
+def _add_document(db_file, docs_dir, key: str, data: bytes) -> None:
+    import hashlib
+
+    (docs_dir / key).parent.mkdir(parents=True, exist_ok=True)
+    (docs_dir / key).write_bytes(data)
+    con = sqlite3.connect(db_file)
+    tid = con.execute("SELECT id FROM tenants LIMIT 1").fetchone()[0]
+    con.execute("INSERT INTO documents (tenant_id, kind, storage_key, sha256, size, mime, filename, created_at, meta) "
+                "VALUES (?, 'offer_pdf', ?, ?, ?, 'application/pdf', 'x.pdf', '2026-12-05 00:00:00', '{}')",
+                (tid, key, hashlib.sha256(data).hexdigest(), len(data)))
+    con.commit()
+    con.close()
+
+
+def test_backup_includes_offer_documents_and_restore_brings_them_back(live, tmp_path):
+    """Etap 5a: kopia bazy bez plików zgubiłaby oryginały ofert."""
+    docs, out = tmp_path / "dokumenty", tmp_path / "kopie"
+    _add_document(live, docs, "firma/offer_pdf/a.pdf", b"%PDF oryginal A")
+    b = B.create("reczna", source=live, out_dir=out, documents_dir=docs)
+    m = B.verify(b)
+    # (inne dokumenty bazy testowej leżą w innym katalogu – tu liczy się tylko dodany plik)
+    assert "firma/offer_pdf/a.pdf" in m["documents"] and "firma/offer_pdf/a.pdf" not in m["documents_missing"]
+    assert (out / "documents" / "firma/offer_pdf/a.pdf").read_bytes() == b"%PDF oryginal A"
+
+    (docs / "firma/offer_pdf/a.pdf").unlink()  # utrata pliku w magazynie
+    B.restore(b, target=live, documents_dir=docs)
+    assert (docs / "firma/offer_pdf/a.pdf").read_bytes() == b"%PDF oryginal A"
+
+    (docs / "firma/offer_pdf/a.pdf").write_bytes(b"podmieniony")  # uszkodzenie – przywrócony oryginał, zły obok
+    B.restore(b, target=live, documents_dir=docs)
+    assert (docs / "firma/offer_pdf/a.pdf").read_bytes() == b"%PDF oryginal A"
+    assert (docs / "firma/offer_pdf/a.pdf.uszkodzony").read_bytes() == b"podmieniony"
+
+
+def test_backup_reports_missing_document_and_verify_checks_files(live, tmp_path):
+    docs, out = tmp_path / "dokumenty", tmp_path / "kopie"
+    _add_document(live, docs, "firma/offer_pdf/b.pdf", b"%PDF B")
+    (docs / "firma/offer_pdf/b.pdf").unlink()
+    b = B.create("reczna", source=live, out_dir=out, documents_dir=docs)
+    assert "firma/offer_pdf/b.pdf" in B.verify(b)["documents_missing"]  # brak zgłoszony, nie ukryty
+
+    _add_document(live, docs, "firma/offer_pdf/c.pdf", b"%PDF C")
+    b2 = B.create("reczna", source=live, out_dir=out, documents_dir=docs)
+    (out / "documents" / "firma/offer_pdf/c.pdf").write_bytes(b"zepsuty")
+    with pytest.raises(B.BackupError, match="dokumentów"):
+        B.verify(b2)

@@ -16,6 +16,11 @@ końcu porównuje odtworzoną bazę z manifestem.
 Rotacja usuwa wyłącznie najstarsze kopie automatyczne („start”) ponad BACKUP_KEEP.
 Kopie ręczne i kopie sprzed odtworzenia nie są usuwane automatycznie.
 
+Archiwum dokumentów (etap 5a): pliki wskazane w tabeli documents kopiowane są do katalogu
+``documents`` obok kopii (pliki są niezmienne, więc kolejne kopie dopisują tylko nowe). Manifest
+zawiera SHA-256 każdego pliku; odtworzenie przywraca brakujące lub uszkodzone pliki. Bez tego
+odtworzenie samej bazy zgubiłoby oryginały wystawionych ofert.
+
 Dla PostgreSQL kopie robi pg_dump / PITR (etap 6), ten moduł obsługuje tylko SQLite.
 """
 
@@ -100,11 +105,48 @@ def _copy(src: Path, dst: Path) -> None:
     tmp.replace(dst)
 
 
+def _documents_in(db_file: Path) -> dict[str, str]:
+    """Pliki dokumentów wskazane w bazie: klucz → SHA-256 (pusty słownik dla bazy sprzed 0.6.0)."""
+    con = _connect_ro(db_file)
+    try:
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='documents'").fetchone():
+            return {}
+        return dict(con.execute("SELECT storage_key, sha256 FROM documents ORDER BY storage_key"))
+    finally:
+        con.close()
+
+
+def _local_documents_dir() -> Path | None:
+    return settings.documents_dir if settings.storage_backend == "local" else None
+
+
+def _copy_documents(docs: dict[str, str], src_dir: Path, dst_dir: Path) -> list[str]:
+    """Kopiuje pliki dokumentów ze sprawdzeniem SHA-256; zwraca klucze, których nie dało się skopiować."""
+    from .storage import check_key
+
+    problems = []
+    for key, digest in docs.items():
+        src, dst = src_dir / check_key(key), dst_dir / key
+        if dst.is_file() and sha256(dst) == digest:
+            continue
+        if not src.is_file() or sha256(src) != digest:
+            problems.append(key)
+            continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if dst.is_file():  # plik w miejscu docelowym uszkodzony – zostawiamy go obok, nie kasujemy
+            dst.replace(dst.with_name(dst.name + ".uszkodzony"))
+        tmp = dst.with_name(dst.name + ".part")
+        tmp.write_bytes(src.read_bytes())
+        tmp.replace(dst)
+    return problems
+
+
 def manifest_path(backup: Path) -> Path:
     return backup.with_suffix(".json")
 
 
-def create(reason: str = "reczna", source: Path | None = None, out_dir: Path | None = None) -> Path:
+def create(reason: str = "reczna", source: Path | None = None, out_dir: Path | None = None,
+           documents_dir: Path | None = None) -> Path:
     src = source or db_path()
     if not src.is_file():
         raise BackupError(f"Brak pliku bazy: {src}")
@@ -120,6 +162,9 @@ def create(reason: str = "reczna", source: Path | None = None, out_dir: Path | N
     fp = fingerprint(dst)
     if fp["integrity"] != "ok":
         raise BackupError(f"Kopia {dst.name} nie przeszła PRAGMA integrity_check: {fp['integrity']}")
+    docs = _documents_in(dst)
+    docs_src = documents_dir or _local_documents_dir()
+    missing = _copy_documents(docs, docs_src, out_dir / "documents") if docs and docs_src else list(docs)
     manifest = {
         "format": "wyceny-sqlite-backup-1",
         "created_at": datetime.now(timezone.utc).isoformat(),
@@ -129,10 +174,15 @@ def create(reason: str = "reczna", source: Path | None = None, out_dir: Path | N
         "bytes": dst.stat().st_size,
         "sha256": sha256(dst),
         **fp,
+        "documents": docs,
+        "documents_missing": missing,
     }
     manifest_path(dst).write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
     if reason in AUTO_REASONS:
         rotate(out_dir, settings.backup_keep)
+    if missing:
+        print(f"UWAGA: {len(missing)} plików dokumentów nie skopiowano (brak lub uszkodzone w magazynie) – "
+              "lista w manifeście (documents_missing); sprawdź: python -m app.documents check", file=sys.stderr)
     return dst
 
 
@@ -161,16 +211,23 @@ def verify(backup: Path) -> dict:
     for k in ("schema_version", "row_counts", "project_totals"):
         if fp[k] != m[k]:
             raise BackupError(f"Zawartość kopii różni się od manifestu ({k})")
+    skip = set(m.get("documents_missing", []))
+    docs_dir = backup.parent / "documents"
+    bad = [k for k, d in m.get("documents", {}).items()
+           if k not in skip and (not (docs_dir / k).is_file() or sha256(docs_dir / k) != d)]
+    if bad:
+        raise BackupError(f"Brak lub uszkodzone pliki dokumentów w kopii: {len(bad)} (np. {bad[0]})")
     return m
 
 
-def restore(backup: Path, target: Path | None = None) -> tuple[Path | None, dict]:
-    """Odtwarza bazę z kopii. Zwraca (kopia bezpieczeństwa bieżącej bazy, manifest)."""
+def restore(backup: Path, target: Path | None = None, documents_dir: Path | None = None) -> tuple[Path | None, dict]:
+    """Odtwarza bazę (i brakujące pliki dokumentów) z kopii. Zwraca (kopia bezpieczeństwa bieżącej bazy, manifest)."""
     m = verify(backup)
     target = target or db_path()
+    docs_dst = documents_dir or _local_documents_dir()
     safety = None
     if target.is_file():
-        safety = create("przed-odtworzeniem", source=target, out_dir=backup.parent)
+        safety = create("przed-odtworzeniem", source=target, out_dir=backup.parent, documents_dir=docs_dst)
     tmp = target.with_suffix(".restore.part")
     _copy(backup, tmp)
     for side in ("-wal", "-shm", "-journal"):
@@ -180,6 +237,11 @@ def restore(backup: Path, target: Path | None = None) -> tuple[Path | None, dict
     if fp["integrity"] != "ok" or any(fp[k] != m[k] for k in ("schema_version", "row_counts", "project_totals")):
         raise BackupError("Odtworzona baza różni się od kopii. Bieżąca baza przed odtworzeniem: "
                           f"{safety}")
+    docs = {k: d for k, d in m.get("documents", {}).items() if k not in set(m.get("documents_missing", []))}
+    if docs and docs_dst:
+        left = _copy_documents(docs, backup.parent / "documents", docs_dst)
+        if left:
+            raise BackupError(f"Baza odtworzona, ale {len(left)} plików dokumentów nie udało się przywrócić")
     return safety, m
 
 

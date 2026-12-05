@@ -60,7 +60,7 @@ describe('widok Pracownika (employee) – E4-07a', () => {
   })
 
   it('edytor projektu pokazuje Pracownikowi podgląd i nie pyta o trasy kosztowe', async () => {
-    const fetchMock = mockApi({ '/auth/me': employeeMe, '/projects/1': employeeProject, '/offers': [], '/projects/1/variants': [], '/app-config': { markets: ['PL'], currencies: ['PLN'] } })
+    const fetchMock = mockApi({ '/auth/me': employeeMe, '/projects/1': employeeProject, '/offers': [], '/projects/1/variants': [], '/app-config': { enabled_markets: ['PL'], currencies: ['PLN'], offer_languages: ['pl'], report_currency: 'PLN' } })
     renderApp(<App />, '/projekty/1')
     expect(await screen.findByText(/Podgląd bez kosztów/)).toBeTruthy()
     expect(screen.queryByText('Narzuty i kalkulacja')).toBeNull()
@@ -70,7 +70,7 @@ describe('widok Pracownika (employee) – E4-07a', () => {
   })
 
   it('menu Pracownika nie ma Dostawców, a Ustawienia nie mają zakładki Użytkownicy', async () => {
-    const fetchMock = mockApi({ '/auth/me': employeeMe, '/settings/company': { name: 'Firma', offer_validity_days: 30 }, '/app-config': { markets: ['PL'], currencies: ['PLN'] } })
+    const fetchMock = mockApi({ '/auth/me': employeeMe, '/settings/company': { name: 'Firma', offer_validity_days: 30 }, '/app-config': { enabled_markets: ['PL'], currencies: ['PLN'], offer_languages: ['pl'], report_currency: 'PLN' } })
     renderApp(<App />, '/ustawienia')
     expect(await screen.findByText('Moje konto')).toBeTruthy()
     expect(screen.queryByText('Dostawcy')).toBeNull()
@@ -130,5 +130,24 @@ describe('wyloguj wszędzie – E4-07a', () => {
     fireEvent.click(screen.getByRole('button', { name: /wyloguj wszędzie/i }))
     await waitFor(() => expect(called(fetchMock, '/auth/logout-all', 'POST')).toBe(true))
     await waitFor(() => expect(document.cookie).not.toContain('wyceny_csrf=tok'))
+  })
+})
+
+describe('archiwum ofert – E5-02', () => {
+  it('lista ofert pokazuje SHA-256 i oznaczenie oferty odtworzonej po aktualizacji', async () => {
+    const { OfferTab } = await import('./pages/project/OfferTab')
+    mockApi({
+      '/auth/me': ownerMe,
+      '/settings/company': { name: 'Firma' },
+      '/app-config': { enabled_markets: ['PL'], currencies: ['PLN'], offer_languages: ['pl'], report_currency: 'PLN' },
+      '/offers': [
+        { id: 1, number: 'W/1/O1', kind: 'detailed', language: 'pl', issued_at: '2026-12-05T10:00:00Z', net: '100', currency: 'PLN', sha256: 'abcdef0123456789abcdef', reconstructed: false },
+        { id: 2, number: 'W/1/O2', kind: 'simple', language: 'pl', issued_at: '2026-12-05T11:00:00Z', net: '90', currency: 'PLN', sha256: '99990123456789abcdef', reconstructed: true },
+      ],
+    })
+    renderApp(<OfferTab p={{ id: 1, offer_language: 'pl', variant_group: null }} mut={vi.fn() as any} canEdit />)
+    expect(await screen.findByText('W/1/O1')).toBeTruthy()
+    expect(screen.getByText(/SHA-256 abcdef012345/)).toBeTruthy()
+    expect(screen.getAllByText('odtworzona')).toHaveLength(1)
   })
 })

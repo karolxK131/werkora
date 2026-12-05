@@ -55,6 +55,18 @@ jobs:
           else
             echo "MIGRATION_URL=sqlite:////tmp/ci.db" >> "$GITHUB_ENV"
           fi
+      - name: Magazyn S3 dla archiwum dokumentów (SeaweedFS, etap 5a)
+        if: matrix.db == 'postgres-rls'
+        run: |
+          # MinIO Community nie publikuje już obrazów – zgodny z S3 SeaweedFS (Apache 2.0), tylko CI
+          mkdir -p /tmp/s3cfg
+          echo '{"identities":[{"name":"ci","credentials":[{"accessKey":"ci-only-key","secretKey":"ci-only-secret"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' > /tmp/s3cfg/s3.json
+          docker run -d --name s3 -p 8333:8333 -v /tmp/s3cfg:/etc/s3cfg chrislusf/seaweedfs:4.56 server -s3 -s3.config=/etc/s3cfg/s3.json -dir=/data
+          for i in $(seq 1 30); do curl -s -o /dev/null http://localhost:8333 && break; sleep 1; done
+          {
+            echo "STORAGE_BACKEND=s3"; echo "S3_ENDPOINT_URL=http://localhost:8333"; echo "S3_BUCKET=wyceny-ci"
+            echo "S3_REGION=us-east-1"; echo "S3_ACCESS_KEY_ID=ci-only-key"; echo "S3_SECRET_ACCESS_KEY=ci-only-secret"
+          } >> "$GITHUB_ENV"
       - name: Testy (pytest)
         run: python -m pytest -q
       - name: Kontrola roli aplikacji i RLS (app.db_roles check)

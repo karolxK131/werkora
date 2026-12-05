@@ -120,6 +120,13 @@ class Settings:
     backup_keep: int
     schema_check: str
     rls_check: str
+    # E5-01: magazyn dokumentów (archiwum ofert). local = katalog na dysku, s3 = magazyn zgodny z S3.
+    storage_backend: str = "local"
+    documents_dir: Path = BACKEND_DIR / "documents"
+    s3_endpoint_url: str | None = None
+    s3_bucket: str = ""
+    s3_region: str = "eu-central-1"
+    s3_prefix: str = ""
 
     @property
     def is_production(self) -> bool:
@@ -179,6 +186,12 @@ def load_settings() -> Settings:
 
     dist = Path(os.environ.get("FRONTEND_DIST") or BACKEND_DIR.parent / "frontend" / "dist")
     backup_dir = Path(os.environ.get("BACKUP_DIR") or BACKEND_DIR / "backups")
+    documents_dir = Path(os.environ.get("DOCUMENTS_DIR") or BACKEND_DIR / "documents")
+    storage_backend = _choice("STORAGE_BACKEND", "local", ("local", "s3"))
+    s3_bucket = (os.environ.get("S3_BUCKET") or "").strip()
+    if storage_backend == "s3" and not s3_bucket:
+        raise ConfigError("STORAGE_BACKEND=s3 wymaga S3_BUCKET (klucze dostępu: S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY "
+                          "albo standardowe zmienne AWS_*)")
 
     return Settings(
         app_env=env,
@@ -195,6 +208,12 @@ def load_settings() -> Settings:
         schema_check=_choice("SCHEMA_CHECK", "strict" if env == "production" else "warn", ("strict", "warn", "off")),
         # Produkcja: bez możliwości wyłączenia – rola omijająca RLS lub tabela bez RLS = brak startu (etap 3b).
         rls_check="strict" if env == "production" else _choice("RLS_CHECK", "warn", ("strict", "warn", "off")),
+        storage_backend=storage_backend,
+        documents_dir=documents_dir,
+        s3_endpoint_url=(os.environ.get("S3_ENDPOINT_URL") or "").strip() or None,
+        s3_bucket=s3_bucket,
+        s3_region=(os.environ.get("S3_REGION") or "eu-central-1").strip(),
+        s3_prefix=(os.environ.get("S3_PREFIX") or "").strip().strip("/"),
     )
 
 
