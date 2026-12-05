@@ -21,7 +21,7 @@ from ..exports.pdf import build_offer_pdf
 from ..exports.xlsx import build_estimate_xlsx
 from ..models import Offer, Project, ProjectVersion, User
 from ..services import versions as V
-from ..services.estimate import calculate_data, missing_prices, project_to_dict, recalc_and_cache
+from ..services.estimate import calculate_data, calculate_project, missing_prices, project_to_dict
 from ..util import get_or_404, jsonable, to_dict
 from .projects import load_project
 from .settings import company
@@ -49,7 +49,7 @@ def _variants(db: Session, p: Project) -> list[dict]:
     out = []
     for v in db.scalars(select(Project).where(Project.variant_group == p.variant_group,
                                               Project.deleted_at.is_(None)).order_by(Project.id)):
-        rj = recalc_and_cache(load_project(db, v.id))
+        _, rj = calculate_project(load_project(db, v.id))
         out.append({"name": v.name, "variant_name": v.variant_name, "net": rj["net"], "gross": rj["gross"]})
     return out
 

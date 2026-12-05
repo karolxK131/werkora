@@ -14,6 +14,7 @@ from ..auth import audit, current_user, editor
 from .. import markets as M
 from ..db import get_db
 from ..models import (
+    CompanySettings,
     Assembly,
     AssemblyEquipment,
     AssemblyLabor,
@@ -30,7 +31,7 @@ from ..models import (
 from ..services.catalog import item_from_assembly
 from ..services.estimate import calculate_project
 from ..util import get_or_404, to_dict
-from .settings import company
+from .settings import SURCHARGE_PRESETS
 
 router = APIRouter(prefix="/api", tags=["biblioteki"])
 
@@ -264,10 +265,11 @@ def preview_assembly(aid: int, country: str = "PL", currency: str = "PLN", quant
     M.require_market(country)
     M.require_currency(currency)
     a = _load(db, aid)
-    c = company(db)
+    c = db.get(CompanySettings, 1)  # GET bez zapisu (M-16)
+    default_surcharges = c.default_surcharges if c else SURCHARGE_PRESETS["wykonawczy"]["surcharges"]
     factors = db.scalars(select(DifficultyFactor)).all()
     p = Project(number="PODGLĄD", name="podgląd", country=country, currency=currency, vat_rate=Decimal("0"),
-                surcharges=c.default_surcharges or [], method="detailed", default_level="standard",
+                surcharges=default_surcharges or [], method="detailed", default_level="standard",
                 level_factors={f.code: str(f.multiplier) for f in factors if f.kind == "level"},
                 condition_factors={f.code: str(f.multiplier) for f in factors if f.kind == "condition"},
                 conditions=[], crew_size=1, hours_per_day=Decimal("8"), productivity=Decimal("1"))

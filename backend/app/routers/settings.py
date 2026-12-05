@@ -94,6 +94,16 @@ def surcharge_presets(_: User = Depends(current_user)):
 # ---------- firma ----------
 
 
+def _company_defaults() -> dict:
+    """Domyślne wartości kolumn (default=...) dla obiektu, który nie jest zapisywany w bazie."""
+    out = {}
+    for col in CompanySettings.__table__.columns:
+        if col.name not in ("id", "default_surcharges", "logo") and col.default is not None and \
+                not callable(col.default.arg):
+            out[col.name] = col.default.arg
+    return out
+
+
 def company(db: Session) -> CompanySettings:
     c = db.get(CompanySettings, 1)
     if c is None:
@@ -126,8 +136,9 @@ class CompanyIn(BaseModel):
 
 @router.get("/settings/company")
 def get_company(_: User = Depends(current_user), db: Session = Depends(get_db)):
-    c = company(db)
-    db.commit()
+    # GET bez zapisu (M-16): brak ustawień = wartości domyślne, zapis dopiero przy PUT
+    c = db.get(CompanySettings, 1) or CompanySettings(
+        id=1, default_surcharges=SURCHARGE_PRESETS["wykonawczy"]["surcharges"], **_company_defaults())
     d = to_dict(c, exclude=("logo",))
     d["has_logo"] = c.logo is not None
     return d

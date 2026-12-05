@@ -45,7 +45,7 @@ from ..services.catalog import (
     material_component,
     refresh_prices,
 )
-from ..services.estimate import project_to_dict, recalc_and_cache
+from ..services.estimate import calculate_project, project_to_dict, recalc_and_cache
 from ..util import eval_quantity, get_or_404, to_dict
 from .settings import SurchargeIn, company, validate_surcharges
 
@@ -92,8 +92,9 @@ def project_brief(p: Project) -> dict:
     return d
 
 
-def project_full(db: Session, p: Project) -> dict:
-    rj = recalc_and_cache(p)
+def project_full(db: Session, p: Project, persist: bool = True) -> dict:
+    """Pełny projekt z kalkulacją. persist=False: tylko odczyt (GET), bez zmiany sum podręcznych (M-16)."""
+    rj = recalc_and_cache(p) if persist else calculate_project(p)[1]
     d = to_dict(p)
     d["client"] = to_dict(p.client) if p.client else None
     d["sections"] = [
@@ -268,7 +269,8 @@ def create_project(body: ProjectCreate, user: User = Depends(editor), db: Sessio
                                      "rynkami")
         data = project_to_dict(src)
         V.replace_content(p, data)
-        p.surcharges, p.method = src.surcharges, src.method
+        # L-05: te same ustawienia kalkulacji co „Duplikuj” (narzuty, VAT, współczynniki, ekipa, treść oferty)
+        V.apply_settings(p, data["project"])
         p.based_on_id = src.id
         p.status = "in_progress"
     audit(db, user, "create", "project", p.id, project_id=p.id, start=body.start)
@@ -280,9 +282,7 @@ def create_project(body: ProjectCreate, user: User = Depends(editor), db: Sessio
 @router.get("/projects/{pid}")
 def get_project(pid: int, _: User = Depends(current_user), db: Session = Depends(get_db)):
     p = load_project(db, pid, include_deleted=True)
-    out = project_full(db, p)
-    db.commit()  # zapis odświeżonych sum podręcznych
-    return out
+    return project_full(db, p, persist=False)  # GET nie zapisuje (M-16); sumy odświeżają zmiany
 
 
 class ProjectUpdate(BaseModel):
@@ -421,11 +421,10 @@ def variants(pid: int, _: User = Depends(current_user), db: Session = Depends(ge
     out = []
     for v in rows:
         full = load_project(db, v.id)
-        rj = recalc_and_cache(full)
+        _, rj = calculate_project(full)
         out.append({"id": v.id, "number": v.number, "name": v.name, "variant_name": v.variant_name,
                     "net": rj["net"], "gross": rj["gross"], "margin": rj["margin"], "margin_pct": rj["margin_pct"],
                     "costs": rj["costs"], "labor_hours": rj["labor_hours"]})
-    db.commit()
     return out
 
 
