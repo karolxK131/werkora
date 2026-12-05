@@ -20,7 +20,7 @@ import {
 import { IconDownload, IconPlus, IconSearch, IconUpload } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { useCanEdit } from '../App'
+import { useCanEdit, useCanSeeCosts } from '../App'
 import { api, download, fmtDateTime, fmtMoney, notifyError, notifyOk } from '../api'
 import { useAppConfig, withCurrent } from '../appConfig'
 
@@ -31,7 +31,8 @@ function MaterialDrawer({ id, opened, onClose }: { id: number | null; opened: bo
   const qc = useQueryClient()
   const canEdit = useCanEdit()
   const cats = useQuery({ queryKey: ['categories'], queryFn: () => api('/material-categories') })
-  const sups = useQuery({ queryKey: ['suppliers'], queryFn: () => api('/suppliers') })
+  const costs = useCanSeeCosts()
+  const sups = useQuery({ queryKey: ['suppliers'], queryFn: () => api('/suppliers'), enabled: costs })
   const m = useQuery({ queryKey: ['material', id], queryFn: () => api(`/materials/${id}`), enabled: !!id && opened })
   const [f, setF] = useState<any>(EMPTY)
   const [price, setPrice] = useState<any>({ supplier_id: null, currency: 'PLN', list_price: '', purchase_price: '', sell_price: '' })
@@ -110,7 +111,7 @@ function MaterialDrawer({ id, opened, onClose }: { id: number | null; opened: bo
             <Button onClick={save}>Zapisz</Button>
           </Group>
         )}
-        {id && m.data && (
+        {id && m.data && costs && (
           <>
             <Title order={5}>Ceny u dostawców (aktualne)</Title>
             <Table>
@@ -224,6 +225,7 @@ function MaterialDrawer({ id, opened, onClose }: { id: number | null; opened: bo
 }
 
 export default function Materials() {
+  const costs = useCanSeeCosts()
   const cfg = useAppConfig()
   const showEur = cfg.currencies.includes('EUR')
   const qc = useQueryClient()
@@ -268,6 +270,7 @@ export default function Materials() {
               )}
             </FileButton>
           )}
+          {costs && (
           <Menu>
             <Menu.Target>
               <Button variant="default" leftSection={<IconDownload size={16} />}>
@@ -280,6 +283,7 @@ export default function Materials() {
               <Menu.Item onClick={() => download('/materials-import-template').catch(notifyError)}>Szablon importu</Menu.Item>
             </Menu.Dropdown>
           </Menu>
+          )}
           {canEdit && (
             <Button
               leftSection={<IconPlus size={16} />}
@@ -300,7 +304,7 @@ export default function Materials() {
           <Switch label="Archiwum" checked={archived} onChange={(e) => setArchived(e.currentTarget.checked)} />
         </Group>
         <Text size="xs" c="dimmed" mb="xs">
-          {data?.total ?? 0} pozycji. Ceny są przypisane do produktu, dostawcy i waluty; każda zmiana ceny trafia do historii.
+          {data?.total ?? 0} pozycji.{costs && ' Ceny są przypisane do produktu, dostawcy i waluty; każda zmiana ceny trafia do historii.'}
         </Text>
         <div className="table-scroll">
           <Table highlightOnHover striped>
@@ -310,13 +314,13 @@ export default function Materials() {
                 <Table.Th>Nazwa</Table.Th>
                 <Table.Th className="hide-mobile">Kategoria</Table.Th>
                 <Table.Th>J.m.</Table.Th>
-                <Table.Th className="num">Najniższa cena PLN</Table.Th>
-                {showEur && <Table.Th className="num hide-mobile">Najniższa cena EUR</Table.Th>}
+                {costs && <Table.Th className="num">Najniższa cena PLN</Table.Th>}
+                {costs && showEur && <Table.Th className="num hide-mobile">Najniższa cena EUR</Table.Th>}
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
               {(data?.items || []).map((m: any) => {
-                const best = (cur: string) => m.current_prices.filter((p: any) => p.currency === cur)[0]
+                const best = (cur: string) => (m.current_prices || []).filter((p: any) => p.currency === cur)[0]
                 const pl = best('PLN')
                 const eu = best('EUR')
                 return (
@@ -332,15 +336,15 @@ export default function Materials() {
                     <Table.Td>{m.name}</Table.Td>
                     <Table.Td className="hide-mobile">{m.category}</Table.Td>
                     <Table.Td>{m.unit}</Table.Td>
-                    <Table.Td className="num">
+                    {costs && <Table.Td className="num">
                       {pl ? fmtMoney(pl.purchase_price) : <Text span c="red" size="sm">brak</Text>}{' '}
                       {pl?.is_demo && (
                         <Badge size="xs" color="orange" className="demo-badge">
                           DEMO
                         </Badge>
                       )}
-                    </Table.Td>
-                    {showEur && <Table.Td className="num hide-mobile">{eu ? fmtMoney(eu.purchase_price) : '–'}</Table.Td>}
+                    </Table.Td>}
+                    {costs && showEur && <Table.Td className="num hide-mobile">{eu ? fmtMoney(eu.purchase_price) : '–'}</Table.Td>}
                   </Table.Tr>
                 )
               })}

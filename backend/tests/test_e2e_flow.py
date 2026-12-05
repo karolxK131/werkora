@@ -17,16 +17,16 @@ from app.models import Assembly
 def test_estimator_full_flow(client, auth, db):
     # 1. konto zakłada administrator, użytkownik loguje się hasłem startowym
     assert client.post("/api/auth/users", headers=auth, json={"email": "e2e@example.com", "name": "Kosztorysant",
-                                                             "role": "estimator", "password": "Start-E2E-1"}
+                                                             "role": "estimator", "password": "Start-E2E-2026"}
                        ).status_code == 200
-    r = client.post("/api/auth/login", data={"username": "e2e@example.com", "password": "Start-E2E-1"})
+    r = client.post("/api/auth/login", data={"username": "e2e@example.com", "password": "Start-E2E-2026"})
     assert r.status_code == 200 and r.json()["user"]["must_change_password"]
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}
     assert client.get("/api/projects", headers=h).status_code == 403
 
     # 2. zmiana hasła
     r = client.post("/api/auth/change-password", headers=h,
-                    json={"old_password": "Start-E2E-1", "new_password": "Moje-E2E-2026"})
+                    json={"old_password": "Start-E2E-2026", "new_password": "Moje-E2E-2026"})
     assert r.status_code == 200
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}
 

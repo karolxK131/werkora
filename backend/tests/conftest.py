@@ -75,9 +75,19 @@ def database():
     yield
 
 
+class HeaderClient(TestClient):
+    """Klient testów z nagłówkiem Bearer: nie przechowuje cookie sesji (inaczej jeden wspólny klient
+    „pamiętałby” ostatnie logowanie). Testy cookie i CSRF używają zwykłego TestClient (test_sessions.py)."""
+
+    def request(self, *args, **kwargs):
+        r = super().request(*args, **kwargs)
+        self.cookies.clear()
+        return r
+
+
 @pytest.fixture(scope="session")
 def client():
-    return TestClient(app)
+    return HeaderClient(app)
 
 
 @pytest.fixture(scope="session")
@@ -148,3 +158,16 @@ def scratch_db():
     with admin.connect() as c:
         c.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
     admin.dispose()
+
+
+@pytest.fixture(autouse=True)
+def _reset_login_attempts():
+    """Limit prób logowania liczy po adresie, a wszystkie testy mają ten sam adres (testclient):
+    po każdym teście czyścimy próby, żeby testy nie blokowały się nawzajem (etap 4a)."""
+    yield
+    from sqlalchemy import delete
+
+    from app.models import LoginAttempt
+    with SessionLocal() as s:
+        s.execute(delete(LoginAttempt))
+        s.commit()

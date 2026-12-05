@@ -1,6 +1,6 @@
 # IMPLEMENTATION_STATUS – stan realizacji
 
-Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 21:15** (etap 3 wykonany – 3a i 3b, raport etapu).
+Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 22:00** (etap 4a wykonany, raport cząstkowy; 4b czeka na dostawcę e-maili i domenę).
 
 ## Stan etapów
 
@@ -10,11 +10,36 @@ Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 21:15** (et
 | 1. Stabilizacja MVP | **zakończony i zaakceptowany 2026-12-05** (test paczki na Windows OK; bez GitHub Pro – ręczna dyscyplina `main`) | scalony do `main` jako 0.2.0; E1-10b (kosztorysy rzeczywiste) otwarte |
 | 2. SQLite → PostgreSQL | **zakończony i zaakceptowany 2026-12-05** (PostgreSQL 18) | scalony do `main` jako 0.3.0; E2-05 dla bazy Karola – gdy prześle plik |
 | 3. Multi-tenancy | **zakończony i zaakceptowany 2026-12-05** | scalony do `main` jako 0.4.0 (PR #3) |
-| 4. System użytkowników | nie rozpoczęty | |
+| 4. System użytkowników | plan zaakceptowany z U-1…U-6; **4a zaakceptowana 2026-12-05, scalona do `main` jako 0.5.0**; 4b czeka na domenę i DNS (EmailLabs) | gałąź `etap-4` |
 | 5. Historia i niezmienność | nie rozpoczęty | |
 | 6. Infrastruktura produkcyjna | nie rozpoczęty | |
 | 7. Bezpieczeństwo i RODO | nie rozpoczęty | |
 | 8. Płatności i administracja SaaS | nie rozpoczęty | |
+
+## Raport cząstkowy etapu 4a (2026-12-05 22:00)
+
+**1. Co zrobiono:** uprawnienia ról w jednym miejscu; rola Pracownik (employee) z domyślną odmową tras
+i listą dozwolonych pól (bez cen zakupu, kosztów, stawek, narzutów, marż – blokuje serwer); sesje po
+stronie serwera w cookie HttpOnly z CSRF, wylogowanie na serwerze i „Wyloguj wszędzie”; limit prób
+logowania (5/min konto, 20/min IP); hasła min. 12 znaków bez popularnych; członkowie firmy – odebranie
+dostępu, przekazanie firmy, ochrona właściciela; `python -m app.passwords`; interfejs dla tych funkcji
+i podgląd projektu dla Pracownika.
+
+**2. Znalezione i naprawione:** `/api/assemblies` pokazywał roli podglądu koszt jednostkowy sprzętu;
+3 ekrany przestawały działać dla Pracownika po odcięciu pól kosztowych; duplikat nazwy dawał błąd 500
+(teraz 409); eksport JSON zawierałby tabele sesji – wyłączone.
+
+**3. Testy:** SQLite 633/25, PostgreSQL 646/12, PostgreSQL+RLS 647/11, frontend 18; macierz trasa × rola
+374 przypadki; test w przeglądarce jako Pracownik i właściciel. Silnik, testy złote i referencyjne bez zmian
+(M-01 nietknięty).
+
+**4. Zmiany odczuwalne po aktualizacji:** wszyscy logują się ponownie; konta „Podgląd” stają się
+Pracownikami bez kosztów (kto potrzebuje kosztów – rola Kosztorysant); hasło ustawiane po aktualizacji
+musi mieć 12 znaków.
+
+**5. Co zostaje:** 4b – rejestracja (za flagą `REGISTRATION_OPEN`), zaproszenia, reset hasła e-mailem,
+moduł e-mail (EmailLabs, Mailpit w dev), E2E w przeglądarce; wymaga domeny i rekordów SPF/DKIM/DMARC.
+Poza etapem: E1-10b, E2-05 dla Twojej bazy, tagi v0.2.0–v0.4.0.
 
 ## Raport z etapu 3 (2026-12-05 21:15)
 

@@ -126,6 +126,39 @@ class User(Base, TimestampMixin):
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
+class UserSession(Base):
+    """Sesja logowania po stronie serwera (etap 4a, E4-01, ADR-005). Tabela globalna (konto, nie firma).
+
+    W przeglądarce: cookie HttpOnly z losowym tokenem; w bazie tylko jego skrót SHA-256. Wylogowanie =
+    usunięcie wiersza. ``token_version`` z chwili logowania – zmiana hasła, roli lub dezaktywacja konta
+    (zwiększenie User.token_version) unieważnia wszystkie sesje konta."""
+
+    __tablename__ = "user_sessions"
+    __table_args__ = (UniqueConstraint("token_hash", name="uq_user_sessions_token_hash"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64))
+    csrf_token: Mapped[str] = mapped_column(String(64))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("tenants.id", ondelete="SET NULL"),
+                                                        nullable=True)
+    token_version: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    last_seen_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
+    user_agent: Mapped[str] = mapped_column(String(200), default="")
+
+
+class LoginAttempt(Base):
+    """Nieudane próby logowania – limit 5/min na konto i 20/min na adres (etap 4a, E4-03a).
+    Tabela globalna; zamiast e-maila i adresu IP przechowywany jest skrót HMAC (dane osobowe)."""
+
+    __tablename__ = "login_attempts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ts: Mapped[datetime] = mapped_column(UTCDateTime(), default=now, index=True)
+    account_key: Mapped[str] = mapped_column(String(64), index=True)
+    ip_key: Mapped[str] = mapped_column(String(64), index=True)
+
+
 class CompanySettings(TenantMixin, Base, TimestampMixin):
     __tablename__ = "company_settings"
     id: Mapped[int] = mapped_column(primary_key=True)

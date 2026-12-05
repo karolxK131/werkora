@@ -28,7 +28,7 @@ import {
 } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { api, getToken, notifyError, setToken } from './api'
+import { api, isLoggedIn, logout, notifyError } from './api'
 import ForcePasswordChange from './components/ForcePasswordChange'
 import Assemblies from './pages/Assemblies'
 import Clients from './pages/Clients'
@@ -42,20 +42,20 @@ import Settings from './pages/Settings'
 import Suppliers from './pages/Suppliers'
 import Templates from './pages/Templates'
 
-const NAV = [
+const NAV: { to: string; label: string; icon: typeof IconBox; costsOnly?: boolean; costsLabel?: string }[] = [
   { to: '/', label: 'Panel główny', icon: IconLayoutDashboard },
   { to: '/projekty', label: 'Projekty i wyceny', icon: IconFileInvoice },
   { to: '/materialy', label: 'Materiały', icon: IconBox },
   { to: '/zestawy', label: 'Zestawy montażowe', icon: IconStack2 },
-  { to: '/robocizna', label: 'Robocizna i stawki', icon: IconClock },
-  { to: '/dostawcy', label: 'Dostawcy', icon: IconBuildingWarehouse },
+  { to: '/robocizna', label: 'Robocizna i stawki', icon: IconClock, costsLabel: 'Robocizna (normy czasu)' },
+  { to: '/dostawcy', label: 'Dostawcy', icon: IconBuildingWarehouse, costsOnly: true },
   { to: '/klienci', label: 'Klienci', icon: IconUsers },
   { to: '/szablony', label: 'Szablony projektów', icon: IconTemplate },
   { to: '/ustawienia', label: 'Ustawienia', icon: IconSettings },
 ]
 
 export function useMe() {
-  return useQuery({ queryKey: ['me'], queryFn: () => api('/auth/me'), enabled: !!getToken(), staleTime: 60_000 })
+  return useQuery({ queryKey: ['me'], queryFn: () => api('/auth/me'), enabled: isLoggedIn(), staleTime: 60_000 })
 }
 
 type TenantRef = { id: string; name: string; role: string }
@@ -77,8 +77,7 @@ export function TenantSwitcher({ me }: { me: { tenant_id: string | null; tenants
       onChange={async (id) => {
         if (!id || id === me.tenant_id) return
         try {
-          const r = await api<{ access_token: string }>('/session/tenant', { method: 'POST', body: { tenant_id: id } })
-          setToken(r.access_token)
+          await api('/session/tenant', { method: 'POST', body: { tenant_id: id } }) // firma zmieniana w sesji na serwerze
           qc.clear() // dane poprzedniej firmy nie mogą zostać w pamięci podręcznej
           nav('/')
         } catch (e) {
@@ -94,6 +93,24 @@ export function useCanEdit() {
   return me.data ? me.data.role !== 'viewer' : false
 }
 
+/** Rola w aktywnej firmie: owner / admin / estimator / employee. */
+export function useTenantRole(): string | null {
+  const me = useMe()
+  return me.data?.tenant_role ?? null
+}
+
+/** Czy interfejs pokazuje koszty, ceny zakupu, stawki, narzuty i marże. Employee ich nie dostaje z API
+ *  (allowlista na serwerze) – tu tylko nie rysujemy pustych kolumn i nie pytamy o zablokowane trasy. */
+export function useCanSeeCosts() {
+  const role = useTenantRole()
+  return role !== null && role !== 'employee'
+}
+
+export function useIsAdmin() {
+  const role = useTenantRole()
+  return role === 'owner' || role === 'admin'
+}
+
 function Shell() {
   const [opened, { toggle, close }] = useDisclosure()
   const nav = useNavigate()
@@ -102,6 +119,7 @@ function Shell() {
   const qc = useQueryClient()
   const { setColorScheme } = useMantineColorScheme()
   const scheme = useComputedColorScheme('light')
+  const costs = useCanSeeCosts()
 
   if (me.data?.must_change_password) return <ForcePasswordChange email={me.data.email} />
 
@@ -128,8 +146,8 @@ function Shell() {
               <ActionIcon
                 variant="default"
                 aria-label="Wyloguj"
-                onClick={() => {
-                  setToken(null)
+                onClick={async () => {
+                  await logout()
                   qc.clear()
                   nav('/login')
                 }}
@@ -141,10 +159,10 @@ function Shell() {
         </Group>
       </AppShell.Header>
       <AppShell.Navbar p="xs">
-        {NAV.map((n) => (
+        {NAV.filter((n) => costs || !n.costsOnly).map((n) => (
           <NavLink
             key={n.to}
-            label={n.label}
+            label={!costs && n.costsLabel ? n.costsLabel : n.label}
             leftSection={<n.icon size={18} />}
             active={n.to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(n.to)}
             onClick={() => {
@@ -162,7 +180,7 @@ function Shell() {
           <Route path="/materialy" element={<Materials />} />
           <Route path="/zestawy" element={<Assemblies />} />
           <Route path="/robocizna" element={<Labor />} />
-          <Route path="/dostawcy" element={<Suppliers />} />
+          <Route path="/dostawcy" element={me.data && !costs ? <Navigate to="/" /> : <Suppliers />} />
           <Route path="/klienci" element={<Clients />} />
           <Route path="/szablony" element={<Templates />} />
           <Route path="/ustawienia" element={<Settings />} />
@@ -175,7 +193,7 @@ function Shell() {
 
 function RequireAuth() {
   // sprawdzane przy każdym renderze trasy, nie raz przy starcie aplikacji
-  return getToken() ? <Shell /> : <Navigate to="/login" replace />
+  return isLoggedIn() ? <Shell /> : <Navigate to="/login" replace />
 }
 
 export default function App() {

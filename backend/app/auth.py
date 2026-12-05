@@ -1,41 +1,66 @@
-"""Logowanie (JWT) i kontrola dostępu oparta na rolach."""
+"""Logowanie (sesje po stronie serwera, etap 4a E4-01) i kontrola dostępu oparta na rolach.
+
+Przeglądarka: cookie ``wyceny_session`` (HttpOnly, SameSite=Lax, Secure w produkcji) z losowym tokenem;
+w bazie tylko skrót SHA-256 (``user_sessions``). Operacje zmieniające dane wymagają nagłówka
+``X-CSRF-Token`` zgodnego z tokenem CSRF sesji (cookie ``wyceny_csrf`` czytane przez interfejs).
+Nagłówek ``Authorization: Bearer <token sesji>`` jest przyjmowany dla klientów spoza przeglądarki
+(bez CSRF – nie jest wysyłany automatycznie); token w treści odpowiedzi logowania wydawany jest tylko
+w środowisku testowym (APP_ENV=test).
+"""
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import hashlib
+import hmac
+import secrets
+
 import bcrypt
-import jwt
-from fastapi import Depends, HTTPException, Request, status
-from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy import select
+from fastapi import Depends, HTTPException, Request, Response, status
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from .config import settings
 from .db import get_db
-from .models import AuditLog, Tenant, TenantMember, User
+from .models import AuditLog, LoginAttempt, Tenant, TenantMember, User, UserSession
 from .tenancy import set_tenant
 
-SECRET_KEY = settings.secret_key
-ALGO = "HS256"
 TOKEN_HOURS = settings.token_hours
-
-oauth2 = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+SESSION_COOKIE = "wyceny_session"
+CSRF_COOKIE = "wyceny_csrf"
+CSRF_HEADER = "X-CSRF-Token"
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 # Hasła, które były publicznie zapisane w skryptach lub dokumentacji (E1-05). Logowanie takim hasłem
 # wymusza jego zmianę; nie można też ustawić ich jako nowego hasła.
 KNOWN_DEFAULT_PASSWORDS = {"Admin12345"}
-MIN_PASSWORD_LEN = 10
+MIN_PASSWORD_LEN = 12  # U-5 (etap 4a): nowe i zmieniane hasła; dotychczasowe działają do zmiany
+
+
+def _common_passwords() -> frozenset[str]:
+    from pathlib import Path
+
+    f = Path(__file__).parent / "data" / "common_passwords.txt"
+    return frozenset(line.strip().lower() for line in f.read_text(encoding="utf-8").splitlines()
+                     if line.strip() and not line.startswith("#"))
+
+
+COMMON_PASSWORDS = _common_passwords()
 # Ścieżki dostępne, gdy konto ma wymuszoną zmianę hasła.
-PASSWORD_CHANGE_PATHS = {"/api/auth/me", "/api/auth/change-password"}
+PASSWORD_CHANGE_PATHS = {"/api/auth/me", "/api/auth/change-password", "/api/auth/logout", "/api/auth/logout-all"}
 PASSWORD_CHANGE_REQUIRED = "Wymagana zmiana hasła przed dalszą pracą"
 
 
-def password_problem(pw: str) -> str | None:
+def password_problem(pw: str, email: str | None = None) -> str | None:
     if len(pw) < MIN_PASSWORD_LEN:
         return f"Hasło musi mieć co najmniej {MIN_PASSWORD_LEN} znaków"
     if pw in KNOWN_DEFAULT_PASSWORDS:
         return "To hasło jest publicznie znane – wybierz inne"
+    if pw.lower() in COMMON_PASSWORDS or len(set(pw)) < 4:
+        return "To hasło jest zbyt popularne lub przewidywalne – wybierz inne"
+    if email and len(local := email.split("@")[0].lower()) >= 4 and local in pw.lower():
+        return "Hasło nie może zawierać nazwy konta z adresu e-mail"
     if pw.isdigit() or pw.isalpha():
         return "Hasło musi zawierać litery i cyfry lub znaki specjalne"
     return None
@@ -69,66 +94,181 @@ def default_tenant(db: Session, user: User):
     return ms[0].tenant_id if ms else None
 
 
-def create_token(user: User, tenant_id=None) -> str:
-    exp = datetime.now(timezone.utc) + timedelta(hours=TOKEN_HOURS)
-    payload = {"sub": str(user.id), "tv": user.token_version or 0, "exp": exp}
-    if tenant_id:
-        payload["tid"] = str(tenant_id)
-    return jwt.encode(payload, SECRET_KEY, algorithm=ALGO)
+# ---------------- limit prób logowania (E4-03a) ----------------
+
+LOGIN_LIMIT_ACCOUNT = 5   # nieudanych prób na konto w oknie
+LOGIN_LIMIT_IP = 20       # nieudanych prób z jednego adresu w oknie
+LOGIN_WINDOW_S = 60
+TOO_MANY = "Zbyt wiele nieudanych prób logowania. Spróbuj ponownie za minutę."
 
 
-def current_user(request: Request, token: str = Depends(oauth2), db: Session = Depends(get_db)) -> User:
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGO])
-    except jwt.PyJWTError:
+def _key(kind: str, value: str) -> str:
+    return hmac.new(settings.secret_key.encode(), f"{kind}:{value}".encode(), hashlib.sha256).hexdigest()
+
+
+def client_ip(request: Request) -> str:
+    """Adres klienta z połączenia. Za odwrotnym proxy uvicorn musi działać z --proxy-headers
+    i --forwarded-allow-ips (etap 6), inaczej wszyscy mieliby adres proxy."""
+    return request.client.host if request.client else "?"
+
+
+def login_blocked(db: Session, email: str, ip: str) -> bool:
+    """Ta sama odpowiedź dla istniejącego i nieistniejącego konta (nie ujawnia, czy konto istnieje)."""
+    since = _now() - timedelta(seconds=LOGIN_WINDOW_S)
+    n_acc = db.scalar(select(func.count()).select_from(LoginAttempt).where(
+        LoginAttempt.account_key == _key("acc", email), LoginAttempt.ts > since))
+    n_ip = db.scalar(select(func.count()).select_from(LoginAttempt).where(
+        LoginAttempt.ip_key == _key("ip", ip), LoginAttempt.ts > since))
+    return n_acc >= LOGIN_LIMIT_ACCOUNT or n_ip >= LOGIN_LIMIT_IP
+
+
+def record_failed_login(db: Session, email: str, ip: str) -> None:
+    db.execute(delete(LoginAttempt).where(LoginAttempt.ts < _now() - timedelta(days=1)))
+    db.add(LoginAttempt(account_key=_key("acc", email), ip_key=_key("ip", ip)))
+    db.commit()
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def create_session(db: Session, user: User, tenant_id, request: Request | None = None) -> tuple[str, UserSession]:
+    """Nowa sesja: zwraca (token jawny – tylko do cookie, sesja). W bazie zostaje skrót tokenu."""
+    token = secrets.token_urlsafe(32)
+    db.execute(delete(UserSession).where(UserSession.expires_at < _now()))  # sprzątanie wygasłych
+    s = UserSession(token_hash=_hash(token), csrf_token=secrets.token_urlsafe(24), user_id=user.id,
+                    tenant_id=tenant_id, token_version=user.token_version or 0,
+                    expires_at=_now() + timedelta(hours=TOKEN_HOURS),
+                    user_agent=(request.headers.get("user-agent", "") if request else "")[:200])
+    db.add(s)
+    db.flush()
+    return token, s
+
+
+def set_session_cookies(response: Response, token: str, s: UserSession) -> None:
+    max_age = TOKEN_HOURS * 3600
+    secure = settings.is_production
+    response.set_cookie(SESSION_COOKIE, token, max_age=max_age, httponly=True, samesite="lax", secure=secure, path="/")
+    response.set_cookie(CSRF_COOKIE, s.csrf_token, max_age=max_age, httponly=False, samesite="lax", secure=secure,
+                        path="/")
+
+
+def clear_session_cookies(response: Response) -> None:
+    for name in (SESSION_COOKIE, CSRF_COOKIE):
+        response.delete_cookie(name, path="/")
+
+
+def end_sessions(db: Session, user_id: int, tenant_id=None, except_id: int | None = None) -> int:
+    """Usuwa sesje konta (opcjonalnie tylko w danej firmie, z pominięciem bieżącej)."""
+    stmt = delete(UserSession).where(UserSession.user_id == user_id)
+    if tenant_id is not None:
+        stmt = stmt.where(UserSession.tenant_id == tenant_id)
+    if except_id is not None:
+        stmt = stmt.where(UserSession.id != except_id)
+    return db.execute(stmt).rowcount or 0
+
+
+def _token_from(request: Request) -> tuple[str | None, bool]:
+    """(token, czy z cookie). Nagłówek Bearer ma pierwszeństwo (klienci spoza przeglądarki, testy)."""
+    h = request.headers.get("authorization", "")
+    if h.lower().startswith("bearer "):
+        return h[7:].strip(), False
+    return request.cookies.get(SESSION_COOKIE), True
+
+
+def current_session(request: Request, db: Session = Depends(get_db)) -> UserSession:
+    token, from_cookie = _token_from(request)
+    if not token:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Zaloguj się", headers={"WWW-Authenticate": "Bearer"})
+    s = db.scalar(select(UserSession).where(UserSession.token_hash == _hash(token)))
+    if s is None or s.expires_at <= _now():
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sesja wygasła – zaloguj się ponownie")
-    user = db.get(User, int(payload["sub"]))
+    if from_cookie and request.method not in SAFE_METHODS:
+        sent = request.headers.get(CSRF_HEADER, "")
+        if not sent or not hmac.compare_digest(sent, s.csrf_token):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Brak lub błędny token CSRF – odśwież stronę")
+    if (_now() - s.last_seen_at).total_seconds() > 300:
+        s.last_seen_at = _now()
+        db.commit()
+    return s
+
+
+def current_user(request: Request, s: UserSession = Depends(current_session), db: Session = Depends(get_db)) -> User:
+    user = db.get(User, s.user_id)
     if user is None or not user.active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Nieaktywne konto")
-    if payload.get("tv", 0) != (user.token_version or 0):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sesja unieważniona (zmiana hasła) – zaloguj się ponownie")
+    if s.token_version != (user.token_version or 0):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sesja unieważniona (zmiana hasła lub uprawnień) – "
+                                                          "zaloguj się ponownie")
+    user.session_id = s.id
     if user.must_change_password and request.url.path not in PASSWORD_CHANGE_PATHS:
         raise HTTPException(status.HTTP_403_FORBIDDEN, PASSWORD_CHANGE_REQUIRED)
-    # Aktywna firma: z tokenu, sprawdzana z członkostwem przy KAŻDYM żądaniu (odebranie dostępu działa od razu)
+    # Aktywna firma: z sesji, sprawdzana z członkostwem przy KAŻDYM żądaniu (odebranie dostępu działa od razu)
     user.tenant_id, user.tenant_role, user.role_level = None, None, None
-    tid = payload.get("tid")
+    tid = s.tenant_id
     if tid:
         m = db.scalar(select(TenantMember).join(Tenant).where(
-            TenantMember.user_id == user.id, TenantMember.tenant_id == _uuid(tid),
+            TenantMember.user_id == user.id, TenantMember.tenant_id == tid,
             TenantMember.active.is_(True), Tenant.status == "active"))
         if m is None:
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Brak dostępu do tej firmy – zaloguj się ponownie")
         user.tenant_id, user.tenant_role, user.role_level = m.tenant_id, m.role, LEGACY_ROLE[m.role]
         set_tenant(db, m.tenant_id)
+        if m.role == "employee":
+            _employee_gate(request)
     elif request.url.path not in TENANTLESS_PATHS:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Konto nie należy do żadnej aktywnej firmy")
     return user
 
 
-TENANTLESS_PATHS = PASSWORD_CHANGE_PATHS | {"/api/session/tenant"}
+TENANTLESS_PATHS = PASSWORD_CHANGE_PATHS | {"/api/session/tenant", "/api/auth/logout", "/api/auth/logout-all"}
 
 
-def _uuid(v):
-    import uuid
-    try:
-        return uuid.UUID(str(v))
-    except ValueError:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Nieprawidłowy token") from None
+EDITOR_ROLES = ("admin", "estimator")  # poziomy (role_level) – zgodność z kodem sprzed etapu 4
 
 
-EDITOR_ROLES = ("admin", "estimator")
+def _employee_gate(request: Request) -> None:
+    """Employee: tylko trasy z permissions.EMPLOYEE_ROUTES (domyślnie odmowa, przed kodem trasy).
+    Lista dozwolonych pól odpowiedzi trafia do request.state – stosuje ją warstwa pośrednia w main.py."""
+    from .permissions import EMPLOYEE_ROUTES
+
+    route = request.scope.get("route")
+    key = (request.method, getattr(route, "path", request.url.path))
+    if key not in EMPLOYEE_ROUTES:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Rola pracownika ma dostęp tylko do podglądu bez kosztów")
+    request.state.employee_view = EMPLOYEE_ROUTES[key]
 
 
-def editor(user: User = Depends(current_user)) -> User:
-    if user.role_level not in EDITOR_ROLES:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Brak uprawnień do edycji")
-    return user
+MESSAGES = {"edit": "Brak uprawnień do edycji", "manage": "Wymagane uprawnienia administratora",
+            "owner": "Wymagana rola właściciela firmy", "costs": "Brak uprawnień do danych kosztowych",
+            "view": "Brak dostępu"}
 
 
-def admin(user: User = Depends(current_user)) -> User:
-    if user.role_level != "admin":
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Wymagane uprawnienia administratora")
-    return user
+def require(perm: str):
+    """Zależność trasy: wymagane uprawnienie z permissions.PERMISSIONS (jedno miejsce decyzji)."""
+    from .permissions import PERMISSIONS, allowed
+
+    if perm not in PERMISSIONS:
+        raise ValueError(f"Nieznane uprawnienie {perm}")
+
+    def dep(user: User = Depends(current_user)) -> User:
+        if not allowed(user.tenant_role, perm):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, MESSAGES[perm])
+        return user
+
+    dep.perm = perm
+    dep.__name__ = f"require_{perm}"
+    return dep
+
+
+editor = require("edit")
+admin = require("manage")
+owner = require("owner")
+costs = require("costs")
 
 
 def audit(db: Session, user: User | None, action: str, entity: str, entity_id: int | None = None,

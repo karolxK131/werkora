@@ -4,6 +4,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 
 ## [Niewydane]
 
+## [0.5.0] – 2026-12-05 (etap 4a zaakceptowany przez Karola)
+
+### Etap 4a – role, sesje, hasła (2026-12-05, gałąź `etap-4`)
+
+#### Dodano
+- Uprawnienia ról w jednym miejscu (`app/permissions.py`); rola Pracownik (employee): domyślna odmowa tras spoza listy i lista dozwolonych pól w odpowiedziach – bez cen zakupu, kosztów, stawek, narzutów, marż.
+- Sesje po stronie serwera w cookie `HttpOnly` z ochroną CSRF (rewizja `a4c1d2e3f4b5`); wylogowanie na serwerze, „Wyloguj wszędzie”; zmiana hasła, zmiana roli i odebranie dostępu kończą sesje.
+- Limit prób logowania 5/min na konto i 20/min na adres IP (rewizja `b5d2e3f4a6c7`); hasła min. 12 znaków, bez popularnych.
+- Członkowie firmy: odebranie dostępu, przekazanie firmy (`POST /api/tenant/transfer-owner`), ochrona właściciela; polecenie operatora `python -m app.passwords`.
+- Interfejs: role w firmie na liście użytkowników, podgląd projektu dla Pracownika, ukryte kolumny kosztów i marży.
+- Testy: macierz trasa × rola (374), sesje, członkowie, hasła; 7 testów interfejsu.
+
+#### Zmieniono
+- Token logowania nie jest już przechowywany w `localStorage`; po aktualizacji każdy musi zalogować się ponownie.
+- Rola „Podgląd” = Pracownik bez kosztów; kto potrzebuje kosztów, potrzebuje roli Kosztorysant.
+- Duplikat nazwy (naruszenie unikalności) zwraca 409 zamiast 500.
+
+#### Naprawiono (bezpieczeństwo)
+- Koszt jednostkowy sprzętu w zestawach był widoczny dla roli podglądu (`/api/assemblies`).
+- Eksport JSON nie zawiera tabel sesji i prób logowania.
+
 ## [0.4.0] – 2026-12-05 (etap 3 zaakceptowany przez Karola)
 
 ### Etap 3b – izolacja firm w bazie (2026-12-05, gałąź `etap-3`)

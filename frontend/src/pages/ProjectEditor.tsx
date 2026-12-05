@@ -34,10 +34,11 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Fragment, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { useCanEdit } from '../App'
+import { useCanEdit, useCanSeeCosts, useMe } from '../App'
 import { COST_LABELS, METHODS, STATUS, api, download, fmtMoney, fmtNum, notifyError, notifyOk } from '../api'
 import { EditableText } from '../components/Editable'
 import { CalculatorsTab } from './project/CalculatorsTab'
+import { EmployeeProjectView } from './project/EmployeeView'
 import { DataTab, HistoryTab, OfferTab } from './project/OfferTab'
 import { SettingsTab } from './project/SettingsTab'
 import { VariantsTab, VersionsTab } from './project/VersionsTab'
@@ -638,6 +639,8 @@ export default function ProjectEditor() {
   const nav = useNavigate()
   const qc = useQueryClient()
   const canEdit = useCanEdit()
+  const me = useMe()
+  const costs = useCanSeeCosts()
   const { data: p, isLoading, error } = useQuery({ queryKey: ['project', id], queryFn: () => api(`/projects/${id}`) })
   const mut = useProjectMutation(id)
   const [tab, setTab] = useState<string | null>('estimate')
@@ -646,6 +649,8 @@ export default function ProjectEditor() {
 
   if (isLoading) return <Loader />
   if (error || !p) return <Alert color="red">Nie udało się wczytać projektu</Alert>
+  if (!me.data) return <Loader />
+  if (!costs) return <EmployeeProjectView p={p} />
   const readOnly = !canEdit || !!p.deleted_at
 
   async function offer(kind: 'detailed' | 'simple') {

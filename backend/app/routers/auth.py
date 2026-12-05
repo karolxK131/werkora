@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -8,19 +8,29 @@ from ..auth import (
     KNOWN_DEFAULT_PASSWORDS,
     LEGACY_ROLE,
     ROLE_FROM_LEGACY,
+    LOGIN_WINDOW_S,
+    TOO_MANY,
     admin,
+    owner,
     audit,
-    create_token,
+    clear_session_cookies,
+    client_ip,
+    login_blocked,
+    record_failed_login,
+    create_session,
+    current_session,
     current_user,
+    end_sessions,
+    set_session_cookies,
     default_tenant,
     memberships,
     hash_password,
     password_problem,
     verify_password,
 )
-from ..config import FIRST_LOGIN_FILE
+from ..config import FIRST_LOGIN_FILE, settings
 from ..db import get_db
-from ..models import Tenant, TenantMember, User
+from ..models import Tenant, TenantMember, User, UserSession
 from ..util import get_or_404, to_dict
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -54,24 +64,60 @@ def remove_first_login_file(email: str) -> None:
         pass
 
 
-def _token_response(db: Session, u: User, tenant_id) -> dict:
+def _session_response(db: Session, u: User, tenant_id, request: Request, response: Response,
+                      session: UserSession | None = None) -> dict:
+    """Nowa sesja (albo zmiana firmy w istniejącej) + cookie. Token w treści – tylko APP_ENV=test."""
+    token = None
+    if session is None:
+        token, session = create_session(db, u, tenant_id, request)
+        set_session_cookies(response, token, session)
+    else:
+        session.tenant_id = tenant_id
+    db.commit()
     u.tenant_id = tenant_id
     m = next((m for m in memberships(db, u) if m.tenant_id == tenant_id), None)
     u.tenant_role = m.role if m else None
-    return {"access_token": create_token(u, tenant_id), "token_type": "bearer", "user": me_out(db, u)}
+    out = {"user": me_out(db, u), "csrf_token": session.csrf_token}
+    if token and settings.app_env == "test":
+        out.update(access_token=token, token_type="bearer")
+    return out
 
 
 @router.post("/login")
-def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
-    u = db.scalar(select(User).where(User.email == form.username.strip().lower()))
+def login(request: Request, response: Response, form: OAuth2PasswordRequestForm = Depends(),
+          db: Session = Depends(get_db)):
+    email, ip = form.username.strip().lower(), client_ip(request)
+    if login_blocked(db, email, ip):
+        raise HTTPException(429, TOO_MANY, headers={"Retry-After": str(LOGIN_WINDOW_S)})
+    u = db.scalar(select(User).where(User.email == email))
     if not u or not u.active or not verify_password(form.password, u.password_hash):
+        record_failed_login(db, email, ip)
         raise HTTPException(401, "Nieprawidłowy e-mail lub hasło")
     if form.password in KNOWN_DEFAULT_PASSWORDS and not u.must_change_password:
         u.must_change_password = True
         audit(db, u, "force_password_change", "user", u.id, reason="known_default_password")
     audit(db, u, "login", "user", u.id)
     db.commit()
-    return _token_response(db, u, default_tenant(db, u))
+    return _session_response(db, u, default_tenant(db, u), request, response)
+
+
+@router.post("/logout")
+def logout(response: Response, s: UserSession = Depends(current_session), db: Session = Depends(get_db)):
+    """Wylogowanie: sesja usunięta w bazie (token przestaje działać także poza tą przeglądarką)."""
+    db.delete(s)
+    db.commit()
+    clear_session_cookies(response)
+    return {"ok": True}
+
+
+@router.post("/logout-all")
+def logout_all(response: Response, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Wylogowanie ze wszystkich urządzeń (np. po zgubieniu telefonu)."""
+    n = end_sessions(db, user.id)
+    audit(db, user, "logout_all", "user", user.id, sessions=n)
+    db.commit()
+    clear_session_cookies(response)
+    return {"ok": True, "ended": n}
 
 
 @router.get("/me")
@@ -84,12 +130,13 @@ class TenantSwitch(BaseModel):
 
 
 @session_router.post("/tenant")
-def switch_tenant(body: TenantSwitch, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Zmiana aktywnej firmy: tylko na firmę, do której konto ma aktywne członkostwo."""
+def switch_tenant(body: TenantSwitch, request: Request, response: Response, user: User = Depends(current_user),
+                  s: UserSession = Depends(current_session), db: Session = Depends(get_db)):
+    """Zmiana aktywnej firmy w bieżącej sesji: tylko na firmę, do której konto ma aktywne członkostwo."""
     target = next((m for m in memberships(db, user) if str(m.tenant_id) == body.tenant_id.strip().lower()), None)
     if target is None:
         raise HTTPException(404, "Nie znaleziono firmy")
-    return _token_response(db, user, target.tenant_id)
+    return _session_response(db, user, target.tenant_id, request, response, session=s)
 
 
 class PasswordChange(BaseModel):
@@ -98,20 +145,22 @@ class PasswordChange(BaseModel):
 
 
 @router.post("/change-password")
-def change_password(body: PasswordChange, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def change_password(body: PasswordChange, request: Request, response: Response, user: User = Depends(current_user),
+                    db: Session = Depends(get_db)):
     if not verify_password(body.old_password, user.password_hash):
         raise HTTPException(400, "Błędne obecne hasło")
     if body.new_password == body.old_password:
         raise HTTPException(400, "Nowe hasło musi różnić się od obecnego")
-    if problem := password_problem(body.new_password):
+    if problem := password_problem(body.new_password, user.email):
         raise HTTPException(400, problem)
     user.password_hash = hash_password(body.new_password)
     user.must_change_password = False
-    user.token_version = (user.token_version or 0) + 1  # wylogowuje inne sesje tego konta
+    user.token_version = (user.token_version or 0) + 1
+    end_sessions(db, user.id)  # wylogowuje wszystkie sesje konta; ta przeglądarka dostaje nową
     remove_first_login_file(user.email)
     audit(db, user, "change_password", "user", user.id)
     db.commit()
-    return {"ok": True, **_token_response(db, user, user.tenant_id or default_tenant(db, user))}
+    return {"ok": True, **_session_response(db, user, user.tenant_id or default_tenant(db, user), request, response)}
 
 
 class UserIn(BaseModel):
@@ -137,7 +186,7 @@ def list_users(me: User = Depends(current_user), db: Session = Depends(get_db)):
 def create_user(body: UserIn, me: User = Depends(admin), db: Session = Depends(get_db)):
     if not body.password:
         raise HTTPException(422, "Hasło jest wymagane")
-    if problem := password_problem(body.password):
+    if problem := password_problem(body.password, body.email):
         raise HTTPException(422, problem)
     email = body.email.strip().lower()
     if db.scalar(select(User).where(User.email == email)):
@@ -163,20 +212,24 @@ def update_user(uid: int, body: UserIn, me: User = Depends(admin), db: Session =
     u = db.get(User, uid)
     new_role = ROLE_FROM_LEGACY[body.role]
     if m.role == "owner" and new_role != "owner":
-        new_role = "owner"  # przekazanie własności – etap 4; rola Owner nie jest zmieniana z tego formularza
+        new_role = "owner"  # rola właściciela zmienia się tylko przez przekazanie firmy (/api/tenant/transfer-owner)
+    if m.role == "owner" and not body.active:
+        raise HTTPException(403, "Właściciela firmy nie można dezaktywować – najpierw przekaż firmę innej osobie")
     if u.id == me.id and (LEGACY_ROLE[new_role] != "admin" or not body.active):
         raise HTTPException(400, "Nie możesz odebrać sobie uprawnień administratora")
     if (m.active and not body.active) or m.role != new_role:
-        u.token_version = (u.token_version or 0) + 1  # dezaktywacja / zmiana roli kończy sesje
+        # E4-06: zmiana roli / dezaktywacja kończy sesje tej osoby w TEJ firmie (w innych firmach pracuje dalej);
+        # uprawnienia i tak są czytane z członkostwa przy każdym żądaniu.
+        end_sessions(db, u.id, tenant_id=me.tenant_id)
     m.role, m.active = new_role, body.active
     u.name = body.name
     if body.password:
         others = db.scalar(select(TenantMember.id).where(TenantMember.user_id == uid,
                                                          TenantMember.tenant_id != me.tenant_id).limit(1))
         if others is not None:
-            raise HTTPException(409, "Konto należy też do innej firmy – reset hasła tylko przez właściciela "
-                                     "konta (etap 4)")
-        if problem := password_problem(body.password):
+            raise HTTPException(409, "Konto należy też do innej firmy – hasło zmienia sam użytkownik (reset e-mailem "
+                                     "w etapie 4b) albo operator poleceniem python -m app.passwords")
+        if problem := password_problem(body.password, u.email):
             raise HTTPException(422, problem)
         u.password_hash = hash_password(body.password)
         u.must_change_password = u.id != me.id
@@ -184,3 +237,47 @@ def update_user(uid: int, body: UserIn, me: User = Depends(admin), db: Session =
     audit(db, me, "update", "user", u.id, role=m.role, active=m.active)
     db.commit()
     return user_out(u, m)
+
+
+@router.delete("/users/{uid}")
+def remove_member(uid: int, me: User = Depends(admin), db: Session = Depends(get_db)):
+    """Odebranie dostępu do firmy (E4-06): usuwa członkostwo i sesje w tej firmie. Konto zostaje
+    (może należeć do innych firm); jego dane w dzienniku zdarzeń pozostają."""
+    m = db.scalar(select(TenantMember).where(TenantMember.tenant_id == me.tenant_id, TenantMember.user_id == uid))
+    if m is None:
+        raise HTTPException(404, "Nie znaleziono")
+    if m.role == "owner":
+        raise HTTPException(403, "Właściciela nie można usunąć z firmy – najpierw przekaż firmę innej osobie")
+    if uid == me.id:
+        raise HTTPException(400, "Nie możesz usunąć siebie z firmy")
+    n = end_sessions(db, uid, tenant_id=me.tenant_id)
+    db.delete(m)
+    audit(db, me, "remove_member", "user", uid, role=m.role, sessions=n)
+    db.commit()
+    return {"ok": True}
+
+
+tenant_router = APIRouter(prefix="/api/tenant", tags=["auth"])
+
+
+class OwnerTransfer(BaseModel):
+    user_id: int
+
+
+@tenant_router.post("/transfer-owner")
+def transfer_owner(body: OwnerTransfer, me: User = Depends(owner), db: Session = Depends(get_db)):
+    """Przekazanie firmy (E4-06): wskazany aktywny członek zostaje właścicielem, dotychczasowy – administratorem.
+    W firmie jest zawsze dokładnie jeden właściciel."""
+    target = db.scalar(select(TenantMember).where(TenantMember.tenant_id == me.tenant_id,
+                                                  TenantMember.user_id == body.user_id))
+    if target is None or not target.active:
+        raise HTTPException(404, "Nie znaleziono aktywnego członka firmy")
+    if target.user_id == me.id:
+        raise HTTPException(400, "Jesteś już właścicielem tej firmy")
+    current = db.scalar(select(TenantMember).where(TenantMember.tenant_id == me.tenant_id,
+                                                   TenantMember.user_id == me.id))
+    target.role, current.role = "owner", "admin"
+    end_sessions(db, target.user_id, tenant_id=me.tenant_id)  # nowa rola od następnego logowania
+    audit(db, me, "transfer_owner", "tenant", None, new_owner=target.user_id)
+    db.commit()
+    return {"ok": True, "owner_id": target.user_id}

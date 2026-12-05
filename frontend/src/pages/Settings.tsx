@@ -1,11 +1,13 @@
 import { Alert, Badge, Button, Card, ColorInput, FileButton, Group, Image, Modal, NumberInput, PasswordInput, Select, SimpleGrid, Stack, Table, Tabs, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { useMe } from '../App'
-import { api, download, fmtDateTime, getToken, notifyError, notifyOk, setToken } from '../api'
+import { useNavigate } from 'react-router-dom'
+import { useCanSeeCosts, useIsAdmin, useMe } from '../App'
+import { api, clearSession, download, fmtDateTime, notifyError, notifyOk } from '../api'
 import { SurchargeEditor } from './project/SettingsTab'
 
 function Company({ isAdmin }: { isAdmin: boolean }) {
+  const costs = useCanSeeCosts()
   const qc = useQueryClient()
   const { data } = useQuery({ queryKey: ['company'], queryFn: () => api('/settings/company') })
   const [f, setF] = useState<any>(null)
@@ -16,7 +18,7 @@ function Company({ isAdmin }: { isAdmin: boolean }) {
   }, [data])
   useEffect(() => {
     if (!data?.has_logo) return
-    fetch('/api/settings/company/logo', { headers: { Authorization: `Bearer ${getToken()}` } })
+    fetch('/api/settings/company/logo', { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.blob() : null))
       .then((b) => b && setLogoUrl(URL.createObjectURL(b)))
   }, [data?.has_logo, logoV])
@@ -94,7 +96,7 @@ function Company({ isAdmin }: { isAdmin: boolean }) {
         <Textarea mt="sm" label="Wyłączenia z zakresu" autosize value={f.exclusions} disabled={!isAdmin} onChange={(e) => set('exclusions', e.currentTarget.value)} />
         <TextInput mt="sm" label="Stopka oferty" value={f.offer_footer} disabled={!isAdmin} onChange={(e) => set('offer_footer', e.currentTarget.value)} />
       </Card>
-      <Card withBorder>
+      {costs && <Card withBorder>
         <Text fw={600} mb="sm">
           Domyślne ustawienia nowych wycen
         </Text>
@@ -106,7 +108,7 @@ function Company({ isAdmin }: { isAdmin: boolean }) {
           Domyślne narzuty (kopiowane do każdego nowego projektu)
         </Text>
         <SurchargeEditor value={f.default_surcharges} canEdit={isAdmin} onSave={(rows) => save({ default_surcharges: rows })} />
-      </Card>
+      </Card>}
       {isAdmin && (
         <Group justify="flex-end">
           <Button onClick={() => save()}>Zapisz ustawienia firmy</Button>
@@ -116,17 +118,55 @@ function Company({ isAdmin }: { isAdmin: boolean }) {
   )
 }
 
-function Users() {
+const TENANT_ROLE_LABEL: Record<string, string> = {
+  owner: 'Właściciel',
+  admin: 'Administrator',
+  estimator: 'Kosztorysant (edycja)',
+  employee: 'Pracownik (podgląd bez kosztów)',
+}
+
+// Rola wysyłana do API (owner zmienia się tylko przez „Przekaż firmę”).
+const ROLE_OPTIONS = [
+  { value: 'admin', label: 'Administrator' },
+  { value: 'estimator', label: 'Kosztorysant (edycja)' },
+  { value: 'viewer', label: 'Pracownik (podgląd bez kosztów)' },
+]
+
+export function Users() {
   const qc = useQueryClient()
   const me = useMe()
   const { data = [] } = useQuery({ queryKey: ['users'], queryFn: () => api('/auth/users') })
   const [edit, setEdit] = useState<any | null>(null)
-  const isAdmin = me.data?.role === 'admin'
-  const ROLES = [
-    { value: 'admin', label: 'Administrator' },
-    { value: 'estimator', label: 'Kosztorysant (edycja)' },
-    { value: 'viewer', label: 'Podgląd' },
-  ]
+  const myRole = me.data?.tenant_role
+  const isAdmin = myRole === 'owner' || myRole === 'admin'
+  const isOwner = myRole === 'owner'
+  const refresh = () => qc.invalidateQueries({ queryKey: ['users'] })
+
+  async function removeMember(u: any) {
+    if (!window.confirm(`Odebrać dostęp do firmy osobie ${u.name} (${u.email})? Konto zostanie wylogowane z tej firmy; jego wpisy w dzienniku pozostaną.`)) return
+    try {
+      await api(`/auth/users/${u.id}`, { method: 'DELETE' })
+      notifyOk('Odebrano dostęp do firmy')
+      setEdit(null)
+      refresh()
+    } catch (e) {
+      notifyError(e)
+    }
+  }
+
+  async function transferOwner(u: any) {
+    if (!window.confirm(`Przekazać firmę osobie ${u.name}? Ta osoba zostanie właścicielem, a Ty administratorem. Tej operacji nie cofniesz sam – tylko nowy właściciel może przekazać firmę z powrotem.`)) return
+    try {
+      await api('/tenant/transfer-owner', { body: { user_id: u.id } })
+      notifyOk('Firma przekazana. Jesteś teraz administratorem.')
+      setEdit(null)
+      refresh()
+      qc.invalidateQueries({ queryKey: ['me'] })
+    } catch (e) {
+      notifyError(e)
+    }
+  }
+
   return (
     <Stack>
       <Table striped>
@@ -141,14 +181,19 @@ function Users() {
         <Table.Tbody>
           {data.map((u: any) => (
             <Table.Tr key={u.id} className={isAdmin ? 'clickable' : ''} onClick={() => isAdmin && setEdit({ ...u, password: '' })}>
-              <Table.Td>{u.name}</Table.Td>
+              <Table.Td>
+                {u.name} {u.id === me.data?.id && <Badge size="xs" variant="light">Ty</Badge>}
+              </Table.Td>
               <Table.Td>{u.email}</Table.Td>
-              <Table.Td>{ROLES.find((r) => r.value === u.role)?.label}</Table.Td>
+              <Table.Td>{TENANT_ROLE_LABEL[u.tenant_role] ?? u.tenant_role}</Table.Td>
               <Table.Td>{u.active ? <Badge color="teal">aktywny</Badge> : <Badge color="gray">nieaktywny</Badge>}</Table.Td>
             </Table.Tr>
           ))}
         </Table.Tbody>
       </Table>
+      <Text size="xs" c="dimmed">
+        Pracownik widzi projekty, ilości, ceny sprzedaży i roboczogodziny – bez cen zakupu, kosztów, stawek, narzutów i marż (blokuje to serwer, nie tylko ekran).
+      </Text>
       {isAdmin && (
         <Button w="fit-content" onClick={() => setEdit({ email: '', name: '', role: 'estimator', password: '', active: true })}>
           Dodaj użytkownika
@@ -159,7 +204,11 @@ function Users() {
           <Stack>
             <TextInput label="E-mail" value={edit.email} disabled={!!edit.id} onChange={(e) => setEdit({ ...edit, email: e.currentTarget.value })} />
             <TextInput label="Imię i nazwisko" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.currentTarget.value })} />
-            <Select label="Rola" data={ROLES} value={edit.role} onChange={(v) => setEdit({ ...edit, role: v })} allowDeselect={false} />
+            {edit.tenant_role === 'owner' ? (
+              <TextInput label="Rola" value="Właściciel (zmiana tylko przez przekazanie firmy)" disabled />
+            ) : (
+              <Select label="Rola" data={ROLE_OPTIONS} value={edit.role} onChange={(v) => setEdit({ ...edit, role: v })} allowDeselect={false} />
+            )}
             <Select
               label="Status"
               data={[
@@ -167,17 +216,23 @@ function Users() {
                 { value: 'false', label: 'nieaktywny' },
               ]}
               value={String(edit.active)}
+              disabled={edit.tenant_role === 'owner'}
               onChange={(v) => setEdit({ ...edit, active: v === 'true' })}
               allowDeselect={false}
             />
-            <PasswordInput label={edit.id ? 'Nowe hasło (opcjonalnie; użytkownik zmieni je przy logowaniu)' : 'Hasło startowe (min. 10 znaków; użytkownik zmieni je przy logowaniu)'} value={edit.password} onChange={(e) => setEdit({ ...edit, password: e.currentTarget.value })} />
+            <PasswordInput label={edit.id ? 'Nowe hasło (opcjonalnie; użytkownik zmieni je przy logowaniu)' : 'Hasło startowe (min. 12 znaków; użytkownik zmieni je przy logowaniu)'} value={edit.password} onChange={(e) => setEdit({ ...edit, password: e.currentTarget.value })} />
+            {edit.id && (
+              <Text size="xs" c="dimmed">
+                Zmiana roli lub dezaktywacja od razu wylogowuje tę osobę z firmy.
+              </Text>
+            )}
             <Button
               onClick={async () => {
                 try {
-                  const body = { ...edit, password: edit.password || null }
+                  const body = { email: edit.email, name: edit.name, role: edit.role, active: edit.active, password: edit.password || null }
                   if (edit.id) await api(`/auth/users/${edit.id}`, { method: 'PUT', body })
                   else await api('/auth/users', { body })
-                  qc.invalidateQueries({ queryKey: ['users'] })
+                  refresh()
                   setEdit(null)
                 } catch (e) {
                   notifyError(e)
@@ -186,6 +241,20 @@ function Users() {
             >
               Zapisz
             </Button>
+            {edit.id && edit.tenant_role !== 'owner' && edit.id !== me.data?.id && (
+              <Group justify="space-between">
+                {isOwner && edit.active ? (
+                  <Button variant="default" onClick={() => transferOwner(edit)}>
+                    Przekaż firmę tej osobie
+                  </Button>
+                ) : (
+                  <span />
+                )}
+                <Button color="red" variant="light" onClick={() => removeMember(edit)}>
+                  Odbierz dostęp do firmy
+                </Button>
+              </Group>
+            )}
           </Stack>
         )}
       </Modal>
@@ -193,17 +262,19 @@ function Users() {
   )
 }
 
-function Account() {
+export function Account() {
   const [f, setF] = useState({ old_password: '', new_password: '' })
+  const qc = useQueryClient()
+  const nav = useNavigate()
   return (
-    <Stack maw={360}>
+    <Stack maw={420}>
       <PasswordInput label="Obecne hasło" value={f.old_password} onChange={(e) => setF({ ...f, old_password: e.currentTarget.value })} />
-      <PasswordInput label="Nowe hasło (min. 10 znaków, litery i cyfry)" value={f.new_password} onChange={(e) => setF({ ...f, new_password: e.currentTarget.value })} />
+      <PasswordInput label="Nowe hasło (min. 12 znaków, nie z listy popularnych haseł)" value={f.new_password} onChange={(e) => setF({ ...f, new_password: e.currentTarget.value })} />
       <Button
+        w="fit-content"
         onClick={async () => {
           try {
-            const r = await api<{ access_token: string }>('/auth/change-password', { body: f })
-            setToken(r.access_token) // pozostałe sesje tego konta zostały wylogowane
+            await api('/auth/change-password', { body: f }) // serwer ustawia tej przeglądarce nową sesję
             notifyOk('Zmieniono hasło. Inne sesje tego konta zostały wylogowane.')
             setF({ old_password: '', new_password: '' })
           } catch (e) {
@@ -212,6 +283,31 @@ function Account() {
         }}
       >
         Zmień hasło
+      </Button>
+      <Title order={5} mt="lg">
+        Sesje
+      </Title>
+      <Text size="sm" c="dimmed">
+        Kończy sesje tego konta na wszystkich urządzeniach i w każdej firmie (np. po zgubieniu telefonu lub laptopa). Trzeba będzie zalogować się ponownie.
+      </Text>
+      <Button
+        w="fit-content"
+        color="red"
+        variant="light"
+        onClick={async () => {
+          if (!window.confirm('Wylogować to konto ze wszystkich urządzeń?')) return
+          try {
+            await api('/auth/logout-all', { method: 'POST' })
+          } catch (e) {
+            notifyError(e)
+            return
+          }
+          clearSession()
+          qc.clear()
+          nav('/login')
+        }}
+      >
+        Wyloguj wszędzie
       </Button>
     </Stack>
   )
@@ -251,8 +347,8 @@ function Backup() {
 }
 
 export default function Settings() {
-  const me = useMe()
-  const isAdmin = me.data?.role === 'admin'
+  const isAdmin = useIsAdmin()
+  const costs = useCanSeeCosts()
   return (
     <Stack>
       <Title order={2}>Ustawienia</Title>
@@ -260,16 +356,18 @@ export default function Settings() {
         <Tabs defaultValue="company">
           <Tabs.List mb="md">
             <Tabs.Tab value="company">Firma i oferty</Tabs.Tab>
-            <Tabs.Tab value="users">Użytkownicy</Tabs.Tab>
+            {costs && <Tabs.Tab value="users">Użytkownicy</Tabs.Tab>}
             <Tabs.Tab value="account">Moje konto</Tabs.Tab>
             {isAdmin && <Tabs.Tab value="backup">Kopie zapasowe i dziennik</Tabs.Tab>}
           </Tabs.List>
           <Tabs.Panel value="company">
             <Company isAdmin={isAdmin} />
           </Tabs.Panel>
-          <Tabs.Panel value="users">
-            <Users />
-          </Tabs.Panel>
+          {costs && (
+            <Tabs.Panel value="users">
+              <Users />
+            </Tabs.Panel>
+          )}
           <Tabs.Panel value="account">
             <Account />
           </Tabs.Panel>

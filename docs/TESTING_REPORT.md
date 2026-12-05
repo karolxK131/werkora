@@ -173,6 +173,27 @@ z uzasadnieniem: klucz w obrębie własnej firmy, format eksportu). Testy mutacy
 5 z 10 testów RLS pada; cofnięcie poprawki `client_id` i filtra eksportu → 3 testy izolacji padają; test „sam
 RLS bez filtra ORM” uruchomiony bez RLS → pada (pokazuje dane firmy A). Testy złote i referencyjne bez zmian.
 
+## 9. Etap 4a – role, sesje, hasła (2026-12-05, gałąź `etap-4`)
+
+| Wariant | Wynik lokalnie (b7f4f84) |
+|---|---|
+| SQLite | 633 passed, 25 skipped |
+| PostgreSQL 18 | 646 passed, 12 skipped |
+| PostgreSQL 18 + RLS (rola `wyceny_app`) | 647 passed, 11 skipped |
+| Frontend (Vitest) | 18 passed; lint 0 błędów; build OK |
+
+Nowe: `test_permissions.py` (374 przypadki trasa × rola, lista tras z aplikacji – nowa trasa bez
+uprawnienia lub bez wpisu dla employee = błąd), `test_sessions.py` (10), `test_members.py` (5),
+`test_passwords.py` (12), `src/roles.test.tsx` (7). Mutacje: usunięcie pola z allowlisty / dodanie pola
+kosztowego → test macierzy pada; wylogowanie bez usunięcia sesji → `test_sessions` pada.
+
+Test w przeglądarce (Playwright, dane DEMO, konto Pracownika): przed poprawkami 3 ekrany przestawały się
+renderować (edytor projektu, materiały, ustawienia), bo serwer już nie wysyłał pól kosztowych – naprawione
+(osobny podgląd projektu). Ten sam przegląd ujawnił, że `/api/assemblies` przepuszczał koszt jednostkowy
+sprzętu (trasa była oznaczona „bez kosztów z definicji”) – dodana lista pól i dane testowe ze sprzętem,
+test najpierw padł, po poprawce przechodzi. Sprawdzono też: cookie niewidoczne dla skryptu, zapis bez CSRF
+= 403, po odebraniu dostępu sesja Pracownika = 401, „Wyloguj wszędzie” wraca do logowania.
+
 ## 4. Czego nie testowano
 
 - Uruchomienia nowego `start.bat` na Windows – czeka na test Karola (paczka `wyceny-etap1-aktualizacja.zip`; uwaga: paczka sprzed przeglądu końcowego, nowa paczka po akceptacji zmian).

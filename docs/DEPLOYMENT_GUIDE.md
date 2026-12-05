@@ -78,6 +78,21 @@ W produkcji aplikacja nie wystartuje na roli SUPERUSER/BYPASSRLS ani przy tabeli
 Programista z `docker-compose.dev.yml` (rola `wyceny` = superużytkownik) zobaczy ostrzeżenie w logu –
 pełny wariant z RLS: ustaw oba adresy jak wyżej (testy przechodzą wtedy w trybie RLS, jak w CI).
 
+## 2c. Konta i sesje (od etapu 4a)
+
+- Sesja jest w cookie `HttpOnly`; w produkcji (`APP_ENV=production`) cookie ma `Secure`, więc aplikacja musi
+  działać przez HTTPS (lokalnie `http://localhost` działa w trybie development).
+- Po aktualizacji do 4a **każdy loguje się ponownie** (stare tokeny w przeglądarce nie działają).
+- Hasło min. 12 znaków; 5 błędnych prób w minucie blokuje konto na minutę (20 na adres IP).
+- Operator (gdy nikt nie może się zalogować):
+
+```bash
+python -m app.passwords unlock --email osoba@firma.pl                 # zdjęcie blokady prób
+python -m app.passwords reset --email osoba@firma.pl --password-file /bezpieczne/miejsce/haslo.txt
+```
+
+  Reset generuje hasło do pliku, wymusza jego zmianę przy logowaniu i kończy sesje konta.
+
 ## 3. Wariant B – serwer z PostgreSQL (procedura docelowa, etap 6)
 
 1. Kopia/punkt odtworzenia: potwierdź, że archiwizacja WAL działa i ostatnia kopia bazowa przeszła
@@ -132,5 +147,6 @@ albo kolejna sesja z odpowiednimi uprawnieniami. Stan 0.1.0 = commit `47f0388` n
 | Obraz Docker aplikacji, Caddy z HTTPS | E6-01, E6-02 |
 | PostgreSQL z PITR (WAL), test odtworzenia | E6-03 (wymagania: BACKUP_AND_RECOVERY §3) |
 | Logi, monitoring, alerty | E6-04 |
-| Limit prób logowania, sesje po stronie serwera | E4 / E7 (M-14) |
+| Limit prób logowania, sesje po stronie serwera | zrobione w 4a (E4-01, E4-03a) |
+| Wysyłka e-maili (EmailLabs), domena z SPF/DKIM/DMARC | E4-08 (4b) |
 | Wdrażanie firm (onboarding) | E3, E4-02 |

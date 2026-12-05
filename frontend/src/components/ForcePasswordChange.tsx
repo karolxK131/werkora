@@ -1,7 +1,7 @@
 import { Alert, Button, Center, Paper, PasswordInput, Stack, Text, Title } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api, setToken } from '../api'
+import { api, logout } from '../api'
 
 // Wymuszona zmiana hasła (E1-05): hasło startowe, znane hasło domyślne lub reset przez administratora.
 // Do czasu zmiany serwer odrzuca wszystkie inne operacje (403).
@@ -20,10 +20,8 @@ export default function ForcePasswordChange({ email }: { email: string }) {
     }
     setLoading(true)
     try {
-      const r = await api<{ access_token: string }>('/auth/change-password', {
-        body: { old_password: f.old_password, new_password: f.new_password },
-      })
-      setToken(r.access_token) // poprzednie sesje są unieważniane po zmianie hasła
+      // serwer kończy wszystkie sesje konta i ustawia tej przeglądarce nową (cookie)
+      await api('/auth/change-password', { body: { old_password: f.old_password, new_password: f.new_password } })
       await qc.invalidateQueries()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -40,7 +38,7 @@ export default function ForcePasswordChange({ email }: { email: string }) {
             <Title order={3}>Ustaw nowe hasło</Title>
             <Text size="sm" c="dimmed">
               Konto {email} używa hasła startowego lub hasła ustawionego przez administratora. Przed dalszą pracą ustaw
-              własne hasło: co najmniej 10 znaków, litery i cyfry lub znaki specjalne.
+              własne hasło: co najmniej 12 znaków, litery i cyfry lub znaki specjalne.
             </Text>
             {error && <Alert color="red">{error}</Alert>}
             <PasswordInput label="Obecne hasło" required value={f.old_password} onChange={(e) => setF({ ...f, old_password: e.currentTarget.value })} />
@@ -51,8 +49,8 @@ export default function ForcePasswordChange({ email }: { email: string }) {
             </Button>
             <Button
               variant="subtle"
-              onClick={() => {
-                setToken(null)
+              onClick={async () => {
+                await logout()
                 qc.clear()
                 window.location.href = '/login'
               }}

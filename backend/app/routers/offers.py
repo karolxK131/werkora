@@ -245,6 +245,8 @@ def backup(user: User = Depends(admin), db: Session = Depends(get_db)):
     scoped = {Tenant: Tenant.id == tid, TenantMember: TenantMember.tenant_id == tid, User: User.id.in_(member_ids)}
     mappers = {m.local_table.name: m for m in Base.registry.mappers}
     for table in Base.metadata.sorted_tables:
+        if table.name in ("user_sessions", "login_attempts"):
+            continue  # sesje i próby logowania (dane bezpieczeństwa) nigdy nie trafiają do eksportu
         cls = mappers[table.name].class_
         q = select(cls)
         if cls in scoped:

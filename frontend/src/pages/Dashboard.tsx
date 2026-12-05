@@ -3,6 +3,7 @@ import { Alert, Badge, Button, Card, Group, Loader, SimpleGrid, Stack, Table, Te
 import { IconPlus } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
+import { useCanEdit, useCanSeeCosts } from '../App'
 import { STATUS, api, fmtDate, fmtMoney } from '../api'
 
 function Kpi({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
@@ -25,6 +26,8 @@ function Kpi({ label, value, hint }: { label: string; value: string | number; hi
 
 export default function Dashboard() {
   const nav = useNavigate()
+  const costs = useCanSeeCosts()
+  const canEdit = useCanEdit()
   const { data, isLoading } = useQuery({ queryKey: ['dashboard'], queryFn: () => api('/dashboard') })
   if (isLoading || !data) return <Loader />
   // Serwer liczy sumy tylko w walucie raportowej (H-03); projekty w innych walutach są pomijane i zliczane osobno.
@@ -39,9 +42,11 @@ export default function Dashboard() {
     <Stack>
       <Group justify="space-between">
         <Title order={2}>Panel główny</Title>
-        <Button leftSection={<IconPlus size={16} />} onClick={() => nav('/projekty?nowy=1')}>
-          Nowa wycena
-        </Button>
+        {canEdit && (
+          <Button leftSection={<IconPlus size={16} />} onClick={() => nav('/projekty?nowy=1')}>
+            Nowa wycena
+          </Button>
+        )}
       </Group>
       {data.excluded_other_currency > 0 && (
         <Alert color="gray">
@@ -59,8 +64,8 @@ export default function Dashboard() {
       <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }}>
         <Kpi label="Wartość przygotowanych ofert (netto)" value={fmtMoney(data.offers_value, cur)} />
         <Kpi label="Wartość zaakceptowanych zleceń" value={fmtMoney(data.accepted_value, cur)} />
-        <Kpi label="Szacowany przychód" value={fmtMoney(data.estimated_revenue, cur)} hint={data.note} />
-        <Kpi label="Szacowana marża" value={fmtMoney(data.estimated_margin, cur)} />
+        {costs && <Kpi label="Szacowany przychód" value={fmtMoney(data.estimated_revenue, cur)} hint={data.note} />}
+        {costs && <Kpi label="Szacowana marża" value={fmtMoney(data.estimated_margin, cur)} />}
       </SimpleGrid>
       <SimpleGrid cols={{ base: 1, md: 3 }}>
         <Card withBorder style={{ gridColumn: 'span 2' }}>

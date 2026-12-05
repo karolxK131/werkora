@@ -228,7 +228,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Inicjalizacja bazy (katalog, administrator, opcjonalnie DEMO)")
     ap.add_argument("--admin-email", required=True)
     g = ap.add_mutually_exclusive_group(required=True)
-    g.add_argument("--admin-password", help="hasło administratora (min. 10 znaków)")
+    g.add_argument("--admin-password", help="hasło administratora (min. 12 znaków)")
     g.add_argument("--generate-password", action="store_true",
                    help="wygeneruj losowe hasło startowe; zmiana wymuszana przy pierwszym logowaniu")
     ap.add_argument("--password-file", help="zapisz wygenerowane hasło do pliku (poza repozytorium)")
@@ -247,7 +247,7 @@ def main() -> None:
             raise SystemExit("W produkcji podaj prawdziwy adres administratora (nie example.com).")
         if a.admin_password:
             raise SystemExit("W produkcji użyj --generate-password (hasło startowe z wymuszoną zmianą).")
-    if a.admin_password and (problem := password_problem(a.admin_password)):
+    if a.admin_password and (problem := password_problem(a.admin_password, a.admin_email)):
         raise SystemExit(problem)
     password = a.admin_password or generate_password()
     from .tenants import create_tenant

@@ -1,22 +1,39 @@
 import { notifications } from '@mantine/notifications'
 
-const TOKEN_KEY = 'wyceny_token'
+// Etap 4a (E4-01): sesja w cookie HttpOnly ustawianym przez serwer – skrypty strony nie widzą tokenu.
+// Cookie „wyceny_csrf” (czytelne) służy jako znacznik zalogowania i token CSRF dla zapisów.
+const CSRF_COOKIE = 'wyceny_csrf'
 
-export function getToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY)
-  } catch {
-    return null
-  }
+export function csrfToken(): string | null {
+  const m = document.cookie.split('; ').find((c) => c.startsWith(`${CSRF_COOKIE}=`))
+  return m ? decodeURIComponent(m.slice(CSRF_COOKIE.length + 1)) : null
 }
 
-export function setToken(t: string | null) {
+/** Czy przeglądarka ma (prawdopodobnie) aktywną sesję. Ostatecznie decyduje serwer (401 → logowanie). */
+export function isLoggedIn(): boolean {
+  return !!csrfToken()
+}
+
+/** Czyści znacznik sesji po stronie przeglądarki (cookie sesji usuwa serwer przy wylogowaniu). */
+export function clearSession() {
+  document.cookie = `${CSRF_COOKIE}=; Max-Age=0; path=/`
+}
+
+/** Wylogowanie: sesja usuwana na serwerze, potem w przeglądarce. */
+export async function logout() {
   try {
-    if (t) localStorage.setItem(TOKEN_KEY, t)
-    else localStorage.removeItem(TOKEN_KEY)
+    await api('/auth/logout', { method: 'POST' })
   } catch {
-    /* brak dostępu do pamięci przeglądarki */
+    /* sesja mogła już wygasnąć */
   }
+  clearSession()
+}
+
+function authHeaders(method: string): Record<string, string> {
+  const headers: Record<string, string> = {}
+  const t = csrfToken()
+  if (t && !['GET', 'HEAD', 'OPTIONS'].includes(method)) headers['X-CSRF-Token'] = t
+  return headers
 }
 
 export class ApiError extends Error {
@@ -36,18 +53,15 @@ function detail(body: any): string {
 }
 
 export async function api<T = any>(path: string, opts: { method?: string; body?: any; form?: FormData } = {}): Promise<T> {
-  const headers: Record<string, string> = {}
-  const t = getToken()
-  if (t) headers.Authorization = `Bearer ${t}`
   let body: BodyInit | undefined
   if (opts.form) body = opts.form
-  else if (opts.body !== undefined) {
-    headers['Content-Type'] = 'application/json'
-    body = JSON.stringify(opts.body)
-  }
-  const r = await fetch(`/api${path}`, { method: opts.method || (body ? 'POST' : 'GET'), headers, body })
-  if (r.status === 401 && !path.startsWith('/auth/login')) {
-    setToken(null)
+  else if (opts.body !== undefined) body = JSON.stringify(opts.body)
+  const method = opts.method || (body ? 'POST' : 'GET')
+  const headers = authHeaders(method)
+  if (opts.body !== undefined && !opts.form) headers['Content-Type'] = 'application/json'
+  const r = await fetch(`/api${path}`, { method, headers, body, credentials: 'same-origin' })
+  if (r.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/logout')) {
+    clearSession()
     window.location.href = '/login'
     throw new ApiError(401, 'Sesja wygasła')
   }
@@ -66,14 +80,14 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
 
 /** Pobranie pliku (PDF, XLSX, CSV) z zachowaniem autoryzacji. */
 export async function download(path: string, opts: { method?: string; body?: any } = {}) {
-  const headers: Record<string, string> = {}
-  const t = getToken()
-  if (t) headers.Authorization = `Bearer ${t}`
+  const method = opts.method || 'GET'
+  const headers = authHeaders(method)
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
   const r = await fetch(`/api${path}`, {
-    method: opts.method || 'GET',
+    method,
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    credentials: 'same-origin',
   })
   if (!r.ok) {
     let b: any = null
