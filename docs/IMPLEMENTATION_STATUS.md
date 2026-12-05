@@ -1,13 +1,13 @@
 # IMPLEMENTATION_STATUS – stan realizacji
 
-Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 15:00**.
+Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 16:30** (przegląd końcowy etapu 1).
 
 ## Stan etapów
 
 | Etap | Status | Uwagi |
 |---|---|---|
 | 0. Audyt techniczny | **zakończony**, decyzje D-01…D-14 udzielone | dokumenty w `docs/` |
-| 1. Stabilizacja MVP | **wykonany, czeka na akceptację Karola** | gałąź `etap-1`, 15 z 16 zadań DONE; E1-10b czeka na kosztorysy Karola |
+| 1. Stabilizacja MVP | **wykonany + przegląd końcowy; czeka na test start.bat i akceptację Karola** | gałąź `etap-1` (nie scalona); E1-10b czeka na kosztorysy |
 | 2. SQLite → PostgreSQL | nie rozpoczęty | |
 | 3. Multi-tenancy | nie rozpoczęty | |
 | 4. System użytkowników | nie rozpoczęty | |
@@ -15,6 +15,47 @@ Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 15:00**.
 | 6. Infrastruktura produkcyjna | nie rozpoczęty | |
 | 7. Bezpieczeństwo i RODO | nie rozpoczęty | |
 | 8. Płatności i administracja SaaS | nie rozpoczęty | |
+
+## Przegląd końcowy etapu 1 (2026-12-05 16:30)
+
+**1. Co zweryfikowano:** bezpieczeństwo migracji przy starcie (wniosek: dobre lokalnie, niebezpieczne
+jako wzór dla produkcji – rozdzielone); konto początkowe (hasło trafiało do `start.log` – poprawione;
+brak unieważniania sesji – poprawione); kopie SQLite (rzeczywiste ćwiczenie odtworzenia); parser `.env`
+(brak komentarzy w linii, `export`, ciche ignorowanie błędnych linii – poprawione); pokrycie przepływów
+testami; GitHub (prywatność, `.gitignore`, historia, CI, ochrona `main`); strategia bazy produkcyjnej
+(D-07 b); ekspozycja danych kosztowych w 36 trasach GET (pod rolę Employee).
+
+**2. Co poprawiono:** `python -m app.migrate` (osobny krok, jedna głowa migracji, odmowa przy
+nieznanej wersji bazy, blokada równoczesnych migracji: PostgreSQL advisory lock / SQLite plik,
+kopia przed migracją); aplikacja tylko sprawdza schemat (`SCHEMA_CHECK`, `strict` w produkcji),
+`/api/health` sprawdza bazę i schemat; `users.token_version` – zmiana/reset hasła, dezaktywacja
+i zmiana roli unieważniają tokeny; hasło startowe tylko w pliku, plik usuwany po zmianie hasła;
+utwardzony parser `.env`; blokady produkcyjne w `app.seed` (D-07 b); struktura i szablon XLSX
+kosztorysów referencyjnych; skrypt ćwiczenia odtworzenia; test przepływu E2E przez API.
+Nowe dokumenty: BACKUP_AND_RECOVERY.md, EMPLOYEE_ROLE_SECURITY_SPEC.md, docs/reference-cases/.
+
+**3. Jakie testy wykonano:** pełny pytest, Vitest, migracje w górę/w dół + `alembic check`, test
+aktualizacji bazy 0.1.0, ćwiczenie odtworzenia z uruchomieniem aplikacji, symulacja `start.bat`,
+skan historii Git pod kątem sekretów, inwentaryzacja tras GET, CI.
+
+**4. Wyniki:** backend 129 passed / 1 skipped (kosztorysy Karola), pokrycie 85%; frontend 7/7;
+testy złote bez zmian co do grosza; ćwiczenie odtworzenia – wszystkie kroki OK; `pip-audit`
+i `npm audit` – 0; w historii Git brak sekretów; CI zielone.
+
+**5. Pozostałe problemy:** viewer/Employee nadal widzi koszty w edytorze, API i XLSX (etap 4, spec.
+gotowa); limit prób logowania i sesje w cookie HttpOnly (etap 4/7); H-01 PDF z bieżących danych firmy
+(etap 5); H-05 VAT per pozycja (etap 5); M-01 narzuty kosztowe przy cenach stałych – **bez zmian, czeka
+na decyzję Karola**; ochrona `main` niedostępna na darmowym planie GitHub; tagów nie da się wysłać
+z tej sesji; blokada migracji PostgreSQL nieprzetestowana na PostgreSQL; `start.bat` nieuruchomiony
+na Windows.
+
+**6. Warunki akceptacji etapu 1:** (a) test nowego `start.bat` na komputerze Karola (nowa paczka po
+przeglądzie); (b) decyzja w sprawie ochrony `main` (GitHub Pro) albo akceptacja procesu „tylko gałęzie
++ akceptacja”. Po akceptacji: scalenie `etap-1` → `main`, wersja 0.2.0.
+
+**7. Do kolejnych etapów:** E1-10b kosztorysy referencyjne (zalecane przed etapem 2), testy E2E
+w przeglądarce (etap 4–5), wdrożenie roli Employee (etap 4), PITR i automatyczne testy odtworzenia
+(etap 6), limit logowania i sesje serwerowe (etap 4/7), M-01 (po decyzji Karola).
 
 ## Raport z etapu 1 (2026-12-05)
 

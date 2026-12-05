@@ -22,6 +22,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 - Rozbicie kosztów w ofercie tylko dla administratora i kosztorysanta (H-02).
 - react-router-dom 6.30 → 7.18.7 (M-20).
 
+#### Przegląd końcowy etapu 1
+- Migracje jako osobny krok: `python -m app.migrate` (status/check/upgrade, jedna głowa, odmowa przy nieznanej wersji bazy, blokada równoczesnych migracji, kopia SQLite przed migracją). Aplikacja nie migruje, tylko sprawdza schemat (`SCHEMA_CHECK`); `/api/health` sprawdza bazę i schemat.
+- Unieważnianie sesji (`users.token_version`, migracja `c87f11fb4c82`) po zmianie/resecie hasła, dezaktywacji i zmianie roli; zmiana hasła zwraca nowy token.
+- Hasło startowe nie trafia do `start.log`; plik z hasłem usuwany po zmianie hasła.
+- Parser `.env`: `export`, komentarze w linii, cudzysłowy, błędy z numerem linii.
+- Produkcja (D-07 b): `app.seed` odmawia danych DEMO, adresów example.com i stałego hasła.
+- Kosztorysy referencyjne: format, szablon XLSX, konwersja, raport różnic (`tests/reference`, `docs/reference-cases`).
+- Ćwiczenie odtworzenia kopii (`docs/audit/backup_restore_drill.py`), test przepływu E2E przez API.
+- Dokumenty: BACKUP_AND_RECOVERY, EMPLOYEE_ROLE_SECURITY_SPEC; aktualizacja DEPLOYMENT_GUIDE, MIGRATION_PLAN, SECURITY_REPORT, TESTING_REPORT.
+
 Algorytmy kalkulacji bez zmian (testy złote co do grosza).
 
 ### Dodano (dokumentacja, 2026-12-05)

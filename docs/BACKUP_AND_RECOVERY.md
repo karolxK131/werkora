@@ -1,0 +1,84 @@
+# BACKUP_AND_RECOVERY – kopie zapasowe i odtwarzanie
+
+Stan: przegląd końcowy etapu 1 (2026-12-05). §1–2 – działa dziś (SQLite). §3 – wymagania dla
+produkcyjnego PostgreSQL (D-08), wdrożenie w etapie 6 (E6-03).
+
+## 1. SQLite (instalacja lokalna) – mechanizm
+
+`python -m app.backup` (z katalogu `backend`):
+
+| Polecenie | Działanie |
+|---|---|
+| `create [--reason X]` | spójna kopia przez API kopii SQLite (działa także przy uruchomionej aplikacji), `PRAGMA integrity_check`, manifest `.json`: SHA-256, wersja schematu, liczby wierszy wszystkich tabel, sumy netto/brutto każdego projektu |
+| `verify PLIK` | SHA-256 = manifest, integralność, zgodność schematu/liczb wierszy/sum z manifestem |
+| `restore PLIK --yes` | najpierw `verify`; kopia bezpieczeństwa bieżącej bazy („przed-odtworzeniem”); podmiana pliku; porównanie odtworzonej bazy z manifestem |
+| `list` | lista kopii z liczbą projektów i informacją o manifeście |
+
+Automatycznie: `start.bat` robi kopię przy każdym starcie (przed migracjami). Rotacja usuwa tylko
+najstarsze kopie `start` ponad `BACKUP_KEEP` (domyślnie 30); kopie ręczne, „przed-migracja”
+i „przed-odtworzeniem” nie są usuwane automatycznie.
+
+Ograniczenie: kopie leżą na tym samym dysku (`backend\backups`). Zalecenie dla instalacji lokalnej:
+raz w tygodniu skopiować najnowszy plik `.db` + `.json` na inny nośnik lub do chmury.
+
+## 2. Ćwiczenie odtworzenia – wynik (2026-12-05)
+
+Skrypt: `docs/audit/backup_restore_drill.py` (do powtarzania, np. raz w miesiącu i po każdej
+aktualizacji). Baza testowa: baza utworzona kodem 0.1.0 z danymi DEMO, zaktualizowana migracjami
+etapu 1, z jedną ofertą PDF.
+
+| Krok | Wynik |
+|---|---|
+| 1. Kopia | OK – `wyceny-20261205-151055-cwiczenie.db`, 1 projekt, schemat `c87f11fb4c82` |
+| 2. Weryfikacja integralności | OK – SHA-256, `integrity_check`, liczby wierszy i sumy zgodne z manifestem |
+| 3. Odtworzenie w osobnej lokalizacji | OK – osobny katalog, baza źródłowa nienaruszona |
+| 4. Aplikacja na odtworzonej bazie (`SCHEMA_CHECK=strict`) | OK – `/api/health`: `{"ok":true,"db":true,"schema":"current"}` |
+| 5a. Logowanie | OK |
+| 5b. Lista projektów | OK – 1 projekt |
+| 5c. Kosztorysy: przeliczenie silnikiem = zapisane sumy | OK – wszystkie zgodne (27 725,08 PLN netto) |
+| 5d. Eksport XLSX | OK – 18 444 B |
+| 5e. Ponowne pobranie oferty PDF | OK – 49 505 B |
+
+Testy automatyczne tego samego mechanizmu: `tests/test_backup.py` (kopia → zniszczenie danych →
+odtworzenie = identyczny stan; uszkodzona kopia, brak manifestu, rotacja), `tests/test_upgrade.py`
+(kopia sprzed migracji przywraca stan 0.1.0), `tests/test_migrate.py`.
+
+Nie wykonano jeszcze: ćwiczenia na Windows i na prawdziwej bazie Karola (czeka na jego test
+`start.bat`).
+
+## 3. PostgreSQL – wymagania PITR/WAL (D-08: RPO ≤ 15 min, RTO ≤ 4 h)
+
+### 3.1 RPO ≤ 15 minut
+- Ciągła archiwizacja WAL (`archive_mode=on`) narzędziem pgBackRest albo WAL-G do magazynu S3
+  w UE, **u innego dostawcy lub w innym regionie** niż serwer bazy.
+- `archive_timeout = 60 s` – nawet przy małym ruchu WAL trafia do archiwum co minutę.
+- Alarm, gdy ostatni zarchiwizowany WAL jest starszy niż 5 minut albo `pg_stat_archiver` ma błędy.
+- Opcjonalnie (po pilotażu): replika strumieniowa w innej strefie – skraca RTO, nie zastępuje PITR.
+
+### 3.2 RTO ≤ 4 godziny
+- Kopia bazowa pełna co tydzień + różnicowa codziennie; okno PITR co najmniej 14 dni, retencja 30 dni.
+- Instrukcja odtworzenia (runbook) z poleceniami, nazwami zasobów i osobami; cel wewnętrzny: odtworzenie
+  w ≤ 2 h, żeby zostało 2 h zapasu na diagnozę i przełączenie.
+- Infrastruktura jako kod (Docker Compose + skrypt), żeby nowy serwer powstał w < 1 h.
+
+### 3.3 Weryfikacja i testy odtworzenia
+- `data_checksums` włączone przy inicjalizacji klastra; `pgbackrest verify` po każdej kopii bazowej.
+- Automatyczny test odtworzenia co tydzień na serwerze testowym: PITR do losowego punktu z ostatnich
+  24 h → `python -m app.migrate --check` → kontrole: liczby wierszy, sumy projektów per firma,
+  przeliczenie silnikiem próbki projektów = zapisane sumy (ten sam zestaw co §2). Wynik i **zmierzony
+  czas** zapisywane; przekroczenie 2 h = alarm.
+- Ręczne ćwiczenie pełnej awarii raz na kwartał (nowy serwer od zera).
+
+### 3.4 Bezpieczeństwo kopii
+- Szyfrowanie repozytorium kopii (pgBackRest `repo-cipher-type`), klucz poza serwerem bazy.
+- Osobne poświadczenia tylko do zapisu kopii; usuwanie kopii tylko przez retencję; blokada obiektów
+  (object lock) na magazynie, jeśli dostawca ją oferuje.
+- Dane w UE (RODO); umowa powierzenia z dostawcą magazynu.
+
+### 3.5 Kopie logiczne
+- Codzienny `pg_dump` (format custom) z retencją 14 dni – do odtworzenia pojedynczej firmy
+  i wglądu; nie zastępuje PITR. Procedura odtworzenia jednej firmy w modelu wielofirmowym – etap 3.
+
+### 3.6 Przed każdą migracją produkcyjną
+- Potwierdzenie działania archiwizacji WAL i znacznik czasu „sprzed migracji” w dzienniku wdrożenia
+  (punkt docelowy PITR, DEPLOYMENT_GUIDE §3).

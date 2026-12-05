@@ -1,65 +1,88 @@
-# DEPLOYMENT_GUIDE – instalacja, aktualizacja, kopie
+# DEPLOYMENT_GUIDE – instalacja, aktualizacja, migracje, wycofanie
 
-Stan: MVP 0.1.0, 2026-12-05. Opisuje **to, co dziś działa**, oraz jasno oznacza, czego jeszcze brakuje. Produkcyjne wdrożenie serwerowe nie jest jeszcze przygotowane (PRODUCT_ROADMAP etap 6, TARGET_ARCHITECTURE §5).
+Stan: etap 1 (gałąź `etap-1`), 2026-12-05. Opisuje to, co działa dziś, i wyraźnie oznacza, czego
+jeszcze brakuje. Wdrożenie produkcyjne (serwer, HTTPS, PITR) to etap 6.
 
-## 1. Wariant A – komputer z Windows, SQLite (obecna instalacja Karola)
+## 1. Zasada: migracje to osobny krok wdrożenia
 
-**Wymagania:** Windows 10/11, Python 3.12 (skrypt instaluje go przez `winget`, jeśli brak). Domyślny Python 3.15 nie ma gotowych pakietów dla części zależności, dlatego skrypt wymusza `py -3.12`. Node.js nie jest potrzebny, jeśli paczka zawiera zbudowany frontend (`frontend\dist`).
+- Aplikacja (`uvicorn app.main:app`) **nigdy nie zmienia schematu bazy**. Przy starcie tylko sprawdza
+  zgodność schematu z kodem (`SCHEMA_CHECK`): `strict` (domyślnie w produkcji) – odmowa startu przy
+  niezgodności; `warn` (lokalnie) – ostrzeżenie w logu. `/api/health` zwraca 503, gdy baza jest
+  niedostępna albo schemat nieaktualny.
+- Schemat zmienia wyłącznie `python -m app.migrate`:
+  - `--status` / `--check` (kod 3 = są migracje do wykonania) – bez zmian w bazie,
+  - bez opcji: kopia (SQLite) → blokada → `alembic upgrade head` → sprawdzenie, że nic nie zostało.
+- Kolejność: dokładnie jedna gałąź migracji (jedna „głowa”); dwie gałęzie zatrzymują wdrożenie.
+  Baza w wersji nieznanej kodowi (np. po cofnięciu kodu) – odmowa z komunikatem.
+- Równoczesne migracje: PostgreSQL – `pg_advisory_xact_lock` w `migrations/env.py` (działa także dla
+  ręcznego `alembic upgrade`); SQLite – plik `wyceny.db.migrate.lock`.
+- Migracje muszą być wstecznie zgodne z poprzednią wersją kodu przez jedno wydanie
+  (expand → wdrożenie kodu → contract), żeby wycofanie kodu nie wymagało cofania schematu.
+- Każda migracja: test `alembic upgrade` + `downgrade -1` + `alembic check` w CI i test na kopii
+  prawdziwej bazy (dla SQLite: `tests/test_upgrade.py` na bazie z wersji 0.1.0).
 
-**Instalacja:**
-1. Rozpakuj `wyceny-uruchom.zip`, np. do `C:\Users\<użytkownik>\Documents\wyceny`.
-2. Uruchom `start.bat`. Skrypt tworzy środowisko `backend\.venv`, instaluje pakiety (log: `backend\start.log`), a przy pierwszym uruchomieniu tworzy bazę `backend\wyceny.db` z danymi DEMO.
-3. Otwórz `http://localhost:8000`.
+## 2. Wariant A – Windows, SQLite (instalacja lokalna Karola)
 
-**Uwagi bezpieczeństwa (do czasu zadania E1-05):**
-- Skrypt ustawia stały `SECRET_KEY` i konto `admin@example.com` / `Admin12345`. Zmień hasło od razu po pierwszym logowaniu (Ustawienia → Użytkownicy lub zmiana hasła).
-- Serwer nasłuchuje tylko na `127.0.0.1`. **Nie zmieniaj tego na `0.0.0.0`**, dopóki nie zostaną zrobione zadania E1-05, E1-06 i E4-01 (MASTER_AUDIT H-04, H-02, M-14).
+`start.bat` przy każdym starcie: pakiety → `backend\.env` z losowym `SECRET_KEY` (jeśli brak) →
+kopia bazy `python -m app.backup create --reason start` (błąd = stop) → `python -m app.migrate` →
+przy pierwszym starcie konto `admin@example.com` z losowym hasłem startowym (tylko w oknie i w pliku
+`backend\pierwsze-logowanie.txt`, nie w `start.log`; plik usuwany po zmianie hasła) → serwer
+na `127.0.0.1:8000`.
 
-### Kopia zapasowa (stan obecny – ręcznie)
+To wygodny tryb lokalny: jeden użytkownik, jeden proces, kopia przed każdą zmianą. **Nie jest** wzorem
+dla produkcji (tam migracja jest osobnym zadaniem przed uruchomieniem nowej wersji).
 
-Do czasu zadania E1-03 (`backup.bat`):
-1. Zamknij okno `start.bat` (zatrzymuje serwer).
-2. Skopiuj plik `backend\wyceny.db` w bezpieczne miejsce (inny dysk, chmura), z datą w nazwie, np. `wyceny_2026-12-05.db`.
-3. Odtworzenie: zatrzymaj serwer, podmień `backend\wyceny.db` na kopię, uruchom `start.bat`.
+**Aktualizacja:** zamknij program → rozpakuj nową wersję na starą (baza i `.env` nie są w paczce) →
+`start.bat`. **Wycofanie:** zamknij program → rozpakuj poprzednią paczkę → przywróć kopię sprzed
+aktualizacji: `python -m app.backup restore backups\wyceny-…-start.db --yes` → `start.bat`.
 
-Eksport z panelu (Ustawienia → Kopia zapasowa) to plik JSON **bez logo i haseł**, którego **nie da się wczytać z powrotem** do programu. Traktuj go jako eksport danych, nie jako kopię.
+Serwer nasłuchuje tylko na `127.0.0.1`. Nie zmieniaj na `0.0.0.0` przed etapem 4/6 (M-14, HTTPS).
 
-### Aktualizacja (stan obecny – ręcznie)
+## 3. Wariant B – serwer z PostgreSQL (procedura docelowa, etap 6)
 
-`start.bat` uruchamia migracje tylko przy pierwszym starcie (MASTER_AUDIT C-03). Do czasu zadania E1-04:
-1. Zatrzymaj serwer i zrób kopię `backend\wyceny.db` (jak wyżej).
-2. Podmień pliki programu, **zachowując** `backend\wyceny.db`.
-3. W katalogu `backend` uruchom: `.venv\Scripts\python.exe -m pip install -r requirements.txt`, potem `.venv\Scripts\python.exe -m alembic upgrade head`.
-4. Uruchom `start.bat` i sprawdź, czy sumy kilku projektów są takie jak przed aktualizacją.
-5. Wycofanie: przywróć poprzednie pliki programu i kopię bazy.
+1. Kopia/punkt odtworzenia: potwierdź, że archiwizacja WAL działa i ostatnia kopia bazowa przeszła
+   weryfikację (BACKUP_AND_RECOVERY.md §3).
+2. `python -m app.migrate --check` na nowej wersji (kod 3 = migracje do wykonania).
+3. Zadanie migracji (jednorazowy kontener/job z nowym obrazem): `python -m app.migrate`.
+4. Wdrożenie nowej wersji aplikacji (z `SCHEMA_CHECK=strict` stara wersja nie wystartuje na
+   niezgodnym schemacie, nowa – nie wystartuje przed migracją).
+5. `/api/health` = 200, test dymny (logowanie, projekt, PDF).
+6. Wycofanie: poprzedni obraz aplikacji (migracje są wstecznie zgodne, §1). Gdy migracja uszkodziła
+   dane: PITR do chwili sprzed kroku 3.
 
-## 2. Wariant B – serwer Linux z PostgreSQL (development / przyszła produkcja)
+Produkcja startuje z **pustą** bazą PostgreSQL (D-07 b, MIGRATION_PLAN §0). `app.seed` w produkcji
+odmawia `--demo`, adresów `example.com` i stałego hasła.
 
-Dziś dostępne: `docker-compose.yml` uruchamia **tylko** PostgreSQL 16 (hasło domyślne `wyceny` – tylko do developmentu).
+## 4. GitHub i wydania
 
-```bash
-docker compose up -d
-export DATABASE_URL='postgresql+psycopg://wyceny:wyceny@localhost:5432/wyceny'
-export SECRET_KEY="$(python3 -c 'import secrets;print(secrets.token_urlsafe(48))')"
-cd backend && pip install -r requirements.txt && alembic upgrade head
-python -m app.seed --admin-email admin@firma.pl --admin-password '<silne hasło>'   # bez --demo: bez cen, stawki 0
-cd ../frontend && npm ci && npm run build
-cd ../backend && uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
+Stan (sprawdzony 2026-12-05): repozytorium `karolxK131/wyceny` prywatne; `.env`, `*.db`, `backups/`,
+`pierwsze-logowanie.txt` w `.gitignore`, żaden taki plik nie jest śledzony; w historii brak sekretów
+(skan wzorców kluczy, tokenów i haseł – jedyne trafienie to znany, publiczny klucz z dawnego
+`start.bat`, celowo odrzucany przez konfigurację i opisany w audycie). CI (GitHub Actions) na każdej
+gałęzi: pytest, migracje + `alembic check`, pip-audit, Vitest, oxlint, build, npm audit.
 
-Kopia: `pg_dump -Fc wyceny > wyceny_$(date +%F).dump`, odtworzenie: `pg_restore -d wyceny plik.dump`.
+**Ochrona `main`:** GitHub odmawia jej dla repozytorium prywatnego na darmowym planie („Upgrade to
+GitHub Pro”). Rekomendacja: GitHub Pro (ok. 4 USD/mies.), następnie reguła dla `main`:
+- wymagany pull request (bez bezpośrednich pushy, także dla administratora),
+- wymagane zielone testy: joby `backend` i `frontend`, gałąź aktualna względem `main`,
+- zakaz force-push i usuwania gałęzi, liniowa historia (squash/rebase),
+- 1 zatwierdzenie (Karol) przed scaleniem zmian z etapów.
 
-**Uwaga:** aplikacja nie była testowana na PostgreSQL (MASTER_AUDIT H-07). Brak obrazu Docker aplikacji, HTTPS, monitoringu i automatycznych kopii. Do czasu etapu 6 nie zalecam wystawiania tego wariantu w internecie.
+Do tego czasu zasada procesu: zmiany tylko na gałęziach (`etap-N`), scalenie do `main` dopiero po
+akceptacji etapu przez Karola.
 
-## 3. Czego brakuje do wdrożenia produkcyjnego
+**Wydania i wycofanie kodu:** każde zaakceptowane scalenie do `main` = wersja z tagiem (`v0.2.0` po
+etapie 1) i paczką lokalną. Wycofanie: `git revert` commitu scalającego (bez przepisywania historii)
+albo wdrożenie poprzedniego tagu + przywrócenie kopii bazy, jeśli nowa wersja wykonała migrację.
+Uwaga: wysyłanie tagów z tej sesji jest blokowane przez proxy – tag nada Karol w GitHubie (Releases)
+albo kolejna sesja z odpowiednimi uprawnieniami. Stan 0.1.0 = commit `47f0388` na `main`.
+
+## 5. Czego brakuje do produkcji
 
 | Element | Zadanie |
 |---|---|
-| Automatyczna kopia i odtworzenie (SQLite) | E1-03 |
-| Migracje przy aktualizacji | E1-04 |
-| Losowe sekrety, wymuszenie zmiany hasła | E1-05 |
-| Obraz Docker, reverse proxy z HTTPS | E6-01, E6-02 |
-| Logi, health z bazą, monitoring | E6-04 |
-| Kopie PostgreSQL z retencją i testem odtworzenia | E6-03 |
-| Procedury aktualizacji, odtwarzania, incydentu | E6-06, E7-05 |
-| Wdrażanie kolejnych firm | E3, E4-02 |
+| Obraz Docker aplikacji, Caddy z HTTPS | E6-01, E6-02 |
+| PostgreSQL z PITR (WAL), test odtworzenia | E6-03 (wymagania: BACKUP_AND_RECOVERY §3) |
+| Logi, monitoring, alerty | E6-04 |
+| Limit prób logowania, sesje po stronie serwera | E4 / E7 (M-14) |
+| Wdrażanie firm (onboarding) | E3, E4-02 |

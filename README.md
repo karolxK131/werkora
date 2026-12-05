@@ -14,10 +14,13 @@ Dwuklik `start.bat`. Przy **każdym** starcie skrypt:
 
 1. instaluje pakiety (log: `backend\start.log`),
 2. tworzy `backend\.env` z losowym `SECRET_KEY`, jeśli go nie ma (plik poza repozytorium),
-3. robi kopię zapasową bazy do `backend\backups` (z weryfikacją; przy błędzie kopii nic nie jest aktualizowane),
-4. uruchamia migracje (`alembic upgrade head`),
+3. robi kopię zapasową bazy do `backend\backups` (z weryfikacją; przy błędzie kopii program się nie uruchamia),
+4. aktualizuje schemat bazy osobnym poleceniem `python -m app.migrate` (blokada, kontrola kolejności),
 5. przy pierwszym starcie zakłada konto `admin@example.com` z **losowym hasłem startowym**, wyświetla je i zapisuje
-   w `backend\pierwsze-logowanie.txt`. Program wymusza zmianę hasła przy pierwszym logowaniu.
+   w `backend\pierwsze-logowanie.txt` (nie w logu; plik znika po zmianie hasła). Program wymusza zmianę hasła.
+
+Sama aplikacja nigdy nie zmienia schematu bazy – tylko sprawdza jego zgodność (`SCHEMA_CHECK`).
+W produkcji migracja jest osobnym krokiem wdrożenia: [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md).
 
 Konto zalogowane dawnym hasłem domyślnym z wersji 0.1.0 również musi zmienić hasło przed dalszą pracą.
 
@@ -31,7 +34,7 @@ cp backend/.env.example backend/.env   # uzupełnij SECRET_KEY i DATABASE_URL
 # 2. Backend
 cd backend
 pip install -r requirements.txt
-alembic upgrade head
+python -m app.migrate
 python -m app.seed --admin-email admin@firma.pl --generate-password --demo   # --demo = dane przykładowe
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 

@@ -3,7 +3,7 @@
 Statusy: `TODO` · `IN_PROGRESS` · `TESTING` · `BLOCKED` · `DONE`.
 Zasada: `DONE` tylko po implementacji **i** rzeczywiście wykonanych testach, z wpisem, jak testowano. Dokument jest aktualizowany po każdym zadaniu. Opisy, nakłady i kryteria – PRODUCT_ROADMAP.md (wersja 2, etapy 0–8). Stan etapów – IMPLEMENTATION_STATUS.md.
 
-Ostatnia aktualizacja: 2026-12-05 15:00 (koniec etapu 1, czeka na akceptację Karola).
+Ostatnia aktualizacja: 2026-12-05 16:30 (przegląd końcowy etapu 1, czeka na test start.bat i akceptację Karola).
 
 ## Etap 0 – Audyt techniczny
 
@@ -33,7 +33,29 @@ Ostatnia aktualizacja: 2026-12-05 15:00 (koniec etapu 1, czeka na akceptację Ka
 | E1-13 | Neutralizacja formuł w XLSX/CSV | M-06 | DONE | XLSX: tekst zawsze jako tekst; CSV: apostrof, import go usuwa. `test_export_safety.py` |
 | E1-14 | Ostrzeżenia o brakach cen sprzętu i robocizny | M-02 | DONE | ostrzeżenie silnika dla sprzętu bez ceny; oferta z brakami cen wymaga potwierdzenia. `test_missing_prices.py`, testy złote bez zmian |
 | E1-15 | Porządki w duplikatach, GET bez zapisu | L-05, M-16 | DONE | GET bez INSERT/UPDATE/DELETE (sprawdzane nasłuchem SQL), „Nowy z projektu” = ustawienia jak „Duplikuj”. `test_cleanup.py` |
-| E1-16 | Vitest + pierwsze testy frontendu, React Router 7 | H-06, M-20 | DONE | react-router-dom 7.18.7, `npm audit` 0 podatności, 6 testów Vitest w CI |
+| E1-16 | Vitest + pierwsze testy frontendu, React Router 7 | H-06, M-20 | DONE | react-router-dom 7.18.7, `npm audit` 0 podatności, testy Vitest w CI (7) |
+
+### Przegląd końcowy etapu 1 (polecenie Karola 2026-12-05 16:04)
+
+| ID | Zadanie | Status | Jak testowano / uwagi |
+|---|---|---|---|
+| R-01 | Migracje jako osobny krok (`app.migrate`), kontrola kolejności, blokada równoczesnych migracji, aplikacja tylko sprawdza schemat | DONE | `test_migrate.py` (8), symulacja `start.bat`; blokada PostgreSQL w `env.py` – test na PostgreSQL w etapie 2 |
+| R-02 | Pierwsze uruchomienie: hasło poza logiem, plik usuwany po zmianie, unieważnianie sesji (`token_version`, migracja `c87f11fb4c82`) | DONE | `test_passwords.py`, Vitest (nowy token po zmianie) |
+| R-03 | Rzeczywiste ćwiczenie kopii i odtworzenia + wymagania PITR (D-08) | DONE | `docs/audit/backup_restore_drill.py`: wszystkie kroki OK; BACKUP_AND_RECOVERY.md §3 |
+| R-04 | Struktura i szablon kosztorysów referencyjnych | DONE | `tests/reference`, szablon XLSX, konwersja, przykład syntetyczny oznaczony; kosztorysy Karola – E1-10b |
+| R-05 | Specyfikacja bezpieczeństwa roli Employee | DONE (specyfikacja) | EMPLOYEE_ROLE_SECURITY_SPEC.md, inwentaryzacja 36 tras GET; wdrożenie – etap 4 |
+| R-06 | Weryfikacja parsera `.env` | DONE | utwardzony (export, komentarze w linii, cudzysłowy, błędy z numerem linii); 9 nowych testów; zostaje własny parser (bez nowej zależności) |
+| R-07 | Test przepływu E2E (API) + plan E2E w przeglądarce | DONE (API) | `test_e2e_flow.py`; plan Playwright – TESTING_REPORT §6.4, wdrożenie etap 4–5 |
+| R-08 | GitHub: prywatność, `.gitignore`, sekrety w historii, CI, ochrona `main`, rollback | DONE (weryfikacja) | repo prywatne, brak sekretów i plików `.env`/`.db`; ochrona `main` wymaga GitHub Pro – rekomendacja w DEPLOYMENT_GUIDE §4 |
+| R-09 | D-07 b: produkcja z pustą bazą, blokady danych demo | DONE | `test_production_db.py`; MIGRATION_PLAN §0 |
+
+### Warunki akceptacji etapu 1
+
+| Warunek | Status |
+|---|---|
+| Test nowego `start.bat` na komputerze Karola (aktualizacja istniejącej bazy, logowanie, zmiana hasła, projekty) | czeka na Karola – po przeglądzie potrzebna nowa paczka |
+| Decyzja Karola o włączeniu ochrony `main` (GitHub Pro) albo akceptacja procesu bez niej | czeka na Karola |
+| Kosztorysy referencyjne (E1-10b) | **nie blokuje** etapu 1 (rekomendacja: wymagane przed etapem 2, bo migracja PostgreSQL potrzebuje testu porównawczego na prawdziwych danych) |
 
 ## Etap 2 – SQLite → PostgreSQL
 
