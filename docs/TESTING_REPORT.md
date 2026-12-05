@@ -194,6 +194,21 @@ sprzętu (trasa była oznaczona „bez kosztów z definicji”) – dodana lista
 test najpierw padł, po poprawce przechodzi. Sprawdzono też: cookie niewidoczne dla skryptu, zapis bez CSRF
 = 403, po odebraniu dostępu sesja Pracownika = 401, „Wyloguj wszędzie” wraca do logowania.
 
+## 10. Etap 5a – archiwum ofert (2026-12-05, gałąź `etap-5`)
+
+| Wariant | Wynik lokalnie |
+|---|---|
+| SQLite (magazyn na dysku) | 644 passed, 26 skipped |
+| PostgreSQL 18 (magazyn na dysku) | 655 passed, 15 skipped |
+| PostgreSQL 18 + RLS + magazyn S3 (SeaweedFS) | CI 074ccb6 zielone |
+| Frontend | 19 passed |
+
+Nowe: `test_documents.py` (10): te same bajty po zmianie danych firmy, logo, stawek, cen, ilości i wariantu
+przy „zepsutym” silniku i generatorze PDF; zamrożone opcje (409 przy innych); rozbicie tylko dla ról z kosztami;
+uszkodzony/brakujący plik = błąd 500 z komunikatem; awaria magazynu = brak oferty i wersji; oferta sprzed 0.6.0
+odtworzona raz i oznaczona; izolacja dokumentów per firma; dysk bez nadpisywania i z kontrolą kluczy; S3 (gdy
+dostępny); `app.documents check`. `test_backup.py` (+2): kopia i odtworzenie plików dokumentów.
+
 ## 4. Czego nie testowano
 
 - Uruchomienia nowego `start.bat` na Windows – czeka na test Karola (paczka `wyceny-etap1-aktualizacja.zip`; uwaga: paczka sprzed przeglądu końcowego, nowa paczka po akceptacji zmian).

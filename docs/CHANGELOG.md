@@ -4,6 +4,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 
 ## [Niewydane]
 
+### Etap 5a – archiwum ofert (2026-12-05, gałąź `etap-5`)
+
+#### Dodano
+- Magazyn dokumentów: dysk lokalny (`DOCUMENTS_DIR`) albo magazyn zgodny z S3 (`STORAGE_BACKEND=s3`, `S3_*`); tabela `documents` z RLS (rewizja `c6e3f4a5b7d8`).
+- Oferta zapisywana w archiwum przy wystawieniu (SHA-256 na liście ofert); wersja z rozbiciem kosztów jako osobny dokument tylko dla ról z dostępem do kosztów.
+- Kopia `app.backup` obejmuje pliki dokumentów; `python -m app.documents check`.
+
+#### Naprawiono
+- Ponowne pobranie oferty generowało PDF od nowa z bieżącymi danymi firmy i logo (H-01) i z **bieżącymi cenami wariantów**, a gubiło opcje wybrane przy wystawieniu – teraz zwracany jest zapisany oryginał, bajt w bajt.
+
+#### Zmieniono
+- Oferty wystawione przed 0.6.0 nie mają oryginału: przy pierwszym pobraniu są odtwarzane z zapisanej wersji jeden raz i oznaczane na każdej stronie („nie jest oryginałem wysłanym klientowi”).
+- Nowa zależność `boto3` (używana tylko przy magazynie S3).
+
 ## [0.5.0] – 2026-12-05 (etap 4a zaakceptowany przez Karola)
 
 ### Etap 4a – role, sesje, hasła (2026-12-05, gałąź `etap-4`)

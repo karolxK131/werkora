@@ -1,6 +1,6 @@
 # Plan etapu 5 – historia i niezmienność kosztorysów
 
-Stan: **do akceptacji** (decyzje H-1…H-6). Wersja bazowa: 0.5.0 (`main`, etap 4a scalony). Gałąź: `etap-5`.
+Stan: **zaakceptowany 2026-12-05 z rekomendacjami H-1…H-6**; 5a wykonana (raport cząstkowy w IMPLEMENTATION_STATUS), 5b po akceptacji 5a. Wersja bazowa: 0.5.0 (`main`, etap 4a scalony). Gałąź: `etap-5`.
 Etap 4b (rejestracja, zaproszenia, reset e-mailem) odłożony decyzją Karola z 2026-12-05 – wrócimy do niego,
 gdy będzie domena i DNS dla EmailLabs.
 
@@ -56,7 +56,7 @@ Nakład (roadmapa, bez E5-06): ok. 8–11 osobodni. Proponuję dwie części z r
 
 | Nr | Pytanie | Rekomendacja |
 |---|---|---|
-| H-1 | Magazyn plików | **adapter: dysk lokalny + S3-kompatybilny**; w dev/CI MinIO. Konkretnego dostawcę S3 w UE wybieramy w etapie 6 razem z serwerem (D-01) – kod się nie zmieni. |
+| H-1 | Magazyn plików | **adapter: dysk lokalny + S3-kompatybilny**; w dev/CI MinIO (w realizacji: SeaweedFS – MinIO Community przestał publikować obrazy; kod używa standardowego API S3). Konkretnego dostawcę S3 w UE wybieramy w etapie 6 razem z serwerem (D-01) – kod się nie zmieni. |
 | H-2 | Co archiwizujemy | **PDF dla klienta zawsze**; wersję wewnętrzną z rozbiciem kosztów – też jako dokument, ale pobierają ją tylko role z kosztami. |
 | H-3 | Blokada po wysłaniu | **blokada edycji w statusach „wysłana” i „zaakceptowana”**, odblokowanie przyciskiem „Wróć do wyceny” (Kosztorysant/Admin, wpis w dzienniku). Alternatywa: tylko zatwierdzanie wersji bez blokady projektu. |
 | H-4 | Oferty sprzed 0.6.0 | **odtworzenie przy pierwszym pobraniu z wyraźnym oznaczeniem**, bez udawania oryginału. |

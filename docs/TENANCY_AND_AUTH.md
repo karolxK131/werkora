@@ -10,7 +10,7 @@ Stan na etap 4a (gałąź `etap-4`, 2026-12-05). Dokument opisuje kod – przy z
 | Konto | `users` (globalne: e-mail, hasło, `token_version`) | jedno konto może należeć do kilku firm |
 | Członkostwo | `tenant_members` (firma, konto, rola, aktywne) | unikalne (firma, konto) |
 | Rola w firmie | `owner`, `admin`, `estimator`, `employee` | mapowanie na uprawnienia tras niżej |
-| Dane firmy | 21 tabel z `tenant_id` (`TenantMixin`) + `audit_log` | `tenant_id NOT NULL` (poza dziennikiem) |
+| Dane firmy | 22 tabele z `tenant_id` (`TenantMixin`, od 0.6.0 także `documents`) + `audit_log` | `tenant_id NOT NULL` (poza dziennikiem) |
 | Tabele globalne | `users`, `tenants`, `tenant_members`, `markets`, `alembic_version`, `migration_runs`, `user_sessions`, `login_attempts` | bez RLS – patrz §5; sesje i próby logowania nie trafiają do eksportu JSON |
 
 Uprawnienia ról (etap 4a, jedno miejsce: `app/permissions.py`, trasy deklarują `require(perm)`):
@@ -119,7 +119,7 @@ zapasowa bazy – kopie robi operator (BACKUP_AND_RECOVERY.md).
 | Plik | Co sprawdza |
 |---|---|
 | `test_tenancy.py` | izolacja w API, przełączanie, odebranie członkostwa, biblioteka startowa, te same kody w dwóch firmach |
-| `test_rls.py` | (PostgreSQL) RLS + FORCE na 22 tabelach, 0 wierszy bez kontekstu, zapis do innej firmy odrzucony przez bazę, ustawienie lokalne dla transakcji, rola aplikacji nie zmieni schematu ani nie wyłączy RLS, dziennik, kontrola przy starcie, downgrade/upgrade |
+| `test_rls.py` | (PostgreSQL) RLS + FORCE na 23 tabelach, 0 wierszy bez kontekstu, zapis do innej firmy odrzucony przez bazę, ustawienie lokalne dla transakcji, rola aplikacji nie zmieni schematu ani nie wyłączy RLS, dziennik, kontrola przy starcie, downgrade/upgrade |
 | `test_permissions.py` | macierz trasa × rola (374 przypadki, z listy tras aplikacji): employee – trasa spoza listy = 403, odpowiedź bez pól z `FORBIDDEN_KEYS`; estimator/admin/owner – 403 dokładnie tam, gdzie wymaga tego uprawnienie |
 | `test_sessions.py`, `test_members.py`, `test_passwords.py` | cookie i CSRF, wylogowanie, wygaśnięcie, zmiana hasła; członkowie, przekazanie firmy, ochrona właściciela; limit prób, polityka haseł |
 | `test_isolation_routes.py` | generowane z OpenAPI: identyfikatory innej firmy w ścieżce (wszystkie trasy) → 404; w treści żądania → 404/422; listy i eksporty (CSV, XLSX, JSON, dziennik) bez danych innej firmy; suma kontrolna danych firmy A bez zmian; nowa trasa lub pole odwołania bez opisu w teście = błąd |

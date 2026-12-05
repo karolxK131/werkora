@@ -18,6 +18,13 @@ Automatycznie: `start.bat` robi kopię przy każdym starcie (przed migracjami). 
 najstarsze kopie `start` ponad `BACKUP_KEEP` (domyślnie 30); kopie ręczne, „przed-migracja”
 i „przed-odtworzeniem” nie są usuwane automatycznie.
 
+**Dokumenty (od 0.6.0, etap 5a):** `create` kopiuje też pliki ofert wskazane w tabeli `documents` do
+`backups\documents` (pliki są niezmienne – kolejne kopie dopisują tylko nowe); manifest zawiera SHA-256
+każdego pliku, a brakujące w magazynie są wypisane (`documents_missing`), nie ukryte. `verify` sprawdza
+pliki, `restore` przywraca brakujące lub uszkodzone (uszkodzony zostaje obok jako `.uszkodzony`).
+Spójność magazynu: `python -m app.documents check`. Przy przenoszeniu kopii na inny nośnik kopiuj
+także katalog `backups\documents`.
+
 Ograniczenie: kopie leżą na tym samym dysku (`backend\backups`). Zalecenie dla instalacji lokalnej:
 raz w tygodniu skopiować najnowszy plik `.db` + `.json` na inny nośnik lub do chmury.
 
