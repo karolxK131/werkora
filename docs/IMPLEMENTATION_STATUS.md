@@ -8,8 +8,8 @@ Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 17:10** (et
 |---|---|---|
 | 0. Audyt techniczny | **zakończony**, decyzje D-01…D-14 udzielone | dokumenty w `docs/` |
 | 1. Stabilizacja MVP | **zakończony i zaakceptowany 2026-12-05** (test paczki na Windows OK; bez GitHub Pro – ręczna dyscyplina `main`) | scalony do `main` jako 0.2.0; E1-10b (kosztorysy rzeczywiste) otwarte |
-| 2. SQLite → PostgreSQL | **wykonany; czeka na akceptację Karola** (plan zaakceptowany, PostgreSQL 18) | gałąź `etap-2` (nie scalona); E2-05 dla bazy Karola czeka na plik |
-| 3. Multi-tenancy | nie rozpoczęty | |
+| 2. SQLite → PostgreSQL | **zakończony i zaakceptowany 2026-12-05** (PostgreSQL 18) | scalony do `main` jako 0.3.0; E2-05 dla bazy Karola – gdy prześle plik |
+| 3. Multi-tenancy | **planowanie** – plan do akceptacji Karola przed kodem | gałąź `etap-3` |
 | 4. System użytkowników | nie rozpoczęty | |
 | 5. Historia i niezmienność | nie rozpoczęty | |
 | 6. Infrastruktura produkcyjna | nie rozpoczęty | |

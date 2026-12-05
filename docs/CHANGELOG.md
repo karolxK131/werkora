@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 
 ## [Niewydane]
 
+## [0.3.0] – 2026-12-05 (etap 2 zaakceptowany przez Karola)
+
 ### Etap 2 – PostgreSQL 18 (2026-12-05, gałąź `etap-2`)
 
 #### Dodano
