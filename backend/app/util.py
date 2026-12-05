@@ -1,0 +1,73 @@
+from __future__ import annotations
+
+import ast
+import operator
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from fastapi import HTTPException
+
+_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+
+
+def eval_quantity(formula: str) -> Decimal:
+    """Bezpieczne obliczenie wyrażenia przedmiarowego, np. '2*3,5 + 4' (tylko liczby i + - * / nawiasy)."""
+    expr = formula.replace(",", ".").strip()
+    if not expr:
+        raise HTTPException(422, "Puste wyrażenie")
+    try:
+        tree = ast.parse(expr, mode="eval")
+    except SyntaxError:
+        raise HTTPException(422, f"Niepoprawne wyrażenie: {formula}")
+
+    def ev(n):
+        if isinstance(n, ast.Expression):
+            return ev(n.body)
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)):
+            return Decimal(str(n.value))
+        if isinstance(n, ast.BinOp) and type(n.op) in _OPS:
+            a, b = ev(n.left), ev(n.right)
+            if isinstance(n.op, ast.Div) and b == 0:
+                raise HTTPException(422, "Dzielenie przez zero w wyrażeniu")
+            return _OPS[type(n.op)](a, b)
+        if isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.USub):
+            return -ev(n.operand)
+        raise HTTPException(422, f"Niedozwolony element wyrażenia: {formula}")
+
+    try:
+        val = ev(tree)
+    except InvalidOperation:
+        raise HTTPException(422, f"Niepoprawne wyrażenie: {formula}")
+    if val < 0:
+        raise HTTPException(422, "Ilość nie może być ujemna")
+    return val.quantize(Decimal("0.0001"))
+
+
+def jsonable(v: Any) -> Any:
+    if isinstance(v, Decimal):
+        return str(v)
+    if isinstance(v, (datetime, date)):
+        return v.isoformat()
+    if isinstance(v, bytes):
+        return None
+    return v
+
+
+def row(obj, fields: list[str]) -> dict[str, Any]:
+    return {f: jsonable(getattr(obj, f)) for f in fields}
+
+
+def columns(model) -> list[str]:
+    return [c.key for c in model.__table__.columns]
+
+
+def to_dict(obj, exclude: tuple[str, ...] = ()) -> dict[str, Any]:
+    return {c: jsonable(getattr(obj, c)) for c in columns(type(obj)) if c not in exclude}
+
+
+def get_or_404(db, model, id_, msg="Nie znaleziono"):
+    obj = db.get(model, id_)
+    if obj is None:
+        raise HTTPException(404, msg)
+    return obj

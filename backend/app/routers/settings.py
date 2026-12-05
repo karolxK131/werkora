@@ -1,0 +1,408 @@
+"""Ustawienia firmy, rynki, współczynniki trudności, stawki, klienci, dostawcy, szablony."""
+
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..auth import admin, audit, current_user, editor
+from ..db import get_db
+from ..engine import Surcharge
+from ..engine.calc import _validate_surcharges
+from ..models import (
+    Client,
+    CompanySettings,
+    DifficultyFactor,
+    LaborTrade,
+    Market,
+    Project,
+    ProjectTemplate,
+    Supplier,
+    User,
+)
+from ..util import get_or_404, to_dict
+
+router = APIRouter(prefix="/api", tags=["ustawienia"])
+
+
+# ---------- narzuty: walidacja wspólna ----------
+
+
+class SurchargeIn(BaseModel):
+    code: str = Field(min_length=1, max_length=10)
+    name: str
+    pct: Decimal
+    base: list[str]
+    kind: str = Field(default="profit", pattern="^(cost|profit)$")
+    enabled: bool = True
+
+
+def validate_surcharges(items: list[SurchargeIn]) -> list[dict]:
+    try:
+        _validate_surcharges([Surcharge(s.code, s.name, s.pct, tuple(s.base), s.kind, s.enabled) for s in items])
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    return [{**s.model_dump(), "pct": str(s.pct)} for s in items]
+
+
+SURCHARGE_PRESETS = {
+    "wykonawczy": {
+        "name": "Narzuty wykonawcze (osobno na kategorie)",
+        "description": "Osobny narzut na materiały, robociznę i sprzęt. Wartości przykładowe – ustaw własne.",
+        "surcharges": [
+            {"code": "NM", "name": "Narzut na materiały", "pct": "20", "base": ["M"], "kind": "profit"},
+            {"code": "NR", "name": "Narzut na robociznę", "pct": "35", "base": ["R"], "kind": "profit"},
+            {"code": "NS", "name": "Narzut na sprzęt", "pct": "10", "base": ["S"], "kind": "profit"},
+            {"code": "NT", "name": "Narzut na transport i koszty dodatkowe", "pct": "0", "base": ["T", "D"],
+             "kind": "profit"},
+        ],
+    },
+    "kosztorysowy_pl": {
+        "name": "Kosztorys PL (Kz, Kp, Z)",
+        "description": "Kz od M, Kp od R+S, Z od R+S+Kp – układ znany z kosztorysowania metodą szczegółową. "
+                       "Wartości przykładowe – ustaw własne.",
+        "surcharges": [
+            {"code": "KZ", "name": "Koszty zakupu", "pct": "5", "base": ["M"], "kind": "cost"},
+            {"code": "KP", "name": "Koszty pośrednie", "pct": "65", "base": ["R", "S"], "kind": "cost"},
+            {"code": "Z", "name": "Zysk", "pct": "12", "base": ["R", "S", "KP"], "kind": "profit"},
+        ],
+    },
+    "kp_rezerwa_marza": {
+        "name": "Koszty pośrednie + rezerwa + marża końcowa",
+        "description": "Kp i rezerwa od kosztów bezpośrednich, marża od całości. Wartości przykładowe.",
+        "surcharges": [
+            {"code": "KP", "name": "Koszty pośrednie", "pct": "10", "base": ["M", "R", "S", "T", "D"],
+             "kind": "cost"},
+            {"code": "REZ", "name": "Rezerwa na nieprzewidziane", "pct": "5", "base": ["M", "R", "S", "T", "D"],
+             "kind": "cost"},
+            {"code": "MK", "name": "Marża końcowa", "pct": "15",
+             "base": ["M", "R", "S", "T", "D", "KP", "REZ"], "kind": "profit"},
+        ],
+    },
+}
+
+
+@router.get("/surcharge-presets")
+def surcharge_presets(_: User = Depends(current_user)):
+    return SURCHARGE_PRESETS
+
+
+# ---------- firma ----------
+
+
+def company(db: Session) -> CompanySettings:
+    c = db.get(CompanySettings, 1)
+    if c is None:
+        c = CompanySettings(id=1, default_surcharges=SURCHARGE_PRESETS["wykonawczy"]["surcharges"])
+        db.add(c)
+        db.flush()
+    return c
+
+
+class CompanyIn(BaseModel):
+    name: str = ""
+    address: str = ""
+    tax_id: str = ""
+    email: str = ""
+    phone: str = ""
+    website: str = ""
+    bank_account: str = ""
+    offer_color: str = Field(default="#1f4e79", pattern="^#[0-9a-fA-F]{6}$")
+    offer_validity_days: int = Field(default=30, ge=1, le=365)
+    payment_terms: str = ""
+    warranty_terms: str = ""
+    exclusions: str = ""
+    offer_footer: str = ""
+    signature_name: str = ""
+    project_number_prefix: str = "W"
+    default_surcharges: list[SurchargeIn] = []
+    crew_size: int = Field(default=2, ge=1)
+    hours_per_day: Decimal = Field(default=Decimal("8"), gt=0, le=24)
+
+
+@router.get("/settings/company")
+def get_company(_: User = Depends(current_user), db: Session = Depends(get_db)):
+    c = company(db)
+    db.commit()
+    d = to_dict(c, exclude=("logo",))
+    d["has_logo"] = c.logo is not None
+    return d
+
+
+@router.put("/settings/company")
+def put_company(body: CompanyIn, user: User = Depends(admin), db: Session = Depends(get_db)):
+    c = company(db)
+    data = body.model_dump()
+    data["default_surcharges"] = validate_surcharges(body.default_surcharges)
+    for k, v in data.items():
+        setattr(c, k, v)
+    audit(db, user, "update", "company_settings", 1)
+    db.commit()
+    return get_company(user, db)
+
+
+@router.post("/settings/company/logo")
+async def upload_logo(file: UploadFile = File(...), user: User = Depends(admin), db: Session = Depends(get_db)):
+    if file.content_type not in ("image/png", "image/jpeg"):
+        raise HTTPException(422, "Logo musi być w formacie PNG lub JPG")
+    data = await file.read()
+    if len(data) > 2_000_000:
+        raise HTTPException(422, "Logo może mieć maksymalnie 2 MB")
+    c = company(db)
+    c.logo, c.logo_mime = data, file.content_type
+    audit(db, user, "update_logo", "company_settings", 1)
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/settings/company/logo")
+def get_logo(db: Session = Depends(get_db)):
+    c = db.get(CompanySettings, 1)
+    if not c or not c.logo:
+        raise HTTPException(404, "Brak logo")
+    return Response(c.logo, media_type=c.logo_mime or "image/png")
+
+
+# ---------- rynki ----------
+
+
+@router.get("/markets")
+def markets(_: User = Depends(current_user), db: Session = Depends(get_db)):
+    return [to_dict(m) for m in db.scalars(select(Market).order_by(Market.code))]
+
+
+# ---------- współczynniki trudności ----------
+
+
+class FactorIn(BaseModel):
+    code: str = Field(pattern="^[a-z0-9_]+$")
+    name: str
+    kind: str = Field(pattern="^(level|condition)$")
+    multiplier: Decimal = Field(gt=0, le=10)
+    sort: int = 0
+
+
+@router.get("/difficulty-factors")
+def list_factors(_: User = Depends(current_user), db: Session = Depends(get_db)):
+    return [to_dict(f) for f in db.scalars(select(DifficultyFactor).order_by(DifficultyFactor.kind,
+                                                                            DifficultyFactor.sort))]
+
+
+@router.put("/difficulty-factors/{code}")
+def upsert_factor(code: str, body: FactorIn, user: User = Depends(editor), db: Session = Depends(get_db)):
+    f = db.get(DifficultyFactor, code)
+    if f is None:
+        f = DifficultyFactor(code=body.code)
+        db.add(f)
+    f.name, f.kind, f.multiplier, f.sort, f.is_demo = body.name, body.kind, body.multiplier, body.sort, False
+    audit(db, user, "upsert", "difficulty_factor", None, code=code, multiplier=str(body.multiplier))
+    db.commit()
+    return to_dict(f)
+
+
+@router.delete("/difficulty-factors/{code}")
+def delete_factor(code: str, user: User = Depends(editor), db: Session = Depends(get_db)):
+    f = get_or_404(db, DifficultyFactor, code)
+    if f.code == "standard":
+        raise HTTPException(400, "Poziomu standardowego nie można usunąć")
+    db.delete(f)
+    audit(db, user, "delete", "difficulty_factor", None, code=code)
+    db.commit()
+    return {"ok": True}
+
+
+# ---------- stawki robocizny ----------
+
+
+class TradeIn(BaseModel):
+    name: str
+    market: str = Field(pattern="^[A-Z]{2}$")
+    currency: str = Field(pattern="^[A-Z]{3}$")
+    hourly_rate: Decimal = Field(ge=0)
+
+
+@router.get("/labor-trades")
+def list_trades(_: User = Depends(current_user), db: Session = Depends(get_db)):
+    return [to_dict(t) for t in db.scalars(select(LaborTrade).order_by(LaborTrade.market, LaborTrade.name))]
+
+
+@router.post("/labor-trades")
+def create_trade(body: TradeIn, user: User = Depends(editor), db: Session = Depends(get_db)):
+    t = LaborTrade(**body.model_dump())
+    db.add(t)
+    db.flush()
+    audit(db, user, "create", "labor_trade", t.id, **body.model_dump(mode="json"))
+    db.commit()
+    return to_dict(t)
+
+
+@router.put("/labor-trades/{tid}")
+def update_trade(tid: int, body: TradeIn, user: User = Depends(editor), db: Session = Depends(get_db)):
+    t = get_or_404(db, LaborTrade, tid)
+    old = str(t.hourly_rate)
+    for k, v in body.model_dump().items():
+        setattr(t, k, v)
+    t.is_demo = False
+    audit(db, user, "update", "labor_trade", t.id, old_rate=old, new_rate=str(body.hourly_rate))
+    db.commit()
+    return to_dict(t)
+
+
+# ---------- klienci ----------
+
+
+class ClientIn(BaseModel):
+    name: str = Field(min_length=1)
+    contact_person: str = ""
+    email: str = ""
+    phone: str = ""
+    address: str = ""
+    tax_id: str = ""
+    notes: str = ""
+
+
+@router.get("/clients")
+def list_clients(q: str = "", _: User = Depends(current_user), db: Session = Depends(get_db)):
+    stmt = select(Client).order_by(Client.name)
+    if q:
+        stmt = stmt.where(Client.name.ilike(f"%{q}%"))
+    return [to_dict(c) for c in db.scalars(stmt)]
+
+
+@router.post("/clients")
+def create_client(body: ClientIn, user: User = Depends(editor), db: Session = Depends(get_db)):
+    c = Client(**body.model_dump())
+    db.add(c)
+    db.flush()
+    audit(db, user, "create", "client", c.id, name=c.name)
+    db.commit()
+    return to_dict(c)
+
+
+@router.put("/clients/{cid}")
+def update_client(cid: int, body: ClientIn, user: User = Depends(editor), db: Session = Depends(get_db)):
+    c = get_or_404(db, Client, cid)
+    for k, v in body.model_dump().items():
+        setattr(c, k, v)
+    audit(db, user, "update", "client", c.id)
+    db.commit()
+    return to_dict(c)
+
+
+@router.delete("/clients/{cid}")
+def delete_client(cid: int, user: User = Depends(editor), db: Session = Depends(get_db)):
+    c = get_or_404(db, Client, cid)
+    if db.scalar(select(Project.id).where(Project.client_id == cid).limit(1)):
+        raise HTTPException(409, "Klient jest przypisany do projektów – nie można go usunąć")
+    db.delete(c)
+    audit(db, user, "delete", "client", cid)
+    db.commit()
+    return {"ok": True}
+
+
+# ---------- dostawcy ----------
+
+
+class SupplierIn(BaseModel):
+    name: str = Field(min_length=1)
+    contact: str = ""
+    email: str = ""
+    phone: str = ""
+    country: str = Field(default="PL", pattern="^[A-Z]{2}$")
+    currency: str = Field(default="PLN", pattern="^[A-Z]{3}$")
+    discount_pct: Decimal = Field(default=Decimal("0"), ge=0, lt=100)
+    terms: str = ""
+    active: bool = True
+
+
+@router.get("/suppliers")
+def list_suppliers(_: User = Depends(current_user), db: Session = Depends(get_db)):
+    return [to_dict(s) for s in db.scalars(select(Supplier).order_by(Supplier.name))]
+
+
+@router.post("/suppliers")
+def create_supplier(body: SupplierIn, user: User = Depends(editor), db: Session = Depends(get_db)):
+    if db.scalar(select(Supplier).where(Supplier.name == body.name)):
+        raise HTTPException(409, "Dostawca o tej nazwie już istnieje")
+    s = Supplier(**body.model_dump())
+    db.add(s)
+    db.flush()
+    audit(db, user, "create", "supplier", s.id, name=s.name)
+    db.commit()
+    return to_dict(s)
+
+
+@router.put("/suppliers/{sid}")
+def update_supplier(sid: int, body: SupplierIn, user: User = Depends(editor), db: Session = Depends(get_db)):
+    s = get_or_404(db, Supplier, sid)
+    for k, v in body.model_dump().items():
+        setattr(s, k, v)
+    audit(db, user, "update", "supplier", s.id)
+    db.commit()
+    return to_dict(s)
+
+
+# ---------- szablony projektów ----------
+
+
+class TemplateItemIn(BaseModel):
+    assembly: str
+    quantity: Decimal = Field(ge=0)
+
+
+class TemplateSectionIn(BaseModel):
+    name: str
+    items: list[TemplateItemIn] = []
+
+
+class TemplateIn(BaseModel):
+    name: str
+    object_type: str = ""
+    area_m2: Decimal | None = None
+    description: str = ""
+    sections: list[TemplateSectionIn]
+
+
+def template_out(t: ProjectTemplate) -> dict:
+    d = to_dict(t)
+    return d
+
+
+@router.get("/templates")
+def list_templates(_: User = Depends(current_user), db: Session = Depends(get_db)):
+    return [template_out(t) for t in db.scalars(select(ProjectTemplate).order_by(ProjectTemplate.area_m2,
+                                                                                  ProjectTemplate.name))]
+
+
+@router.post("/templates")
+def create_template(body: TemplateIn, user: User = Depends(editor), db: Session = Depends(get_db)):
+    t = ProjectTemplate(name=body.name, object_type=body.object_type, area_m2=body.area_m2,
+                        description=body.description,
+                        data={"sections": [s.model_dump(mode="json") for s in body.sections]})
+    db.add(t)
+    db.flush()
+    audit(db, user, "create", "template", t.id, name=t.name)
+    db.commit()
+    return template_out(t)
+
+
+@router.put("/templates/{tid}")
+def update_template(tid: int, body: TemplateIn, user: User = Depends(editor), db: Session = Depends(get_db)):
+    t = get_or_404(db, ProjectTemplate, tid)
+    t.name, t.object_type, t.area_m2, t.description = body.name, body.object_type, body.area_m2, body.description
+    t.data = {"sections": [s.model_dump(mode="json") for s in body.sections]}
+    t.is_demo = False
+    audit(db, user, "update", "template", t.id)
+    db.commit()
+    return template_out(t)
+
+
+@router.delete("/templates/{tid}")
+def delete_template(tid: int, user: User = Depends(editor), db: Session = Depends(get_db)):
+    t = get_or_404(db, ProjectTemplate, tid)
+    db.delete(t)
+    audit(db, user, "delete", "template", tid, name=t.name)
+    db.commit()
+    return {"ok": True}

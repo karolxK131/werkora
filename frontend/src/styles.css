@@ -1,0 +1,36 @@
+body {
+  margin: 0;
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+.item-row:hover {
+  background: var(--mantine-color-default-hover);
+}
+
+.sticky-summary {
+  position: sticky;
+  top: 72px;
+}
+
+.demo-badge {
+  text-transform: none;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+@media (max-width: 768px) {
+  .hide-mobile {
+    display: none;
+  }
+}
