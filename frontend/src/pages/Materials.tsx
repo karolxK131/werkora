@@ -22,10 +22,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useCanEdit } from '../App'
 import { api, download, fmtDateTime, fmtMoney, notifyError, notifyOk } from '../api'
+import { useAppConfig, withCurrent } from '../appConfig'
 
 const EMPTY = { code: '', name: '', category_id: null, unit: 'szt', manufacturer: '', catalog_no: '', ean: '', image_url: '', vat_rate: '23', attributes: {}, modules: null, description: '' }
 
 function MaterialDrawer({ id, opened, onClose }: { id: number | null; opened: boolean; onClose: () => void }) {
+  const cfg = useAppConfig()
   const qc = useQueryClient()
   const canEdit = useCanEdit()
   const cats = useQuery({ queryKey: ['categories'], queryFn: () => api('/material-categories') })
@@ -152,7 +154,7 @@ function MaterialDrawer({ id, opened, onClose }: { id: number | null; opened: bo
                       setPrice({ ...price, supplier_id: v, currency: s?.currency || price.currency })
                     }}
                   />
-                  <Select label="Waluta" data={['PLN', 'EUR']} value={price.currency} onChange={(v) => setPrice({ ...price, currency: v })} />
+                  <Select label="Waluta" data={withCurrent(cfg.currencies, price.currency)} value={price.currency} onChange={(v) => setPrice({ ...price, currency: v })} />
                   <TextInput label="Katalogowa" description="rabat dostawcy" value={price.list_price} onChange={(e) => setPrice({ ...price, list_price: e.currentTarget.value })} />
                   <TextInput label="Zakupu" value={price.purchase_price} onChange={(e) => setPrice({ ...price, purchase_price: e.currentTarget.value })} />
                   <TextInput label="Sprzedaży" value={price.sell_price} onChange={(e) => setPrice({ ...price, sell_price: e.currentTarget.value })} />
@@ -222,6 +224,8 @@ function MaterialDrawer({ id, opened, onClose }: { id: number | null; opened: bo
 }
 
 export default function Materials() {
+  const cfg = useAppConfig()
+  const showEur = cfg.currencies.includes('EUR')
   const qc = useQueryClient()
   const canEdit = useCanEdit()
   const [q, setQ] = useState('')
@@ -307,7 +311,7 @@ export default function Materials() {
                 <Table.Th className="hide-mobile">Kategoria</Table.Th>
                 <Table.Th>J.m.</Table.Th>
                 <Table.Th className="num">Najniższa cena PLN</Table.Th>
-                <Table.Th className="num hide-mobile">Najniższa cena EUR</Table.Th>
+                {showEur && <Table.Th className="num hide-mobile">Najniższa cena EUR</Table.Th>}
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -336,7 +340,7 @@ export default function Materials() {
                         </Badge>
                       )}
                     </Table.Td>
-                    <Table.Td className="num hide-mobile">{eu ? fmtMoney(eu.purchase_price) : '–'}</Table.Td>
+                    {showEur && <Table.Td className="num hide-mobile">{eu ? fmtMoney(eu.purchase_price) : '–'}</Table.Td>}
                   </Table.Tr>
                 )
               })}

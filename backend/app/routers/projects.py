@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .. import engine as E
 from ..auth import audit, current_user, editor
+from .. import markets as M
 from ..db import get_db
 from ..models import (
     PROJECT_STATUSES,
@@ -216,6 +217,7 @@ def create_project(body: ProjectCreate, user: User = Depends(editor), db: Sessio
     market = db.get(Market, body.country)
     if market is None:
         raise HTTPException(422, f"Nieobsługiwany kraj {body.country}")
+    M.require_market(market.code)
     client_id = body.client_id
     if body.new_client:
         cl = Client(**body.new_client.model_dump())
@@ -329,6 +331,8 @@ def update_project(pid: int, body: ProjectUpdate, user: User = Depends(editor), 
         get_or_404(db, Client, data["client_id"], "Nie znaleziono klienta")
     if data.get("preferred_supplier_id"):
         get_or_404(db, Supplier, data["preferred_supplier_id"], "Nie znaleziono dostawcy")
+    if data.get("offer_language") and data["offer_language"] != p.offer_language:
+        M.require_language(data["offer_language"])
     changed = {}
     for k, v in data.items():
         old = getattr(p, k)
@@ -381,6 +385,7 @@ class DuplicateIn(BaseModel):
 @router.post("/projects/{pid}/duplicate")
 def duplicate_project(pid: int, body: DuplicateIn, user: User = Depends(editor), db: Session = Depends(get_db)):
     src = load_project(db, pid)
+    M.require_market(src.country)
     data = project_to_dict(src)
     c = company(db)
     p = Project(number=next_number(db, c.project_number_prefix or "W"),

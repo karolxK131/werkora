@@ -1,8 +1,10 @@
 import { Badge } from '@mantine/core'
 import { fmtNum } from '../api'
 import { CrudPage } from '../components/CrudPage'
+import { useAppConfig } from '../appConfig'
 
 export default function Suppliers() {
+  const cfg = useAppConfig()
   return (
     <CrudPage
       title="Dostawcy"
@@ -25,8 +27,8 @@ export default function Suppliers() {
             </>
           ),
         },
-        { key: 'country', label: 'Kraj', type: 'select', options: ['PL', 'DE'], list: true },
-        { key: 'currency', label: 'Waluta', type: 'select', options: ['PLN', 'EUR'], list: true },
+        { key: 'country', label: 'Kraj', type: 'select', options: cfg.enabled_markets, list: true },
+        { key: 'currency', label: 'Waluta', type: 'select', options: cfg.currencies, list: true },
         { key: 'discount_pct', label: 'Rabat [%]', type: 'number', list: true, render: (r) => `${fmtNum(r.discount_pct)}%` },
         { key: 'phone', label: 'Telefon' },
         { key: 'email', label: 'E-mail', list: true },

@@ -1,5 +1,5 @@
 import { BarChart, DonutChart } from '@mantine/charts'
-import { Badge, Button, Card, Group, Loader, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core'
+import { Alert, Badge, Button, Card, Group, Loader, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core'
 import { IconPlus } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
@@ -27,7 +27,8 @@ export default function Dashboard() {
   const nav = useNavigate()
   const { data, isLoading } = useQuery({ queryKey: ['dashboard'], queryFn: () => api('/dashboard') })
   if (isLoading || !data) return <Loader />
-  const cur = data.currencies.length === 1 ? data.currencies[0] : data.currencies.length ? '(waluty mieszane)' : 'PLN'
+  // Serwer liczy sumy tylko w walucie raportowej (H-03); projekty w innych walutach są pomijane i zliczane osobno.
+  const cur = data.currency || 'PLN'
   const statusData = Object.entries(data.by_status as Record<string, number>).map(([k, v]) => ({
     name: STATUS[k]?.label || k,
     value: v,
@@ -42,6 +43,11 @@ export default function Dashboard() {
           Nowa wycena
         </Button>
       </Group>
+      {data.excluded_other_currency > 0 && (
+        <Alert color="gray">
+          Kwoty i liczniki obejmują tylko projekty w {cur}. Pominięto projekty w innej walucie: {data.excluded_other_currency}.
+        </Alert>
+      )}
       <SimpleGrid cols={{ base: 2, sm: 3, lg: 6 }}>
         <Kpi label="Wszystkie projekty" value={data.projects_total} />
         <Kpi label="Aktualne wyceny" value={data.current_estimates} />

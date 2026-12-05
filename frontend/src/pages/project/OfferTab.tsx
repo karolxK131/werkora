@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api, download, fmtDate, fmtDateTime, fmtMoney, notifyError, notifyOk } from '../../api'
 import type { Mut } from '../ProjectEditor'
+import { languageOptions, useAppConfig } from '../../appConfig'
 
 function useForm(p: any, keys: string[]) {
   const init = () => Object.fromEntries(keys.map((k) => [k, p[k] ?? '']))
@@ -78,6 +79,7 @@ export function DataTab({ p, mut, canEdit }: { p: any; mut: Mut; canEdit: boolea
 }
 
 export function OfferTab({ p, mut, canEdit }: { p: any; mut: Mut; canEdit: boolean }) {
+  const cfg = useAppConfig()
   const qc = useQueryClient()
   const company = useQuery({ queryKey: ['company'], queryFn: () => api('/settings/company') })
   const offers = useQuery({ queryKey: ['offers', p.id], queryFn: () => api(`/offers?project_id=${p.id}`) })
@@ -113,10 +115,7 @@ export function OfferTab({ p, mut, canEdit }: { p: any; mut: Mut; canEdit: boole
           <Group grow>
             <Select
               label="Język oferty"
-              data={[
-                { value: 'pl', label: 'Polski' },
-                { value: 'de', label: 'Niemiecki' },
-              ]}
+              data={languageOptions(cfg, f.offer_language)}
               value={f.offer_language}
               disabled={!canEdit}
               allowDeselect={false}

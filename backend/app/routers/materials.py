@@ -14,6 +14,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..auth import audit, current_user, editor
+from .. import markets as M
 from ..db import get_db
 from ..models import (
     AssemblyMaterial,
@@ -211,6 +212,7 @@ def add_price(db: Session, m: Material, s: Supplier, currency: str, list_price, 
 def create_price(mid: int, body: PriceIn, user: User = Depends(editor), db: Session = Depends(get_db)):
     m = get_or_404(db, Material, mid)
     s = get_or_404(db, Supplier, body.supplier_id, "Nie znaleziono dostawcy")
+    M.require_currency(body.currency)
     p = add_price(db, m, s, body.currency, body.list_price, body.purchase_price, body.sell_price, "manual",
                   body.note)
     if p:

@@ -4,10 +4,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useCanEdit } from '../App'
 import { api, fmtMoney, fmtNum, notifyError, notifyOk } from '../api'
+import { marketOptions, useAppConfig, withCurrent } from '../appConfig'
 
 const EMPTY = { code: '', name: '', category: '', unit: 'szt', description: '', tools: '', materials: [], labor: [], equipment: [] }
 
 function AssemblyDrawer({ id, opened, onClose }: { id: number | null; opened: boolean; onClose: () => void }) {
+  const cfg = useAppConfig()
   const qc = useQueryClient()
   const canEdit = useCanEdit()
   const mats = useQuery({ queryKey: ['materials-all'], queryFn: () => api('/materials?limit=1000') })
@@ -115,7 +117,7 @@ function AssemblyDrawer({ id, opened, onClose }: { id: number | null; opened: bo
             <TextInput w={60} label={i === 0 ? 'J.m.' : undefined} value={e.unit} disabled={!canEdit} onChange={(ev) => setRow('equipment', i, 'unit', ev.currentTarget.value)} />
             <NumberInput w={80} decimalSeparator="," label={i === 0 ? 'Ilość' : undefined} value={Number(e.quantity)} disabled={!canEdit} onChange={(v) => setRow('equipment', i, 'quantity', v)} />
             <NumberInput w={90} decimalSeparator="," label={i === 0 ? 'Koszt jedn.' : undefined} value={Number(e.unit_cost)} disabled={!canEdit} onChange={(v) => setRow('equipment', i, 'unit_cost', v)} />
-            <Select w={80} data={['PLN', 'EUR']} label={i === 0 ? 'Waluta' : undefined} value={e.currency} disabled={!canEdit} onChange={(v) => setRow('equipment', i, 'currency', v)} />
+            <Select w={80} data={withCurrent(cfg.currencies, e.currency)} label={i === 0 ? 'Waluta' : undefined} value={e.currency} disabled={!canEdit} onChange={(v) => setRow('equipment', i, 'currency', v)} />
             {canEdit && (
               <ActionIcon variant="subtle" color="red" onClick={() => delRow('equipment', i)} aria-label="Usuń" mb={4}>
                 <IconTrash size={14} />
@@ -155,10 +157,7 @@ function AssemblyDrawer({ id, opened, onClose }: { id: number | null; opened: bo
               <Select
                 w={130}
                 size="xs"
-                data={[
-                  { value: 'PL', label: 'Polska PLN' },
-                  { value: 'DE', label: 'Niemcy EUR' },
-                ]}
+                data={marketOptions(cfg, market)}
                 value={market}
                 onChange={(v) => setMarket(v || 'PL')}
                 allowDeselect={false}

@@ -72,3 +72,13 @@ def make_user(client, auth, email: str, role: str) -> dict:
 @pytest.fixture(scope="session")
 def viewer(client, auth):
     return make_user(client, auth, "viewer-fixture@example.com", "viewer")
+
+
+@pytest.fixture()
+def de_enabled(monkeypatch):
+    """Włącza rynek DE na czas testu (kod DE/EUR zostaje i nadal musi działać – D-02 a)."""
+    import dataclasses
+
+    from app import markets
+
+    monkeypatch.setattr(markets, "settings", dataclasses.replace(markets.settings, enabled_markets=("PL", "DE")))

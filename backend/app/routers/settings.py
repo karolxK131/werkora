@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..auth import admin, audit, current_user, editor
+from .. import markets as M
 from ..db import get_db
 from ..engine import Surcharge
 from ..engine.calc import _validate_surcharges
@@ -170,7 +171,14 @@ def get_logo(db: Session = Depends(get_db)):
 
 @router.get("/markets")
 def markets(_: User = Depends(current_user), db: Session = Depends(get_db)):
-    return [to_dict(m) for m in db.scalars(select(Market).order_by(Market.code))]
+    """Rynki dostępne dla użytkowników (ENABLED_MARKETS). Wyłączone rynki zostają w bazie."""
+    return [to_dict(m) for m in db.scalars(select(Market).where(Market.code.in_(M.enabled_markets()))
+                                           .order_by(Market.code))]
+
+
+@router.get("/app-config")
+def app_config(_: User = Depends(current_user)):
+    return M.app_config()
 
 
 # ---------- współczynniki trudności ----------
@@ -225,11 +233,14 @@ class TradeIn(BaseModel):
 
 @router.get("/labor-trades")
 def list_trades(_: User = Depends(current_user), db: Session = Depends(get_db)):
-    return [to_dict(t) for t in db.scalars(select(LaborTrade).order_by(LaborTrade.market, LaborTrade.name))]
+    return [to_dict(t) for t in db.scalars(select(LaborTrade).where(LaborTrade.market.in_(M.enabled_markets()))
+                                           .order_by(LaborTrade.market, LaborTrade.name))]
 
 
 @router.post("/labor-trades")
 def create_trade(body: TradeIn, user: User = Depends(editor), db: Session = Depends(get_db)):
+    M.require_market(body.market)
+    M.require_currency(body.currency)
     t = LaborTrade(**body.model_dump())
     db.add(t)
     db.flush()
@@ -324,6 +335,8 @@ def list_suppliers(_: User = Depends(current_user), db: Session = Depends(get_db
 
 @router.post("/suppliers")
 def create_supplier(body: SupplierIn, user: User = Depends(editor), db: Session = Depends(get_db)):
+    M.require_market(body.country)
+    M.require_currency(body.currency)
     if db.scalar(select(Supplier).where(Supplier.name == body.name)):
         raise HTTPException(409, "Dostawca o tej nazwie już istnieje")
     s = Supplier(**body.model_dump())
@@ -337,6 +350,10 @@ def create_supplier(body: SupplierIn, user: User = Depends(editor), db: Session 
 @router.put("/suppliers/{sid}")
 def update_supplier(sid: int, body: SupplierIn, user: User = Depends(editor), db: Session = Depends(get_db)):
     s = get_or_404(db, Supplier, sid)
+    if body.country != s.country:
+        M.require_market(body.country)
+    if body.currency != s.currency:
+        M.require_currency(body.currency)
     for k, v in body.model_dump().items():
         setattr(s, k, v)
     audit(db, user, "update", "supplier", s.id)

@@ -15,6 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..auth import EDITOR_ROLES, admin, audit, current_user, editor
+from .. import markets as M
 from ..db import Base, get_db
 from ..exports.pdf import build_offer_pdf
 from ..exports.xlsx import build_estimate_xlsx
@@ -68,6 +69,9 @@ def _render(db: Session, offer: Offer, v: ProjectVersion, body: OfferIn) -> byte
 def create_offer(pid: int, body: OfferIn, user: User = Depends(editor), db: Session = Depends(get_db)):
     """Tworzy ofertę: zapisuje wersję projektu (stan zamrożony) i generuje PDF."""
     p = load_project(db, pid)
+    M.require_market(p.country)
+    if body.language:
+        M.require_language(body.language)
     _, rj = calculate_data(project_to_dict(p))
     if not any(s["items"] for s in rj["sections"]):
         raise HTTPException(422, "Projekt nie zawiera pozycji")
@@ -139,8 +143,12 @@ def export_xlsx(pid: int, version_id: int | None = None, _: User = Depends(curre
 
 @router.get("/dashboard")
 def dashboard(_: User = Depends(current_user), db: Session = Depends(get_db)):
-    projects = db.scalars(select(Project).where(Project.deleted_at.is_(None))
-                          .options(selectinload(Project.client))).all()
+    # H-03 / E1-07: sumy tylko w jednej walucie raportowej. Projekty w innych walutach (np. EUR z wyłączonego
+    # rynku DE) nie są dodawane do kwot PLN; zwracamy ich liczbę, żeby nie zniknęły bez śladu.
+    all_projects = db.scalars(select(Project).where(Project.deleted_at.is_(None))
+                              .options(selectinload(Project.client))).all()
+    projects = [p for p in all_projects if p.currency == M.REPORT_CURRENCY]
+    excluded = len(all_projects) - len(projects)
     by_status: dict[str, int] = {}
     for p in projects:
         by_status[p.status] = by_status.get(p.status, 0) + 1
@@ -179,8 +187,8 @@ def dashboard(_: User = Depends(current_user), db: Session = Depends(get_db)):
                         "accepted": total([p for p in ps if p in accepted])})
 
     recent = sorted(projects, key=lambda p: p.updated_at, reverse=True)[:8]
-    offers = db.scalars(select(Offer).options(selectinload(Offer.project)).order_by(Offer.issued_at.desc())
-                        .limit(8)).all()
+    offers = db.scalars(select(Offer).where(Offer.currency == M.REPORT_CURRENCY).options(selectinload(Offer.project))
+                        .order_by(Offer.issued_at.desc()).limit(8)).all()
     return {
         "projects_total": len(projects),
         "current_estimates": len(current),
@@ -195,7 +203,9 @@ def dashboard(_: User = Depends(current_user), db: Session = Depends(get_db)):
         "win_rate_pct": str((win_rate * 100).quantize(Decimal("0.1"))),
         "by_status": by_status,
         "monthly": monthly,
-        "currencies": sorted({p.currency for p in projects}),
+        "currency": M.REPORT_CURRENCY,
+        "currencies": [M.REPORT_CURRENCY],
+        "excluded_other_currency": excluded,
         "recent_projects": [{"id": p.id, "number": p.number, "name": p.name, "status": p.status,
                              "client_name": p.client.name if p.client else "", "total_net": str(p.total_net),
                              "currency": p.currency, "updated_at": p.updated_at.isoformat()} for p in recent],

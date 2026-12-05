@@ -10,6 +10,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..auth import audit, current_user, editor
+from .. import markets as M
 from ..db import get_db
 from ..models import (
     Assembly,
@@ -259,6 +260,8 @@ def preview_assembly(aid: int, country: str = "PL", currency: str = "PLN", quant
 
     Liczone tym samym silnikiem co projekty (tymczasowy projekt w pamięci, nic nie jest zapisywane).
     """
+    M.require_market(country)
+    M.require_currency(currency)
     a = _load(db, aid)
     c = company(db)
     factors = db.scalars(select(DifficultyFactor)).all()
