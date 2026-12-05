@@ -67,3 +67,49 @@ def test_dotenv_does_not_override_environment(env, tmp_path):
     import os
     assert os.environ["TOKEN_HOURS"] == "24" and os.environ["CORS_ORIGINS"] == "http://a.test"
     assert os.environ["APP_ENV"] == "development"
+
+
+def test_dotenv_parser_edge_cases():
+    text = (
+        "﻿# komentarz na początku\n"
+        "\n"
+        "SECRET_KEY=abc=def==ghi\n"            # '=' w wartości
+        "DATABASE_URL=postgresql+psycopg://u:p%40ss@h:5432/db?sslmode=require\n"
+        "EMPTY=\n"
+        "export TOKEN_HOURS=24\n"
+        "CORS_ORIGINS=http://a.test # komentarz w linii\n"
+        "HASH_IN_VALUE=abc#def\n"              # '#' bez spacji to część wartości
+        "QUOTED=\"wartość # z krzyżykiem i spacjami \"\n"
+        "SINGLE='ząb=1 #2'\n"
+        "SPECIAL=!@$%^&*()_+-[]{};:,./<>?\\|`~\n"
+        "  SPACED  =  x y  \r\n"
+    )
+    d = C.parse_dotenv(text)
+    assert d["SECRET_KEY"] == "abc=def==ghi"
+    assert d["DATABASE_URL"].endswith("p%40ss@h:5432/db?sslmode=require")
+    assert d["EMPTY"] == "" and d["TOKEN_HOURS"] == "24"
+    assert d["CORS_ORIGINS"] == "http://a.test" and d["HASH_IN_VALUE"] == "abc#def"
+    assert d["QUOTED"] == "wartość # z krzyżykiem i spacjami " and d["SINGLE"] == "ząb=1 #2"
+    assert d["SPECIAL"] == "!@$%^&*()_+-[]{};:,./<>?\\|`~" and d["SPACED"] == "x y"
+
+
+@pytest.mark.parametrize("bad", ["BEZ_ROWNA_SIE", "ZLA NAZWA=1", "1KEY=x", "Q=\"niezamknięty", "Q='a' b"])
+def test_dotenv_parser_rejects_invalid_lines(bad):
+    with pytest.raises(C.ConfigError, match="linia 2"):
+        C.parse_dotenv("OK=1\n" + bad + "\n")
+
+
+def test_empty_secret_in_dotenv_treated_as_missing(env, tmp_path):
+    f = tmp_path / ".env"
+    f.write_text("SECRET_KEY=\nAPP_ENV=production\nDATABASE_URL=postgresql+psycopg://u:p@h/db\n", encoding="utf-8")
+    C.load_dotenv(f)
+    with pytest.raises(C.ConfigError, match="SECRET_KEY jest wymagany"):
+        C.load_settings()
+
+
+def test_environment_overrides_dotenv(env, tmp_path):
+    f = tmp_path / ".env"
+    f.write_text("ENABLED_MARKETS=PL,DE\n", encoding="utf-8")
+    env.setenv("ENABLED_MARKETS", "PL")
+    C.load_dotenv(f)
+    assert C.load_settings().enabled_markets == ("PL",)

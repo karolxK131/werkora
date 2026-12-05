@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import secrets
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,18 +34,54 @@ class ConfigError(RuntimeError):
     pass
 
 
-def load_dotenv(path: Path) -> None:
-    """Minimalny parser .env: linie KLUCZ=wartość, # komentarze, opcjonalne cudzysłowy."""
-    if not path.is_file():
-        return
-    for raw in path.read_text(encoding="utf-8-sig").splitlines():
+KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def parse_dotenv(text: str) -> dict[str, str]:
+    """Parser .env zgodny z typowym zachowaniem python-dotenv dla prostych plików.
+
+    - `KLUCZ=wartość`, dzieli na PIERWSZYM `=` (wartość może zawierać `=`),
+    - opcjonalny prefiks `export `, pusta wartość = pusty napis,
+    - linie puste i zaczynające się od `#` są pomijane,
+    - wartość w cudzysłowach '…' lub "…" jest brana dosłownie (także `#` i spacje),
+    - w wartości bez cudzysłowów ` #` (spacja + #) zaczyna komentarz,
+    - linia bez `=` lub z niepoprawną nazwą klucza = ConfigError z numerem linii.
+    """
+    out: dict[str, str] = {}
+    for n, raw in enumerate(text.lstrip("\ufeff").splitlines(), start=1):
         line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
+        if not line or line.startswith("#"):
             continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        if "=" not in line:
+            raise ConfigError(f".env, linia {n}: brak znaku '=' (oczekiwano KLUCZ=wartość)")
         key, val = line.split("=", 1)
         key, val = key.strip(), val.strip()
-        if len(val) >= 2 and val[0] == val[-1] and val[0] in "\"'":
-            val = val[1:-1]
+        if not KEY_RE.match(key):
+            raise ConfigError(f".env, linia {n}: niepoprawna nazwa zmiennej {key!r}")
+        if val[:1] in ("'", '"'):
+            q = val[0]
+            end = val.find(q, 1)
+            if end == -1:
+                raise ConfigError(f".env, linia {n}: niezamknięty cudzysłów")
+            rest = val[end + 1:].strip()
+            if rest and not rest.startswith("#"):
+                raise ConfigError(f".env, linia {n}: tekst po zamykającym cudzysłowie")
+            val = val[1:end]
+        else:
+            m = re.search(r"\s#", val)
+            if m:
+                val = val[:m.start()].rstrip()
+        out[key] = val
+    return out
+
+
+def load_dotenv(path: Path) -> None:
+    """Wczytuje plik .env. Zmienne ustawione w środowisku mają pierwszeństwo (nie są nadpisywane)."""
+    if not path.is_file():
+        return
+    for key, val in parse_dotenv(path.read_text(encoding="utf-8-sig")).items():
         os.environ.setdefault(key, val)
 
 

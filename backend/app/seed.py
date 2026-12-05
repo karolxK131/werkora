@@ -200,6 +200,15 @@ def main() -> None:
     ap.add_argument("--admin-name", default="Administrator")
     ap.add_argument("--demo", action="store_true", help="dodaj dane DEMO i projekt testowy")
     a = ap.parse_args()
+    from .config import settings
+    if settings.is_production:
+        # D-07 b: produkcja startuje z pustą bazą; żadnych danych demo ani przykładowych kont.
+        if a.demo:
+            raise SystemExit("Dane DEMO są zablokowane w środowisku produkcyjnym (D-07 b).")
+        if a.admin_email.lower().endswith(("@example.com", "@example.org", "@example.net")):
+            raise SystemExit("W produkcji podaj prawdziwy adres administratora (nie example.com).")
+        if a.admin_password:
+            raise SystemExit("W produkcji użyj --generate-password (hasło startowe z wymuszoną zmianą).")
     if a.admin_password and (problem := password_problem(a.admin_password)):
         raise SystemExit(problem)
     password = a.admin_password or generate_password()
