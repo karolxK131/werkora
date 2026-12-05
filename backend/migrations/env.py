@@ -20,9 +20,12 @@ if config.config_file_name is not None:
 # target_metadata = mymodel.Base.metadata
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from app.db import Base, DATABASE_URL  # noqa: E402
+from app.db import Base  # noqa: E402
+from app.config import settings as app_settings  # noqa: E402
 import app.models  # noqa: E402,F401
-config.set_main_option("sqlalchemy.url", (config.attributes.get("database_url") or DATABASE_URL).replace("%", "%%"))
+# Domyślnie adres roli właściciela schematu (MIGRATION_DATABASE_URL), nie roli aplikacji – etap 3b.
+config.set_main_option("sqlalchemy.url",
+                       (config.attributes.get("database_url") or app_settings.migration_database_url).replace("%", "%%"))
 target_metadata = Base.metadata
 
 

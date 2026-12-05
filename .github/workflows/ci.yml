@@ -15,7 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        db: [sqlite, postgres]
+        # postgres-rls: schemat z migracji (z RLS), testy rolą aplikacji wyceny_app bez BYPASSRLS (etap 3b)
+        db: [sqlite, postgres, postgres-rls]
     services:
       postgres:
         image: postgres:18
@@ -45,20 +46,30 @@ jobs:
           if [ "${{ matrix.db }}" = "postgres" ]; then
             echo "DATABASE_URL=postgresql+psycopg://wyceny:ci-only-password@localhost:5432/wyceny_test" >> "$GITHUB_ENV"
             echo "MIGRATION_URL=postgresql+psycopg://wyceny:ci-only-password@localhost:5432/wyceny_migr" >> "$GITHUB_ENV"
+          elif [ "${{ matrix.db }}" = "postgres-rls" ]; then
+            # rolę wyceny_app tworzy conftest (app.db_roles.provision) z hasłem z tego adresu – tylko CI
+            echo "DATABASE_URL=postgresql+psycopg://wyceny_app:ci-only-app-password@localhost:5432/wyceny_test" >> "$GITHUB_ENV"
+            echo "MIGRATION_DATABASE_URL=postgresql+psycopg://wyceny:ci-only-password@localhost:5432/wyceny_test" >> "$GITHUB_ENV"
+            echo "RLS_CHECK=strict" >> "$GITHUB_ENV"
+            echo "MIGRATION_URL=postgresql+psycopg://wyceny:ci-only-password@localhost:5432/wyceny_migr" >> "$GITHUB_ENV"
           else
             echo "MIGRATION_URL=sqlite:////tmp/ci.db" >> "$GITHUB_ENV"
           fi
       - name: Testy (pytest)
         run: python -m pytest -q
+      - name: Kontrola roli aplikacji i RLS (app.db_roles check)
+        if: matrix.db == 'postgres-rls'
+        run: python -m app.db_roles check
       - name: Migracje na czystej bazie + zgodność modeli + downgrade
         run: |
-          if [ "${{ matrix.db }}" = "postgres" ]; then
+          if [ "${{ matrix.db }}" != "sqlite" ]; then
             PGPASSWORD=ci-only-password psql -h localhost -U wyceny -d postgres -c "CREATE DATABASE wyceny_migr"
           fi
-          DATABASE_URL="$MIGRATION_URL" alembic upgrade head
-          DATABASE_URL="$MIGRATION_URL" alembic check
-          DATABASE_URL="$MIGRATION_URL" alembic downgrade base
-          DATABASE_URL="$MIGRATION_URL" alembic upgrade head
+          export DATABASE_URL="$MIGRATION_URL" MIGRATION_DATABASE_URL="$MIGRATION_URL"
+          alembic upgrade head
+          alembic check
+          alembic downgrade base
+          alembic upgrade head
       - name: Audyt zależności (pip-audit)
         if: matrix.db == 'sqlite'
         run: pip-audit -r requirements.txt

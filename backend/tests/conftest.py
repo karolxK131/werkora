@@ -25,14 +25,44 @@ ADMIN = ("admin@example.com", "Test-Admin-2026")
 
 TENANT: dict = {}  # firma testowa nr 1 (id ustawiane w fixture database)
 
+# Tryb RLS (etap 3b, osobne zadanie CI): DATABASE_URL = rola aplikacji (bez BYPASSRLS),
+# MIGRATION_DATABASE_URL = właściciel schematu. Schemat powstaje z migracji (z politykami RLS), a cały
+# zestaw testów działa rolą aplikacji – tak jak serwer w produkcji.
+from app.config import settings as _settings  # noqa: E402
+
+RLS_MODE = not _settings.is_sqlite and _settings.migration_database_url != _settings.database_url
+
+
+def _schema_via_migrations_with_app_role():
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine import make_url
+
+    from app import db_roles, migrate
+
+    app_url = make_url(_settings.database_url)
+    owner = create_engine(_settings.migration_database_url)
+    with owner.begin() as c:
+        c.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
+        c.execute(text("CREATE SCHEMA public"))
+    migrate.upgrade(_settings.migration_database_url)
+    with owner.begin() as c:
+        db_roles.provision(c, app_url.username, app_url.password)
+    owner.dispose()
+    with engine.connect() as c:
+        problems = db_roles.problems(c)
+    assert problems == [], f"tryb RLS: rola aplikacji omija izolację: {problems}"
+
 
 @pytest.fixture(scope="session", autouse=True)
 def database():
     from app.tenants import create_tenant
     from app.tenancy import use_tenant
 
-    Base.metadata.drop_all(engine)
-    Base.metadata.create_all(engine)
+    if RLS_MODE:
+        _schema_via_migrations_with_app_role()
+    else:
+        Base.metadata.drop_all(engine)
+        Base.metadata.create_all(engine)
     db = SessionLocal()
     seed_globals(db)
     u = ensure_admin(db, *ADMIN)
@@ -109,7 +139,7 @@ def scratch_db():
     from app.config import settings
     if settings.is_sqlite:
         pytest.skip("test wymaga PostgreSQL")
-    base = make_url(settings.database_url)
+    base = make_url(settings.migration_database_url)  # rola właściciela (w CI z RLS rola aplikacji nie ma CREATEDB)
     name = f"wyceny_scratch_{uuid.uuid4().hex[:8]}"
     admin = create_engine(base.set(database="postgres"), isolation_level="AUTOCOMMIT")
     with admin.connect() as c:

@@ -75,6 +75,13 @@ def to_dict(obj, exclude: tuple[str, ...] = ()) -> dict[str, Any]:
     return {c: jsonable(getattr(obj, c)) for c in columns(type(obj)) if c not in exclude}
 
 
+def check_ref(db, model, id_, msg="Nie znaleziono"):
+    """Odwołanie z treści żądania (np. client_id) musi wskazywać obiekt AKTYWNEJ firmy (etap 3b, E3-06).
+    db.get przechodzi przez filtr firmy, więc obiekt innej firmy = 404 (zamiast cichego zapisu klucza obcego)."""
+    if id_ is not None:
+        get_or_404(db, model, id_, msg)
+
+
 def get_or_404(db, model, id_, msg="Nie znaleziono"):
     obj = db.get(model, id_)
     if obj is None:

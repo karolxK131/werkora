@@ -99,7 +99,7 @@ def sqlite_lock(db_file: Path):
 
 
 def upgrade(url: str | None = None, backup: bool = True) -> dict:
-    url = url or settings.database_url
+    url = url or settings.migration_database_url  # rola właściciela schematu (etap 3b)
     st = status(url)
     if not st["pending"]:
         return {**st, "backup": None, "applied": []}
@@ -131,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     try:
         if a.status or a.check:
-            st = status()
+            st = status(settings.migration_database_url)
             print(f"Schemat bazy: {st['current'] or '(pusta baza)'}; wersja kodu: {st['head']}; "
                   f"do wykonania: {len(st['pending'])}")
             return 3 if (a.check and st["pending"]) else 0

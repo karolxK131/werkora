@@ -36,7 +36,24 @@ async def lifespan(_: FastAPI):
             if cfg.schema_check == "strict":
                 raise RuntimeError(msg)
             log.warning(msg)
+    if cfg.rls_check != "off":
+        check_rls()
     yield
+
+
+def check_rls() -> None:
+    """Izolacja firm w PostgreSQL (etap 3b): rola aplikacji bez SUPERUSER/BYPASSRLS, RLS na tabelach firm."""
+    from .db_roles import verify
+
+    found = verify(engine)
+    if not found:
+        return
+    msg = ("Izolacja firm w bazie nie jest zapewniona: " + "; ".join(found)
+           + ". Aplikacja musi łączyć się rolą wyceny_app (python -m app.db_roles provision), "
+             "a schemat musi być po migracjach (python -m app.migrate).")
+    if cfg.rls_check == "strict":
+        raise RuntimeError(msg)
+    log.warning(msg)
 
 
 app = FastAPI(title="Wyceny Elektryczne API", version="0.3.0", lifespan=lifespan,

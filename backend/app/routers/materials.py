@@ -29,7 +29,7 @@ from ..models import (
     User,
 )
 from ..services.catalog import current_prices, supplier_comparison
-from ..util import get_or_404, to_dict
+from ..util import check_ref, get_or_404, to_dict
 
 router = APIRouter(prefix="/api", tags=["materiały"])
 
@@ -68,6 +68,7 @@ class CategoryIn(BaseModel):
 
 @router.post("/material-categories")
 def create_category(body: CategoryIn, user: User = Depends(editor), db: Session = Depends(get_db)):
+    check_ref(db, MaterialCategory, body.parent_id, "Nie znaleziono kategorii nadrzędnej")
     c = MaterialCategory(name=body.name, parent_id=body.parent_id)
     db.add(c)
     db.flush()
@@ -135,6 +136,7 @@ def get_material(mid: int, _: User = Depends(current_user), db: Session = Depend
 def create_material(body: MaterialIn, user: User = Depends(editor), db: Session = Depends(get_db)):
     if db.scalar(select(Material).where(Material.code == body.code)):
         raise HTTPException(409, f"Materiał o kodzie {body.code} już istnieje")
+    check_ref(db, MaterialCategory, body.category_id, "Nie znaleziono kategorii")
     data = body.model_dump()
     data["manufacturer_id"] = _manufacturer(db, data.pop("manufacturer"))
     m = Material(**data)
@@ -151,6 +153,7 @@ def update_material(mid: int, body: MaterialIn, user: User = Depends(editor), db
     other = db.scalar(select(Material).where(Material.code == body.code, Material.id != mid))
     if other:
         raise HTTPException(409, f"Kod {body.code} jest już używany")
+    check_ref(db, MaterialCategory, body.category_id, "Nie znaleziono kategorii")
     data = body.model_dump()
     data["manufacturer_id"] = _manufacturer(db, data.pop("manufacturer"))
     for k, v in data.items():

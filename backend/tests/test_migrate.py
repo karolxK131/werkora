@@ -71,7 +71,10 @@ def test_app_does_not_migrate_on_start():
 
 def test_health_reports_db(client):
     r = client.get("/api/health")
-    assert r.status_code == 200 and r.json() == {"ok": True, "db": True, "schema": "unmanaged"}
+    from tests.conftest import RLS_MODE
+    # tryb RLS: schemat z migracji („current”); pozostałe: create_all bez Alembica („unmanaged”)
+    expected = "current" if RLS_MODE else "unmanaged"
+    assert r.status_code == 200 and r.json() == {"ok": True, "db": True, "schema": expected}
 
 
 def test_strict_mode_refuses_outdated_schema(monkeypatch):

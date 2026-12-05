@@ -25,6 +25,7 @@ FIXTURE = Path(__file__).parent / "fixtures" / "baza-0.1.0-demo.sqlite.gz"
 
 def _alembic(db: Path, *args: str) -> subprocess.CompletedProcess:
     env = {**os.environ, "DATABASE_URL": f"sqlite:///{db.as_posix()}", "WYCENY_NO_DOTENV": "1"}
+    env.pop("MIGRATION_DATABASE_URL", None)  # CI w trybie RLS ustawia adres właściciela PostgreSQL
     return subprocess.run([sys.executable, "-m", "alembic", *args], cwd=BACKEND, env=env, capture_output=True,
                           text=True)
 
