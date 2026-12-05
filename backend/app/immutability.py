@@ -15,7 +15,7 @@ aplikacji nie zmieni zatwierdzonej wersji ani dokumentu.
 
 from __future__ import annotations
 
-from sqlalchemy import DDL, event, inspect
+from sqlalchemy import event, inspect
 from sqlalchemy.orm import Session
 
 # statusy „po wysłaniu oferty”: wysłana, oczekuje na decyzję, zaakceptowana, w realizacji, zakończona
@@ -197,8 +197,9 @@ SQLITE_DROP = ["DROP TRIGGER IF EXISTS trg_settings_changes_no_delete",
 def install_ddl_events(metadata) -> None:
     """Wyzwalacze także przy ``create_all`` (testy, środowisko developerskie) – jak po migracji."""
     def _after(target, connection, **_kw):
-        sqls = PG_GUARDS if connection.dialect.name == "postgresql" else SQLITE_GUARDS
-        for sql in sqls:
-            connection.execute(DDL(sql))
+        pg = connection.dialect.name == "postgresql"
+        for sql in PG_GUARDS if pg else SQLITE_GUARDS:
+            # „%” w komunikacie RAISE to miejsce na wartość w PL/pgSQL, a dla sterownika – znacznik parametru
+            connection.exec_driver_sql(sql.replace("%", "%%") if pg else sql)
 
     event.listen(metadata, "after_create", _after)
