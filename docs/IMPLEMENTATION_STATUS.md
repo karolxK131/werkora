@@ -38,7 +38,7 @@ Nowe dokumenty: BACKUP_AND_RECOVERY.md, EMPLOYEE_ROLE_SECURITY_SPEC.md, docs/ref
 aktualizacji bazy 0.1.0, ćwiczenie odtworzenia z uruchomieniem aplikacji, symulacja `start.bat`,
 skan historii Git pod kątem sekretów, inwentaryzacja tras GET, CI.
 
-**4. Wyniki:** backend 129 passed / 1 skipped (kosztorysy Karola), pokrycie 85%; frontend 7/7;
+**4. Wyniki:** backend 143 passed / 1 skipped (kosztorysy Karola; +14 testów z syntetycznymi S02–S13, 12/12 zgodne co do grosza), pokrycie 85%; frontend 7/7;
 testy złote bez zmian co do grosza; ćwiczenie odtworzenia – wszystkie kroki OK; `pip-audit`
 i `npm audit` – 0; w historii Git brak sekretów; CI zielone.
 
@@ -53,7 +53,7 @@ na Windows.
 przeglądzie); (b) decyzja w sprawie ochrony `main` (GitHub Pro) albo akceptacja procesu „tylko gałęzie
 + akceptacja”. Po akceptacji: scalenie `etap-1` → `main`, wersja 0.2.0.
 
-**7. Do kolejnych etapów:** E1-10b kosztorysy referencyjne (zalecane przed etapem 2), testy E2E
+**7. Do kolejnych etapów:** E1-10b kosztorysy referencyjne **rzeczywiste** (zalecane przed etapem 2; syntetyczne S02–S13 sprawdzają implementację, nie praktykę firmy), testy E2E
 w przeglądarce (etap 4–5), wdrożenie roli Employee (etap 4), PITR i automatyczne testy odtworzenia
 (etap 6), limit logowania i sesje serwerowe (etap 4/7), M-01 (po decyzji Karola).
 

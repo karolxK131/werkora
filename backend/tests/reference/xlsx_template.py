@@ -59,8 +59,9 @@ def _header(ws, cols, widths):
         ws.column_dimensions[c.column_letter].width = widths[i - 1] if i <= len(widths) else 18
 
 
-def make(path: Path, example: bool = False) -> None:
-    ex = EXAMPLE if example else None
+def make(path: Path, example: bool = False, data: dict | None = None) -> None:
+    """Pusty szablon, przykład S01 (example=True) albo szablon wypełniony podanymi danymi (data, jak EXAMPLE)."""
+    ex = data if data is not None else (EXAMPLE if example else None)
     wb = Workbook()
     ws = wb.active
     ws.title = "Instrukcja"
@@ -73,7 +74,7 @@ def make(path: Path, example: bool = False) -> None:
         "Narzuty liczone kolejno; podstawa to składniki (M, R, S, T, D) i/lub kody wcześniejszych narzutów, np. R+S+KP.",
         "Rabat wpisz jako narzut z ujemnym procentem.",
         "Ceny netto w PLN. Liczby z przecinkiem lub kropką.",
-    ] + (["", "TEN PLIK TO PRZYKŁAD SYNTETYCZNY – NIE JEST KOSZTORYSEM FIRMY."] if ex else []):
+    ] + (["", "TEN PLIK TO PRZYKŁAD SYNTETYCZNY Z FIKCYJNYMI CENAMI – NIE JEST KOSZTORYSEM FIRMY."] if ex else []):
         ws.append([line])
     ws.column_dimensions["A"].width = 120
 

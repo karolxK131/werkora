@@ -35,3 +35,32 @@ def test_xlsx_template_roundtrip(tmp_path):
     make(empty)
     with pytest.raises(ValueError):
         convert(empty)  # pusty szablon nie przejdzie walidacji (brak danych i wyniku ręcznego)
+
+
+def test_synthetic_cases_are_generated_and_marked(tmp_path):
+    """S02–S13: fikcyjne ceny; wynik oczekiwany z niezależnego rachunku kontrolnego (bez app.engine)."""
+    import json
+    from pathlib import Path
+
+    from tests.reference import synthetic_cases as sc
+    src = Path(sc.__file__).read_text(encoding="utf-8")
+    assert "app.engine" not in src.split('"""', 2)[2] and "from app" not in src  # rachunek niezależny od silnika
+    built = sc.build()
+    assert len(built) == 12
+    for case in built:
+        assert case["status"] == "synthetic" and "SYNTETYCZNY" in case["source"] and "fikcyjne" in case["source"]
+        saved = json.loads((sc.CASES_DIR / f"{case['id']}-syntetyczny.json").read_text(encoding="utf-8"))
+        assert saved == case, f"{case['id']}: plik JSON nieaktualny – uruchom python -m tests.reference.synthetic_cases"
+
+
+def test_synthetic_xlsx_roundtrip(tmp_path):
+    from decimal import Decimal
+
+    from tests.reference import synthetic_cases as sc
+    from tests.reference.xlsx_template import convert
+    for case in sc.build():
+        f = tmp_path / f"{case['id']}.xlsx"
+        sc.to_xlsx(case, f)
+        back = convert(f, status="synthetic")
+        assert all(r["ok"] for r in compare(back))
+        assert {k: Decimal(v) for k, v in back["expected"].items()} == {k: Decimal(v) for k, v in case["expected"].items()}

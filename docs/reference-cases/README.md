@@ -15,6 +15,10 @@ dostaje ręcznego wyniku do obliczeń – liczy sam, a raport pokazuje różnic�
 
 Wzór wypełnienia: `PRZYKLAD_SYNTETYCZNY_S01.xlsx`. To **przykład techniczny, nie kosztorys firmy**.
 
+Więcej wzorów: `syntetyczne/S02_SYNTETYCZNY.xlsx` … `S13_SYNTETYCZNY.xlsx` – 12 wypełnionych szablonów z
+**fikcyjnymi cenami** (status `synthetic`), opis i wyniki w `RAPORT_SYNTETYCZNY.md`. Sprawdzają poprawność
+obliczeń programu, ale **nie zastępują** kosztorysów firmy.
+
 ## Co dzieje się z plikiem
 
 ```bash

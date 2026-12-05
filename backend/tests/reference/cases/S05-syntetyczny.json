@@ -1,0 +1,117 @@
+{
+ "id": "S05",
+ "status": "synthetic",
+ "source": "PRZYKŁAD SYNTETYCZNY – fikcyjne ceny, stawki i normy; NIE jest kosztorysem firmy. Rabat – narzut ujemny od wcześniejszych narzutów",
+ "assumptions": "Narzuty NM 15%, NR 30%, potem rabat −5% od M+R+NM+NR (całej ceny). Stawka 80 zł/h. VAT 23%.",
+ "hand_calculation": "P1 Oprawa LED natynkowa 36 W (14 szt): M = 14×1×1×119 + 14×1×1,1×1,8 = 1693,72 ≈ 1 693,72; R = 14×1×0,6 h×80 zł/h = 672 ≈ 672,00; koszt bezpośredni 2 365,72; 8,4 rbh; narzuty: NM 15% × M (1693,72) = 254,058; NR 30% × R (672) = 201,6; RAB -5% × M+R+NM+NR (2821,378) = -141,0689; cena jedn. = 2680,3091 / 14 ≈ 191,45; wartość 14×191,45 = 2 680,30\nP2 Czujnik ruchu sufitowy (3 szt): M = 3×1×1×64,9 = 194,7 ≈ 194,70; R = 3×1×0,5 h×80 zł/h = 120 ≈ 120,00; koszt bezpośredni 314,70; 1,5 rbh; narzuty: NM 15% × M (194,7) = 29,205; NR 30% × R (120) = 36; RAB -5% × M+R+NM+NR (379,905) = -18,99525; cena jedn. = 360,90975 / 3 ≈ 120,30; wartość 3×120,30 = 360,90\nSumy: M 1 888,42, R 792,00, S 0,00, T 0,00, D 0,00; koszty bezpośrednie 2 680,42\nNetto = suma wartości pozycji = 3 041,20\nVAT 23% = 3 041,20 × 0,23 ≈ 699,48; brutto = 3 740,68; roboczogodziny 9,9",
+ "project": {
+  "method": "detailed",
+  "vat_rate": "23"
+ },
+ "surcharges": [
+  {
+   "code": "NM",
+   "name": "Narzut na materiały",
+   "pct": "15",
+   "base": [
+    "M"
+   ],
+   "kind": "profit"
+  },
+  {
+   "code": "NR",
+   "name": "Narzut na robociznę",
+   "pct": "30",
+   "base": [
+    "R"
+   ],
+   "kind": "profit"
+  },
+  {
+   "code": "RAB",
+   "name": "Rabat dla klienta",
+   "pct": "-5",
+   "base": [
+    "M",
+    "R",
+    "NM",
+    "NR"
+   ],
+   "kind": "profit"
+  }
+ ],
+ "sections": [
+  {
+   "name": "Oświetlenie",
+   "items": [
+    {
+     "name": "Oprawa LED natynkowa 36 W",
+     "unit": "szt",
+     "quantity": "14",
+     "components": [
+      {
+       "kind": "M",
+       "name": "Oprawa LED 36 W",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "waste_pct": "0",
+       "unit_cost": "119.00"
+      },
+      {
+       "kind": "M",
+       "name": "Kołki i wkręty",
+       "unit": "kpl",
+       "qty_per_unit": "1",
+       "waste_pct": "10",
+       "unit_cost": "1.80"
+      },
+      {
+       "kind": "R",
+       "name": "Montaż oprawy",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "norm_hours": "0.6",
+       "unit_cost": "80"
+      }
+     ]
+    },
+    {
+     "name": "Czujnik ruchu sufitowy",
+     "unit": "szt",
+     "quantity": "3",
+     "components": [
+      {
+       "kind": "M",
+       "name": "Czujnik ruchu 360°",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "waste_pct": "0",
+       "unit_cost": "64.90"
+      },
+      {
+       "kind": "R",
+       "name": "Montaż i ustawienie czujnika",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "norm_hours": "0.5",
+       "unit_cost": "80"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "expected": {
+  "M": "1888.42",
+  "R": "792.00",
+  "S": "0.00",
+  "T": "0.00",
+  "D": "0.00",
+  "direct_cost": "2680.42",
+  "net": "3041.20",
+  "vat": "699.48",
+  "gross": "3740.68",
+  "labor_hours": "9.9000"
+ },
+ "tolerance": "0.00"
+}

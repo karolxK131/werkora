@@ -89,14 +89,14 @@ Dodatkowo: daty w odpowiedziach na SQLite bez strefy czasowej (`2026-12-05T13:36
 
 ### 6.1 Testy automatyczne
 
-Backend: **129 passed, 1 skipped** (pominięty: kosztorysy Karola – brak danych, D-14), pokrycie 85%
+Backend: **143 passed, 1 skipped** (po dodaniu syntetycznych kosztorysów S02–S13; wcześniej 129) (pominięty: kosztorysy Karola – brak danych, D-14), pokrycie 85%
 (było 82%). Frontend (Vitest): **7 passed**. CI (GitHub Actions) zielone na każdym commicie gałęzi.
 
 | Plik | Testy | Zakres |
 |---|---:|---|
 | `test_engine.py`, `test_demo_project.py`, `test_api.py` | 34 | testy z 0.1.0 (dostosowane: hasło testowe, nowy token po zmianie hasła, flaga DE w testach rynku DE) |
 | `test_golden.py` | 9 | 8 przypadków złotych z wersji 0.1.0 – wynik co do grosza |
-| `test_reference.py` | 4 | format kosztorysów referencyjnych, szablon XLSX → JSON, przykład syntetyczny; przypadki Karola – pominięte do czasu dostarczenia |
+| `test_reference.py` | 18 | format kosztorysów referencyjnych, szablon XLSX → JSON, przykład S01 i 12 syntetycznych S02–S13 (fikcyjne ceny, rachunek kontrolny bez silnika, `docs/reference-cases/RAPORT_SYNTETYCZNY.md`), aktualność JSON i XLSX; przypadki Karola – pominięte do czasu dostarczenia |
 | `test_upgrade.py` | 1 | prawdziwa baza 0.1.0 → kopia → migracje → `alembic check` → sumy i przeliczenie bez zmian → odtworzenie kopii |
 | `test_migrate.py` | 8 | jedna głowa, pusta baza, kopia przed migracją, idempotencja, blokada równoczesnej migracji, odmowa przy nieznanej wersji, aplikacja nie migruje, `SCHEMA_CHECK=strict`, `/api/health` |
 | `test_backup.py` | 7 | kopia → zniszczenie → odtworzenie = identyczny stan, uszkodzona kopia, brak manifestu, rotacja, CLI |

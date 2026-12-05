@@ -27,7 +27,7 @@ Ostatnia aktualizacja: 2026-12-05 16:30 (przegląd końcowy etapu 1, czeka na te
 | E1-08 | Daty z offsetem UTC | M-05 | DONE | typ `UTCDateTime`; API zwraca `+00:00`. `test_timestamps.py` |
 | E1-09 | CI | H-06 | DONE | GitHub Actions: pytest, migracje + `alembic check`, pip-audit, Vitest, oxlint, build, npm audit (blokujący). Wszystkie przebiegi na `etap-1` zielone |
 | E1-10 | Testy złote silnika – przypadki demo | zasada 4 | DONE | 8 przypadków wygenerowanych na wersji 0.1.0 (narzuty 3 układów, rabat, ceny stałe, ryczałt, poziomy i warunki, ekipa, sprzęt/transport/braki). Każda zmiana etapu 1 sprawdzona: wynik co do grosza bez zmian |
-| E1-10b | Testy złote – kosztorysy Karola i kopia obecnej bazy | zasada 4, W-4 | BLOCKED | czeka na 10–15 kosztorysów (D-14) i plik bazy z komputera Karola; generator `tests/golden/generate.py` gotowy |
+| E1-10b | Testy złote – kosztorysy Karola i kopia obecnej bazy | zasada 4, W-4 | BLOCKED | czeka na 10–15 **rzeczywistych** kosztorysów (D-14) i plik bazy z komputera Karola; syntetyczne S02–S13 (R-10) tego nie zastępują; generator `tests/golden/generate.py` gotowy |
 | E1-11 | Moduł konfiguracji z walidacją, `.env.example` | H-04, L-08 | DONE | `app/config.py`, produkcja wymaga `SECRET_KEY` i PostgreSQL, znane klucze odrzucane. `test_config.py` |
 | E1-12 | Ujednolicona walidacja zakresów | M-04, H-07 | DONE | `app/limits.py` (granice z typów NUMERIC), współczynniki 0–10, narzut −100…1000%, wyrażenia ilości z limitem długości/zakresu. `test_validation.py` |
 | E1-13 | Neutralizacja formuł w XLSX/CSV | M-06 | DONE | XLSX: tekst zawsze jako tekst; CSV: apostrof, import go usuwa. `test_export_safety.py` |
@@ -47,6 +47,7 @@ Ostatnia aktualizacja: 2026-12-05 16:30 (przegląd końcowy etapu 1, czeka na te
 | R-06 | Weryfikacja parsera `.env` | DONE | utwardzony (export, komentarze w linii, cudzysłowy, błędy z numerem linii); 9 nowych testów; zostaje własny parser (bez nowej zależności) |
 | R-07 | Test przepływu E2E (API) + plan E2E w przeglądarce | DONE (API) | `test_e2e_flow.py`; plan Playwright – TESTING_REPORT §6.4, wdrożenie etap 4–5 |
 | R-08 | GitHub: prywatność, `.gitignore`, sekrety w historii, CI, ochrona `main`, rollback | DONE (weryfikacja) | repo prywatne, brak sekretów i plików `.env`/`.db`; ochrona `main` wymaga GitHub Pro – rekomendacja w DEPLOYMENT_GUIDE §4 |
+| R-10 | 12 syntetycznych kosztorysów referencyjnych S02–S13 (fikcyjne ceny, na prośbę Karola) | DONE | rachunek kontrolny niezależny od silnika (`tests/reference/synthetic_cases.py`), 12/12 zgodne co do grosza, test mutacyjny zaokrągleń wykrywa różnice; RAPORT_SYNTETYCZNY.md. **Nie zamyka E1-10b** (brak danych rzeczywistych) |
 | R-09 | D-07 b: produkcja z pustą bazą, blokady danych demo | DONE | `test_production_db.py`; MIGRATION_PLAN §0 |
 
 ### Warunki akceptacji etapu 1

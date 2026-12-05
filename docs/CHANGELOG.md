@@ -29,6 +29,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 - Parser `.env`: `export`, komentarze w linii, cudzysłowy, błędy z numerem linii.
 - Produkcja (D-07 b): `app.seed` odmawia danych DEMO, adresów example.com i stałego hasła.
 - Kosztorysy referencyjne: format, szablon XLSX, konwersja, raport różnic (`tests/reference`, `docs/reference-cases`).
+- 12 syntetycznych kosztorysów referencyjnych S02–S13 z fikcyjnymi cenami (JSON + wypełnione szablony XLSX), wynik oczekiwany z rachunku kontrolnego niezależnego od silnika; wszystkie zgodne co do grosza. Nie zastępują kosztorysów rzeczywistych (E1-10b otwarte).
 - Ćwiczenie odtworzenia kopii (`docs/audit/backup_restore_drill.py`), test przepływu E2E przez API.
 - Dokumenty: BACKUP_AND_RECOVERY, EMPLOYEE_ROLE_SECURITY_SPEC; aktualizacja DEPLOYMENT_GUIDE, MIGRATION_PLAN, SECURITY_REPORT, TESTING_REPORT.
 
