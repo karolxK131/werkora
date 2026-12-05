@@ -66,7 +66,7 @@ MATERIAL_VIEW = {k: True for k in (
     "category", "manufacturer")}
 OFFER_VIEW = {k: True for k in ("id", "project_id", "version_id", "number", "kind", "language", "currency",
                                 "issued_at", "valid_until", "net", "gross", "project_name", "project_number",
-                                "project_status")}
+                                "project_status", "sha256", "reconstructed")}
 DASHBOARD_VIEW = {**{k: True for k in (
     "projects_total", "current_estimates", "sent_offers", "accepted", "rejected", "awaiting", "offers_value",
     "accepted_value", "win_rate_pct", "by_status", "currency", "currencies", "excluded_other_currency", "note")},

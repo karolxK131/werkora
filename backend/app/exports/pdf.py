@@ -77,7 +77,7 @@ def _p(text: str, style: ParagraphStyle) -> Paragraph:
 
 def build_offer_pdf(*, company: dict, logo: bytes | None, offer: dict, data: dict, calc: dict,
                     kind: str = "detailed", reveal_breakdown: bool = False,
-                    variants: list[dict] | None = None) -> bytes:
+                    variants: list[dict] | None = None, notice: str | None = None) -> bytes:
     p = data["project"]
     lang = offer.get("language") or p.get("offer_language") or "pl"
     L = LABELS.get(lang, LABELS["pl"])
@@ -235,6 +235,9 @@ def build_offer_pdf(*, company: dict, logo: bytes | None, offer: dict, data: dic
         canvas.setFillColor(colors.HexColor("#777777"))
         canvas.drawString(16 * mm, 9 * mm, footer[:150])
         canvas.drawRightString(A4[0] - 16 * mm, 9 * mm, f"{offer['number']} · {L['page']} {doc_.page}")
+        if notice:  # np. oferta odtworzona po aktualizacji (H-4) – na każdej stronie, nie do usunięcia z wydruku
+            canvas.setFillColor(colors.HexColor("#b00020"))
+            canvas.drawString(16 * mm, 5 * mm, notice[:160])
         canvas.restoreState()
 
     doc.build(story, onFirstPage=on_page, onLaterPages=on_page)

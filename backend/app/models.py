@@ -614,8 +614,35 @@ class Offer(TenantMixin, Base):
     net: Mapped[Decimal] = mapped_column(MONEY)
     gross: Mapped[Decimal] = mapped_column(MONEY)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    # E5-02: archiwum – PDF wysłany klientowi i wersja z rozbiciem kosztów (tylko role z kosztami),
+    # opcje wystawienia; reconstructed = oferta sprzed 0.6.0, PDF odtworzony po aktualizacji (H-4)
+    document_id: Mapped[int | None] = mapped_column(ForeignKey("documents.id"), nullable=True)
+    breakdown_document_id: Mapped[int | None] = mapped_column(ForeignKey("documents.id"), nullable=True)
+    options: Mapped[dict | None] = mapped_column(JSONType, nullable=True)
+    reconstructed: Mapped[bool] = mapped_column(Boolean, default=False)
     project: Mapped[Project] = relationship()
+    document: Mapped[Document | None] = relationship(foreign_keys=[document_id])
+    breakdown_document: Mapped[Document | None] = relationship(foreign_keys=[breakdown_document_id])
     __table_args__ = (UniqueConstraint("tenant_id", "number", name="uq_offers_tenant_number"),)
+
+
+class Document(TenantMixin, Base):
+    """Plik w magazynie dokumentów (E5-01). Wiersz i plik są niezmienne; SHA-256 sprawdzany przy każdym
+    odczycie. Klucz w magazynie: <uuid firmy>/<rodzaj>/<uuid>.<rozszerzenie> – bez danych osobowych."""
+
+    __tablename__ = "documents"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(30))  # offer_pdf / offer_breakdown_pdf
+    storage_key: Mapped[str] = mapped_column(String(300))
+    sha256: Mapped[str] = mapped_column(String(64))
+    size: Mapped[int] = mapped_column(Integer)
+    mime: Mapped[str] = mapped_column(String(100))
+    filename: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    meta: Mapped[dict] = mapped_column(JSONType, default=dict)
+    __table_args__ = (UniqueConstraint("storage_key", name="uq_documents_storage_key"),
+                      CheckConstraint("size >= 0", name="ck_documents_size"))
 
 
 class ProjectTemplate(TenantMixin, Base, TimestampMixin):

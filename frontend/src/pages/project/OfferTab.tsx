@@ -1,4 +1,4 @@
-import { Button, Card, Code, Group, NumberInput, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput, Textarea } from '@mantine/core'
+import { Badge, Button, Card, Code, Group, NumberInput, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput, Textarea } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
@@ -159,6 +159,9 @@ export function OfferTab({ p, mut, canEdit }: { p: any; mut: Mut; canEdit: boole
         <Text fw={600} mb="sm">
           Wygenerowane oferty
         </Text>
+        <Text size="xs" c="dimmed" mb="xs">
+          Każda oferta jest zapisana w archiwum w chwili wystawienia – pobranie zwraca dokładnie ten sam plik, który dostał klient, niezależnie od późniejszych zmian cen, stawek czy danych firmy.
+        </Text>
         <Table>
           <Table.Thead>
             <Table.Tr>
@@ -173,7 +176,19 @@ export function OfferTab({ p, mut, canEdit }: { p: any; mut: Mut; canEdit: boole
           <Table.Tbody>
             {(offers.data || []).map((o: any) => (
               <Table.Tr key={o.id}>
-                <Table.Td>{o.number}</Table.Td>
+                <Table.Td>
+                  {o.number}{' '}
+                  {o.reconstructed && (
+                    <Badge size="xs" color="orange" title="Oferta wystawiona przed archiwum dokumentów – plik odtworzony z zapisanej wersji, nie oryginał wysłany klientowi">
+                      odtworzona
+                    </Badge>
+                  )}
+                  {o.sha256 && (
+                    <Text size="xs" c="dimmed" ff="monospace" title={`SHA-256: ${o.sha256}`}>
+                      SHA-256 {o.sha256.slice(0, 12)}…
+                    </Text>
+                  )}
+                </Table.Td>
                 <Table.Td>
                   {o.kind === 'detailed' ? 'szczegółowa' : 'uproszczona'} ({o.language})
                 </Table.Td>
@@ -181,9 +196,14 @@ export function OfferTab({ p, mut, canEdit }: { p: any; mut: Mut; canEdit: boole
                 <Table.Td>{fmtDate(o.valid_until)}</Table.Td>
                 <Table.Td className="num">{fmtMoney(o.net, o.currency)}</Table.Td>
                 <Table.Td>
-                  <Button size="xs" variant="subtle" onClick={() => download(`/offers/${o.id}/pdf`).catch(notifyError)}>
-                    Pobierz
-                  </Button>
+                  <Group gap={4} wrap="nowrap">
+                    <Button size="xs" variant="subtle" onClick={() => download(`/offers/${o.id}/pdf`).catch(notifyError)}>
+                      Pobierz
+                    </Button>
+                    <Button size="xs" variant="subtle" color="gray" title="Wersja wewnętrzna z rozbiciem kosztów (materiały / robocizna / narzuty)" onClick={() => download(`/offers/${o.id}/pdf?reveal_breakdown=true`).catch(notifyError)}>
+                      Rozbicie
+                    </Button>
+                  </Group>
                 </Table.Td>
               </Table.Tr>
             ))}

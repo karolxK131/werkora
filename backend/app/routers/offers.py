@@ -14,13 +14,16 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from ..auth import EDITOR_ROLES, admin, audit, current_user, editor
+from ..auth import admin, audit, current_user, editor
 from .. import markets as M
 from ..db import Base, get_db
 from ..exports.pdf import build_offer_pdf
 from ..exports.xlsx import build_estimate_xlsx
 from ..models import Offer, Project, ProjectVersion, User
+from ..permissions import allowed
+from ..services import documents as D
 from ..services import versions as V
+from ..storage import StorageError
 from ..services.estimate import calculate_data, calculate_project, missing_prices, project_to_dict
 from ..util import get_or_404, jsonable, to_dict
 from .projects import load_project
@@ -54,22 +57,47 @@ def _variants(db: Session, p: Project) -> list[dict]:
     return out
 
 
-def _render(db: Session, offer: Offer, v: ProjectVersion, body: OfferIn) -> bytes:
+def _render(db: Session, offer: Offer, v: ProjectVersion, *, kind: str, reveal_breakdown: bool,
+            variants: list[dict] | None, notice: str | None = None) -> tuple[bytes, dict]:
+    """PDF oferty z zamrożonej wersji. Zwraca też kopię danych firmy użytych w dokumencie (bez logo)."""
     c = company(db)
+    company_data = to_dict(c, exclude=("logo",))
     _, calc = calculate_data(v.data)
-    p = db.get(Project, offer.project_id)
-    return build_offer_pdf(
-        company=to_dict(c, exclude=("logo",)), logo=c.logo,
+    pdf = build_offer_pdf(
+        company=company_data, logo=c.logo,
         offer={"number": offer.number, "issued": offer.issued_at.date().isoformat(),
                "valid_until": offer.valid_until.isoformat() if offer.valid_until else None,
                "language": offer.language},
-        data=v.data, calc=calc, kind=offer.kind, reveal_breakdown=body.reveal_breakdown,
-        variants=_variants(db, p) if body.include_variants else None)
+        data=v.data, calc=calc, kind=kind, reveal_breakdown=reveal_breakdown, variants=variants, notice=notice)
+    return pdf, jsonable(company_data)
+
+
+def _archive(db: Session, offer: Offer, v: ProjectVersion, options: dict, variants: list[dict] | None,
+             user_id: int | None, notice: str | None = None) -> None:
+    """E5-02: zapisuje PDF dla klienta i (gdy klient dostał wersję bez rozbicia) wersję z rozbiciem kosztów."""
+    name = f"{_safe(offer.number)}.pdf"
+    meta_base = {"offer_number": offer.number, "version_id": v.id, "options": options, "variants": variants,
+                 "reconstructed": bool(notice)}
+    pdf, company_data = _render(db, offer, v, kind=options["kind"], reveal_breakdown=options["reveal_breakdown"],
+                                variants=variants, notice=notice)
+    doc = D.store(db, kind="offer_pdf", data=pdf, mime="application/pdf", filename=name, user_id=user_id,
+                  meta={**meta_base, "company": company_data})
+    offer.document_id = doc.id
+    if options["reveal_breakdown"]:
+        offer.breakdown_document_id = doc.id  # dokument klienta już zawiera rozbicie
+    else:
+        pdf_b, _ = _render(db, offer, v, kind=options["kind"], reveal_breakdown=True, variants=variants,
+                           notice=notice)
+        doc_b = D.store(db, kind="offer_breakdown_pdf", data=pdf_b, mime="application/pdf",
+                        filename=f"{_safe(offer.number)}-rozbicie.pdf", user_id=user_id,
+                        meta={**meta_base, "company": company_data, "internal": True})
+        offer.breakdown_document_id = doc_b.id
 
 
 @router.post("/projects/{pid}/offers")
 def create_offer(pid: int, body: OfferIn, user: User = Depends(editor), db: Session = Depends(get_db)):
-    """Tworzy ofertę: zapisuje wersję projektu (stan zamrożony) i generuje PDF."""
+    """Tworzy ofertę: zapisuje wersję projektu (stan zamrożony), generuje PDF i zapisuje go w archiwum
+    (E5-02) – każde kolejne pobranie zwraca te same bajty."""
     p = load_project(db, pid)
     M.require_market(p.country)
     if body.language:
@@ -87,46 +115,104 @@ def create_offer(pid: int, body: OfferIn, user: User = Depends(editor), db: Sess
     v = V.create_version(db, p, f"Oferta {count + 1} ({'szczegółowa' if body.kind == 'detailed' else 'uproszczona'})",
                          user.id)
     lang = body.language or p.offer_language
+    options = {"kind": body.kind, "language": lang, "reveal_breakdown": body.reveal_breakdown,
+               "include_variants": body.include_variants}
     offer = Offer(project_id=pid, version_id=v.id, number=f"{p.number}/O{count + 1}", kind=body.kind,
                   language=lang, currency=p.currency,
                   valid_until=date.today() + timedelta(days=c.offer_validity_days or 30),
-                  net=Decimal(rj["net"]), gross=Decimal(rj["gross"]), created_by=user.id)
+                  net=Decimal(rj["net"]), gross=Decimal(rj["gross"]), created_by=user.id, options=options)
     db.add(offer)
     db.flush()
-    pdf = _render(db, offer, v, body)
+    # warianty zamrażane w chwili wystawienia (wcześniej liczone przy każdym pobraniu z bieżących projektów)
+    variants = _variants(db, p) if body.include_variants else None
+    try:
+        _archive(db, offer, v, options, variants, user.id)
+    except StorageError as e:
+        raise HTTPException(503, "Nie udało się zapisać oferty w archiwum dokumentów – oferta nie została "
+                                 "wystawiona. Spróbuj ponownie.") from e
     if body.mark_sent and p.status in ("new", "in_progress", "ready"):
         p.status = "sent"
     audit(db, user, "create_offer", "offer", offer.id, project_id=pid, number=offer.number, kind=body.kind,
-          net=rj["net"], version=v.number, missing_prices=len(missing))
+          net=rj["net"], version=v.number, missing_prices=len(missing), document=offer.document_id)
     db.commit()
+    pdf = D.read(offer.document)
     return StreamingResponse(io.BytesIO(pdf), media_type="application/pdf",
                              headers={"Content-Disposition": f'attachment; filename="{_safe(offer.number)}.pdf"',
-                                      "X-Offer-Id": str(offer.id)})
+                                      "X-Offer-Id": str(offer.id), "X-Document-SHA256": offer.document.sha256})
 
 
 @router.get("/offers")
 def list_offers(project_id: int | None = None, limit: int = 50, _: User = Depends(current_user),
                 db: Session = Depends(get_db)):
-    stmt = select(Offer).options(selectinload(Offer.project)).order_by(Offer.issued_at.desc()).limit(limit)
+    stmt = (select(Offer).options(selectinload(Offer.project), selectinload(Offer.document))
+            .order_by(Offer.issued_at.desc()).limit(limit))
     if project_id:
         stmt = stmt.where(Offer.project_id == project_id)
     return [{**to_dict(o), "project_name": o.project.name, "project_number": o.project.number,
-             "project_status": o.project.status} for o in db.scalars(stmt)]
+             "project_status": o.project.status, "sha256": o.document.sha256 if o.document else None}
+            for o in db.scalars(stmt)]
+
+
+RECONSTRUCTED_NOTICE = {
+    "pl": "Dokument odtworzony po aktualizacji programu z zapisanej wersji kosztorysu – nie jest oryginałem "
+          "wysłanym klientowi.",
+    "de": "Nach einem Programm-Update aus der gespeicherten Version wiederhergestellt – nicht das an den Kunden "
+          "gesendete Original.",
+}
+
+
+def _reconstruct(db: Session, oid: int, user: User) -> Offer:
+    """H-4: oferta sprzed 0.6.0 nie ma oryginału. Odtwarzamy ją RAZ z zamrożonej wersji, z oznaczeniem na
+    każdej stronie, i od tej chwili wydajemy te same bajty."""
+    o = db.scalars(select(Offer).where(Offer.id == oid).with_for_update()).one()
+    if o.document_id is not None:  # inne żądanie zdążyło odtworzyć
+        return o
+    v = db.get(ProjectVersion, o.version_id)
+    options = {"kind": o.kind, "language": o.language, "reveal_breakdown": False, "include_variants": False}
+    o.options = options
+    _archive(db, o, v, options, None, user.id, notice=RECONSTRUCTED_NOTICE.get(o.language, RECONSTRUCTED_NOTICE["pl"]))
+    o.reconstructed = True
+    audit(db, user, "reconstruct_offer", "offer", o.id, number=o.number, document=o.document_id)
+    db.commit()
+    return o
 
 
 @router.get("/offers/{oid}/pdf")
-def offer_pdf(oid: int, reveal_breakdown: bool = False, include_variants: bool = False,
+def offer_pdf(oid: int, reveal_breakdown: bool | None = None, include_variants: bool | None = None,
               user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Ponowne pobranie oferty – zawsze z zamrożonej wersji, więc treść się nie zmienia."""
-    if reveal_breakdown and user.role_level not in EDITOR_ROLES:
-        # H-02 / E1-06: rozbicie kosztów (M/R/S, narzuty) tylko dla ról edytujących
-        raise HTTPException(403, "Rozbicie kosztów w ofercie jest dostępne tylko dla administratora i kosztorysanta")
+    """Ponowne pobranie oferty – plik z archiwum, bajt w bajt ten sam co przy wystawieniu (E5-02).
+    ``reveal_breakdown=true`` – wersja z rozbiciem kosztów (tylko role z dostępem do kosztów)."""
     o = get_or_404(db, Offer, oid, "Nie znaleziono oferty")
-    v = db.get(ProjectVersion, o.version_id)
-    pdf = _render(db, o, v, OfferIn(kind=o.kind, reveal_breakdown=reveal_breakdown,
-                                    include_variants=include_variants))
-    return StreamingResponse(io.BytesIO(pdf), media_type="application/pdf",
-                             headers={"Content-Disposition": f'attachment; filename="{_safe(o.number)}.pdf"'})
+    if o.document_id is None:
+        try:
+            o = _reconstruct(db, oid, user)
+        except StorageError as e:
+            raise HTTPException(503, "Nie udało się zapisać odtworzonej oferty w archiwum dokumentów") from e
+    opts = o.options or {}
+    if include_variants is not None and include_variants != bool(opts.get("include_variants")):
+        raise HTTPException(409, "Oferta została wystawiona " + ("z porównaniem wariantów" if opts.get("include_variants")
+                                                              else "bez porównania wariantów") +
+                            " i jest zarchiwizowana w tej postaci. Aby zmienić zawartość, wystaw nową ofertę.")
+    can_costs = allowed(getattr(user, "tenant_role", None), "costs")
+    want_breakdown = bool(opts.get("reveal_breakdown")) if reveal_breakdown is None else reveal_breakdown
+    if want_breakdown and not can_costs:
+        # H-02 / E1-06: rozbicie kosztów (M/R/S, narzuty) tylko dla ról z dostępem do kosztów
+        raise HTTPException(403, "Rozbicie kosztów w ofercie jest dostępne tylko dla administratora i kosztorysanta")
+    if not want_breakdown and opts.get("reveal_breakdown"):
+        raise HTTPException(409, "Ta oferta została wysłana klientowi z rozbiciem kosztów – wersji bez rozbicia "
+                                 "nie ma w archiwum. Aby ją uzyskać, wystaw nową ofertę.")
+    doc = o.breakdown_document if want_breakdown else o.document
+    try:
+        pdf = D.read(doc)
+    except D.DocumentIntegrityError as e:
+        raise HTTPException(500, f"{e}. Odtwórz magazyn dokumentów z kopii zapasowej (python -m app.documents "
+                                 "check pokaże wszystkie problemy).") from e
+    suffix = "-rozbicie" if want_breakdown and doc.id != o.document_id else ""
+    headers = {"Content-Disposition": f'attachment; filename="{_safe(o.number)}{suffix}.pdf"',
+               "X-Document-SHA256": doc.sha256}
+    if o.reconstructed:
+        headers["X-Offer-Reconstructed"] = "1"
+    return StreamingResponse(io.BytesIO(pdf), media_type="application/pdf", headers=headers)
 
 
 @router.get("/projects/{pid}/export/xlsx")

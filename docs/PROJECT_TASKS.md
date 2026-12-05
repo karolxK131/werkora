@@ -100,13 +100,14 @@ Ostatnia aktualizacja: 2026-12-05 16:30 (przegląd końcowy etapu 1, czeka na te
 
 | ID | Zadanie | Status |
 |---|---|---|
-| E5-01 | Storage S3 i moduł dokumentów | TODO |
-| E5-02 | Archiwalna oferta PDF | TODO |
+| E5-01 | Storage S3 i moduł dokumentów | DONE – dysk/S3, `documents` z RLS, `app.documents check`, kopia obejmuje pliki |
+| E5-02 | Archiwalna oferta PDF | DONE – te same bajty po zmianach, zamrożone opcje i warianty, oferty sprzed 0.6.0 oznaczone |
 | E5-03 | Zatwierdzanie wersji, blokada po wysłaniu | TODO |
 | E5-04 | Historia składu zestawów | TODO |
 | E5-05 | Testy niezmienności (§11 promptu) | TODO |
 | E5-06 | VAT per pozycja (8/23), konfigurowalne ceny stałe wobec narzutów | BLOCKED (D-11 – księgowy) |
 | E5-07 | Historia stawek, współczynników, narzutów i VAT (W-3) | TODO |
+| E5-08 | UI: zatwierdzenie, blokada, dokumenty oferty, historia zestawów i ustawień | TODO |
 
 ## Etap 6 – Infrastruktura
 
@@ -164,3 +165,8 @@ Raporty per piętro/pomieszczenie, edytor tekstów oferty, import wsadowy (M-19)
 | 2026-12-05 | etap 4 | plan zaakceptowany z rekomendacjami U-1…U-6; start 4a | decyzja Karola |
 | 2026-12-05 | E4-01, E4-03a, E4-05, E4-06, E4-07a | → TESTING (DONE po akceptacji etapu 4) | CI 3 warianty, raport cząstkowy 4a |
 | 2026-12-05 | etap 4a | zaakceptowana, scalona do `main` (0.5.0); E4-01, E4-03a, E4-05, E4-06, E4-07a → DONE | decyzja Karola |
+| 2026-12-05 | etap 4b | odłożony (wrócimy po domenie i DNS); E4-02/03/04/07b/08 BLOCKED | decyzja Karola |
+| 2026-12-05 | etap 5 | plan STAGE_5_PLAN.md do akceptacji; dodano E5-08 | — |
+| 2026-12-05 | etap 5 | plan zaakceptowany z H-1…H-6; start 5a | decyzja Karola |
+| 2026-12-05 | E5-01, E5-02 | → TESTING (5a) | CI, raport cząstkowy 5a |
+| 2026-12-05 | etap 5a | zaakceptowana, scalona do `main` (0.6.0); E5-01, E5-02 → DONE; start 5b | decyzja Karola |

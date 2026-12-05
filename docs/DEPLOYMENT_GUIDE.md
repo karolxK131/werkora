@@ -93,6 +93,20 @@ python -m app.passwords reset --email osoba@firma.pl --password-file /bezpieczne
 
   Reset generuje hasło do pliku, wymusza jego zmianę przy logowaniu i kończy sesje konta.
 
+## 2d. Archiwum dokumentów (od 0.6.0)
+
+Oferty PDF zapisywane są przy wystawieniu. Lokalnie (Windows) – katalog `backend\documents`, objęty kopią
+`app.backup`. Na serwerze – magazyn zgodny z S3 (prywatny bucket w UE, wersjonowanie obiektów – etap 6):
+
+```bash
+export STORAGE_BACKEND=s3 S3_ENDPOINT_URL=https://... S3_BUCKET=wyceny-dokumenty S3_REGION=...
+export S3_ACCESS_KEY_ID=... S3_SECRET_ACCESS_KEY=...     # tylko w pliku .env na serwerze
+python -m app.documents check                             # kod 0 = pliki zgodne z bazą
+```
+
+Programista: `docker run -p 8333:8333 chrislusf/seaweedfs:4.56 server -s3 -s3.config=...` (jak w CI).
+Zmiana magazynu wymaga przeniesienia plików (klucze zostają te same).
+
 ## 3. Wariant B – serwer z PostgreSQL (procedura docelowa, etap 6)
 
 1. Kopia/punkt odtworzenia: potwierdź, że archiwizacja WAL działa i ostatnia kopia bazowa przeszła

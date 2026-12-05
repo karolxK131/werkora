@@ -1,6 +1,6 @@
 # IMPLEMENTATION_STATUS – stan realizacji
 
-Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 22:00** (etap 4a wykonany, raport cząstkowy; 4b czeka na dostawcę e-maili i domenę).
+Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 23:00** (etap 5a wykonana – raport cząstkowy; 4b odłożony).
 
 ## Stan etapów
 
@@ -10,11 +10,35 @@ Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 22:00** (et
 | 1. Stabilizacja MVP | **zakończony i zaakceptowany 2026-12-05** (test paczki na Windows OK; bez GitHub Pro – ręczna dyscyplina `main`) | scalony do `main` jako 0.2.0; E1-10b (kosztorysy rzeczywiste) otwarte |
 | 2. SQLite → PostgreSQL | **zakończony i zaakceptowany 2026-12-05** (PostgreSQL 18) | scalony do `main` jako 0.3.0; E2-05 dla bazy Karola – gdy prześle plik |
 | 3. Multi-tenancy | **zakończony i zaakceptowany 2026-12-05** | scalony do `main` jako 0.4.0 (PR #3) |
-| 4. System użytkowników | plan zaakceptowany z U-1…U-6; **4a zaakceptowana 2026-12-05, scalona do `main` jako 0.5.0**; 4b czeka na domenę i DNS (EmailLabs) | gałąź `etap-4` |
-| 5. Historia i niezmienność | nie rozpoczęty | |
+| 4. System użytkowników | plan zaakceptowany z U-1…U-6; **4a zaakceptowana 2026-12-05, scalona do `main` jako 0.5.0**; 4b odłożony decyzją Karola (wrócimy po domenie i DNS dla EmailLabs) | gałąź `etap-4` |
+| 5. Historia i niezmienność | plan zaakceptowany z H-1…H-6; **5a zaakceptowana 2026-12-05, scalona do `main` jako 0.6.0**; 5b w realizacji | gałąź `etap-5` |
 | 6. Infrastruktura produkcyjna | nie rozpoczęty | |
 | 7. Bezpieczeństwo i RODO | nie rozpoczęty | |
 | 8. Płatności i administracja SaaS | nie rozpoczęty | |
+
+## Raport cząstkowy etapu 5a (2026-12-05 23:00)
+
+**1. Co zrobiono:** magazyn dokumentów (dysk lokalny na Windows, magazyn zgodny z S3 na serwerze);
+każda oferta zapisywana przy wystawieniu – ponowne pobranie zwraca ten sam plik bajt w bajt (SHA-256
+widoczny na liście ofert); wersja z rozbiciem kosztów jako osobny dokument tylko dla ról z kosztami;
+kopia zapasowa obejmuje pliki ofert; polecenie `python -m app.documents check`.
+
+**2. Naprawione:** ponowne pobranie oferty generowało PDF od nowa – z bieżącymi danymi firmy i logo
+(H-01), z dzisiejszymi cenami wariantów i bez opcji wybranych przy wystawieniu (np. rozbicia).
+
+**3. Testy:** SQLite 644/26, PostgreSQL 655/15, PostgreSQL+RLS z magazynem S3 – CI zielone we wszystkich wariantach; frontend 19.
+Test zmienia dane firmy, logo, stawki, ceny, ilości i wariant oraz „psuje” silnik i generator PDF – pobrana
+oferta jest identyczna. Silnik, testy złote i referencyjne bez zmian.
+
+**4. Zmiany odczuwalne:** oferty wystawione przed aktualizacją nie mają oryginału – przy pierwszym pobraniu
+są odtwarzane raz i oznaczane na każdej stronie „nie jest oryginałem”. Nowy katalog `backend\documents`
+(objęty kopią). Inny wybór opcji przy pobraniu starej oferty = komunikat „wystaw nową ofertę”.
+
+**5. Odstępstwo od planu:** w dev/CI zamiast MinIO – SeaweedFS (MinIO Community przestał publikować
+obrazy); kod używa standardowego API S3, dostawcę produkcyjnego wybieramy w etapie 6.
+
+**6. Co zostaje (5b):** zatwierdzanie wersji i blokada po wysłaniu, historia zestawów, historia zmian
+ustawień, testy niezmienności, interfejs.
 
 ## Raport cząstkowy etapu 4a (2026-12-05 22:00)
 

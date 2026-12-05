@@ -27,7 +27,7 @@ def test_migrations_on_empty_postgres(scratch_db):
         tz = c.scalar(text("SELECT count(*) FROM information_schema.columns "
                            "WHERE data_type = 'timestamp without time zone' AND table_schema = 'public'"))
     eng.dispose()
-    assert (jsonb, json_, checks, trgm, tz) == (14, 0, 16, 9, 0)  # 15 kwot + rola członka firmy
+    assert (jsonb, json_, checks, trgm, tz) == (16, 0, 17, 9, 0)  # + documents.meta, offers.options, ck_documents_size
     # model = schemat (bez różnic poza indeksami trigramowymi, celowo poza modelem)
     from alembic import command
     command.check(migrate.alembic_config(scratch_db))

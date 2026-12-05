@@ -13,6 +13,8 @@ os.environ["SECRET_KEY"] = "test-secret-key-for-pytest-only-0123456789"
 os.environ["WYCENY_NO_DOTENV"] = "1"
 os.environ.setdefault("APP_ENV", "test")
 os.environ["FRONTEND_DIST"] = f"{_tmp}/no-dist"
+if os.environ.get("STORAGE_BACKEND", "local") == "local":
+    os.environ["DOCUMENTS_DIR"] = f"{_tmp}/documents"  # archiwum ofert testów poza repozytorium
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -58,6 +60,14 @@ def database():
     from app.tenants import create_tenant
     from app.tenancy import use_tenant
 
+    if _settings.storage_backend == "s3":  # CI: magazyn zgodny z S3 w kontenerze (SeaweedFS)
+        from app.storage import get_storage
+
+        st = get_storage()
+        try:
+            st.client.head_bucket(Bucket=st.bucket)
+        except Exception:
+            st.client.create_bucket(Bucket=st.bucket)
     if RLS_MODE:
         _schema_via_migrations_with_app_role()
     else:
