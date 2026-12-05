@@ -103,3 +103,123 @@ export type User = {
 }
 
 export type Me = User & { permissions: string[]; company_name: string }
+
+// ---------------- etap 3: kartoteki ----------------
+
+export type ContractType = 'UOP' | 'UZ'
+export const CONTRACT_LABELS: Record<string, string> = {
+  UOP: 'Umowa o pracę',
+  UZ: 'Umowa zlecenie',
+  UOD: 'Umowa o dzieło',
+  B2B: 'B2B',
+}
+export const WTS_LABELS: Record<string, string> = {
+  podstawowy: 'Podstawowy',
+  zadaniowy: 'Zadaniowy',
+  ruchomy: 'Ruchomy czas pracy',
+  rownowazny: 'Równoważny',
+  brak: '—',
+}
+export const STATUS_LABELS: Record<string, { label: string; color: string }> = {
+  active: { label: 'Aktywny', color: 'teal' },
+  planned: { label: 'Od przyszłej daty', color: 'blue' },
+  ended: { label: 'Zakończony', color: 'gray' },
+}
+
+export type Terms = {
+  id: number
+  valid_from: string
+  valid_to: string | null
+  contract_type: ContractType
+  contract_subtype: string | null
+  fte: string
+  working_time_system: string
+  settlement_months: number
+  schedule_id: number | null
+  position_id: number | null
+  team_id: number | null
+  manager_user_id: number | null
+  requires_formal_record: boolean
+  leave_policy: string
+  contractual_leave_days: number | null
+  change_reason: string | null
+}
+
+export type EmployeeListItem = {
+  id: number
+  first_name: string
+  last_name: string
+  employee_no: string | null
+  email: string | null
+  phone: string | null
+  status: 'active' | 'planned' | 'ended'
+  contract_type: ContractType | null
+  fte: string | null
+  position: string | null
+  team: string | null
+  team_id: number | null
+  manager_user_id: number | null
+  user_id: number | null
+}
+
+export type Employee = EmployeeListItem & {
+  address_street: string | null
+  address_postal_code: string | null
+  address_city: string | null
+  cooperation_start: string
+  cooperation_end: string | null
+  prior_seniority_months: number
+  education_seniority_months: number
+  notes: string | null
+  current_terms: Terms | null
+}
+
+export type PayTerms = {
+  id: number
+  component: 'base' | 'fixed' | 'additional'
+  pay_kind: 'hourly' | 'monthly' | 'daily' | 'lump_sum'
+  unit: string
+  amount: string
+  currency: string
+  cost_hourly_rate: string | null
+  employer_cost_factor: string | null
+  valid_from: string
+  valid_to: string | null
+  status: string
+  label: string | null
+}
+
+export const PAY_KIND_LABELS: Record<string, string> = {
+  hourly: 'stawka godzinowa',
+  monthly: 'wynagrodzenie miesięczne',
+  daily: 'stawka dzienna',
+  lump_sum: 'jednorazowo',
+}
+export const COMPONENT_LABELS: Record<string, string> = {
+  base: 'Podstawa',
+  fixed: 'Stały składnik',
+  additional: 'Dodatkowy składnik',
+}
+
+export type Team = { id: number; name: string; manager_user_id: number | null }
+export type Position = { id: number; name: string }
+export type ScheduleDay = {
+  day_index: number
+  is_working: boolean
+  start_time: string | null
+  end_time: string | null
+  break_min: number
+}
+export type Schedule = { id: number; name: string; daily_norm_min: number; days: ScheduleDay[] }
+export type Currency = { code: string; name: string }
+
+export const fmtDate = (v?: string | null) => (v ? new Date(v + 'T00:00:00').toLocaleDateString('pl-PL') : '–')
+export const fmtAmount = (v: string | number, cur = '') =>
+  Number(v).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) + (cur ? ` ${cur}` : '')
+export const fmtFte = (v?: string | null) => {
+  if (!v) return '–'
+  const n = Number(v)
+  const known: Record<string, string> = { '1': 'pełny etat', '0.5': '1/2 etatu', '0.75': '3/4 etatu', '0.25': '1/4 etatu' }
+  return known[String(n)] ?? `${n.toLocaleString('pl-PL')} etatu`
+}
+export const isoToday = () => new Date().toISOString().slice(0, 10)

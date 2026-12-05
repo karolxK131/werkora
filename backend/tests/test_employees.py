@@ -31,6 +31,7 @@ def test_create_and_detail(client, owner):
     e = new_employee(client, owner, team_id=team["id"], position_id=pos["id"], fte="0.5")
     assert e["status"] == "active" and e["team"] == "Montaż" and e["position"] == "Elektryk"
     assert e["current_terms"]["fte"] == "0.5000" and e["current_terms"]["leave_policy"] == "kodeks"
+    assert e["current_terms"]["schedule_id"] is not None  # domyślny harmonogram firmy
 
 
 def test_first_terms_must_start_with_cooperation(client, owner):

@@ -1,5 +1,18 @@
 # Zmiany
 
+## 0.2.0 – etap 3: kartoteki i warunki zatrudnienia (w przeglądzie)
+
+- Kartoteka pracownika: dane podstawowe, stanowisko, zespół, kierownik, okres współpracy, status
+  (planowany / aktywny / zakończony), zakończenie współpracy, konto logowania dla pracownika.
+- Warunki zatrudnienia z historią od–do (umowa o pracę i zlecenie – D-08): etat, system czasu pracy,
+  okres rozliczeniowy, harmonogram; okresy nie mogą się nakładać (ograniczenie EXCLUDE w bazie).
+- Wynagrodzenie z historią (stawka godzinowa / miesięczna, waluta, koszt godziny – D-05) widoczne
+  i edytowalne tylko przez szefa (D-06); każdy podgląd trafia do dziennika.
+- Organizacja: zespoły, stanowiska, harmonogramy pracy (domyślny „Pn–Pt 7:00–15:00”).
+- Kierownik widzi tylko swoich ludzi (bezpośrednio lub przez zespół); poza zakresem – 404.
+- Frontend: lista i profil pracownika, historia zmian, zakładka wynagrodzenia dla szefa, organizacja.
+- Testy: 83 backend, 6 frontend. Odłożone: zdjęcie pracownika i przechowywanie plików (S3).
+
 ## 0.1.0 – etap 2: fundament (w przeglądzie)
 
 - Struktura modułów backendu (`core`, `identity`, `org`, `currency`): modele / schematy / serwisy / routery.

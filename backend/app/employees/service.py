@@ -163,6 +163,11 @@ def _terms_from(data: dict) -> dict:
 def create_employee(db: Session, actor: User, payload) -> Employee:
     data = payload.model_dump(exclude={"terms"})
     terms = _terms_from(payload.terms.model_dump())
+    if terms["schedule_id"] is None and terms["contract_type"] == "UOP":
+        # domyślnie pierwszy harmonogram firmy (po instalacji: pn–pt 7:00–15:00)
+        terms["schedule_id"] = db.scalar(select(WorkSchedule.id).where(
+            WorkSchedule.company_id == actor.company_id, WorkSchedule.archived_at.is_(None))
+            .order_by(WorkSchedule.id).limit(1))
     _check_refs(db, actor.company_id, terms)
     e = Employee(company_id=actor.company_id, **data)
     db.add(e)
@@ -264,7 +269,8 @@ def history(db: Session, e: Employee, include_pay: bool) -> list[dict]:
 
     entities = ["employee"] + (["pay_terms"] if include_pay else [])
     rows = db.execute(select(AuditLog, User.name).outerjoin(User, User.id == AuditLog.user_id).where(
-        AuditLog.company_id == e.company_id, AuditLog.entity.in_(entities), AuditLog.entity_id == e.id)
+        AuditLog.company_id == e.company_id, AuditLog.entity.in_(entities), AuditLog.entity_id == e.id,
+        AuditLog.action != "view_pay")
         .order_by(AuditLog.ts.desc()).limit(200)).all()
     return [{"ts": a.ts.isoformat(), "action": a.action, "entity": a.entity, "user": name, "detail": a.detail}
             for a, name in rows]

@@ -16,6 +16,8 @@ from pathlib import Path
 
 from sqlalchemy import func, select
 
+from . import models  # noqa: F401  – rejestr wszystkich modeli (relacje między modułami)
+
 
 def ensure_globals(db) -> None:
     from .currency.seed import ensure_currencies
