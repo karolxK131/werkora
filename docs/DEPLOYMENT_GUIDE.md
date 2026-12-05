@@ -68,8 +68,16 @@ GitHub Pro”). Rekomendacja: GitHub Pro (ok. 4 USD/mies.), następnie reguła d
 - zakaz force-push i usuwania gałęzi, liniowa historia (squash/rebase),
 - 1 zatwierdzenie (Karol) przed scaleniem zmian z etapów.
 
-Do tego czasu zasada procesu: zmiany tylko na gałęziach (`etap-N`), scalenie do `main` dopiero po
-akceptacji etapu przez Karola.
+**Decyzja Karola (2026-12-05): bez GitHub Pro.** Zamiast technicznej ochrony obowiązuje ręczna
+dyscyplina `main`:
+- żadnych bezpośrednich commitów ani pushy do `main` – praca wyłącznie na gałęziach (`etap-N`, poprawki
+  `fix-...`);
+- scalenie do `main` tylko po pisemnej akceptacji etapu przez Karola i przy zielonym CI (`backend`,
+  `frontend`) na ostatnim commicie gałęzi;
+- scalenie przez pull request (ślad w GitHubie), bez force-push i bez przepisywania historii `main`;
+- po scaleniu: sprawdzenie CI na `main`, tag wersji (nadaje Karol), paczka lokalna;
+- kontrola: po każdym etapie porównanie `git log main` z listą zaakceptowanych scaleń; commit spoza
+  tej listy = incydent do wyjaśnienia i ewentualnego `git revert`.
 
 **Wydania i wycofanie kodu:** każde zaakceptowane scalenie do `main` = wersja z tagiem (`v0.2.0` po
 etapie 1) i paczką lokalną. Wycofanie: `git revert` commitu scalającego (bez przepisywania historii)
