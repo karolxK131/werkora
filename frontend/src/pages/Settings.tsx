@@ -2,7 +2,7 @@ import { Alert, Badge, Button, Card, ColorInput, FileButton, Group, Image, Modal
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useMe } from '../App'
-import { api, download, fmtDateTime, getToken, notifyError, notifyOk, setToken } from '../api'
+import { api, download, fmtDateTime, notifyError, notifyOk } from '../api'
 import { SurchargeEditor } from './project/SettingsTab'
 
 function Company({ isAdmin }: { isAdmin: boolean }) {
@@ -16,7 +16,7 @@ function Company({ isAdmin }: { isAdmin: boolean }) {
   }, [data])
   useEffect(() => {
     if (!data?.has_logo) return
-    fetch('/api/settings/company/logo', { headers: { Authorization: `Bearer ${getToken()}` } })
+    fetch('/api/settings/company/logo', { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.blob() : null))
       .then((b) => b && setLogoUrl(URL.createObjectURL(b)))
   }, [data?.has_logo, logoV])
@@ -202,8 +202,7 @@ function Account() {
       <Button
         onClick={async () => {
           try {
-            const r = await api<{ access_token: string }>('/auth/change-password', { body: f })
-            setToken(r.access_token) // pozostałe sesje tego konta zostały wylogowane
+            await api('/auth/change-password', { body: f }) // serwer ustawia tej przeglądarce nową sesję
             notifyOk('Zmieniono hasło. Inne sesje tego konta zostały wylogowane.')
             setF({ old_password: '', new_password: '' })
           } catch (e) {

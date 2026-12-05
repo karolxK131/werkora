@@ -3,7 +3,7 @@ import { IconBolt } from '@tabler/icons-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getToken, setToken } from '../api'
+import { isLoggedIn } from '../api'
 
 export default function Login() {
   const [email, setEmail] = useState('')
@@ -14,7 +14,7 @@ export default function Login() {
   const qc = useQueryClient()
 
   useEffect(() => {
-    if (getToken()) nav('/', { replace: true })
+    if (isLoggedIn()) nav('/', { replace: true })
   }, [])
 
   async function submit(e: React.FormEvent) {
@@ -23,10 +23,10 @@ export default function Login() {
     setError('')
     try {
       const form = new URLSearchParams({ username: email, password })
-      const r = await fetch('/api/auth/login', { method: 'POST', body: form })
+      const r = await fetch('/api/auth/login', { method: 'POST', body: form, credentials: 'same-origin' })
       const b = await r.json()
       if (!r.ok) throw new Error(b.detail || 'Błąd logowania')
-      setToken(b.access_token)
+      // sesja: cookie HttpOnly ustawione przez serwer
       qc.clear()
       nav('/', { replace: true })
     } catch (err) {

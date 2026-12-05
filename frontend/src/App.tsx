@@ -28,7 +28,7 @@ import {
 } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { api, getToken, notifyError, setToken } from './api'
+import { api, isLoggedIn, logout, notifyError } from './api'
 import ForcePasswordChange from './components/ForcePasswordChange'
 import Assemblies from './pages/Assemblies'
 import Clients from './pages/Clients'
@@ -55,7 +55,7 @@ const NAV = [
 ]
 
 export function useMe() {
-  return useQuery({ queryKey: ['me'], queryFn: () => api('/auth/me'), enabled: !!getToken(), staleTime: 60_000 })
+  return useQuery({ queryKey: ['me'], queryFn: () => api('/auth/me'), enabled: isLoggedIn(), staleTime: 60_000 })
 }
 
 type TenantRef = { id: string; name: string; role: string }
@@ -77,8 +77,7 @@ export function TenantSwitcher({ me }: { me: { tenant_id: string | null; tenants
       onChange={async (id) => {
         if (!id || id === me.tenant_id) return
         try {
-          const r = await api<{ access_token: string }>('/session/tenant', { method: 'POST', body: { tenant_id: id } })
-          setToken(r.access_token)
+          await api('/session/tenant', { method: 'POST', body: { tenant_id: id } }) // firma zmieniana w sesji na serwerze
           qc.clear() // dane poprzedniej firmy nie mogą zostać w pamięci podręcznej
           nav('/')
         } catch (e) {
@@ -128,8 +127,8 @@ function Shell() {
               <ActionIcon
                 variant="default"
                 aria-label="Wyloguj"
-                onClick={() => {
-                  setToken(null)
+                onClick={async () => {
+                  await logout()
                   qc.clear()
                   nav('/login')
                 }}
@@ -175,7 +174,7 @@ function Shell() {
 
 function RequireAuth() {
   // sprawdzane przy każdym renderze trasy, nie raz przy starcie aplikacji
-  return getToken() ? <Shell /> : <Navigate to="/login" replace />
+  return isLoggedIn() ? <Shell /> : <Navigate to="/login" replace />
 }
 
 export default function App() {
