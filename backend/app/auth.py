@@ -8,11 +8,13 @@ import bcrypt
 import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .config import settings
 from .db import get_db
-from .models import AuditLog, User
+from .models import AuditLog, Tenant, TenantMember, User
+from .tenancy import set_tenant
 
 SECRET_KEY = settings.secret_key
 ALGO = "HS256"
@@ -50,10 +52,29 @@ def verify_password(pw: str, hashed: str) -> bool:
         return False
 
 
-def create_token(user: User) -> str:
+# Rola w firmie (etap 3) → dotychczasowe poziomy uprawnień. Pełny model ról (Owner, Employee bez kosztów)
+# – etap 4 (EMPLOYEE_ROLE_SECURITY_SPEC.md).
+LEGACY_ROLE = {"owner": "admin", "admin": "admin", "estimator": "estimator", "employee": "viewer"}
+ROLE_FROM_LEGACY = {"admin": "admin", "estimator": "estimator", "viewer": "employee"}
+
+
+def memberships(db: Session, user: User) -> list[TenantMember]:
+    return list(db.scalars(select(TenantMember).join(Tenant).where(
+        TenantMember.user_id == user.id, TenantMember.active.is_(True), Tenant.status == "active")
+        .order_by(TenantMember.id)))
+
+
+def default_tenant(db: Session, user: User):
+    ms = memberships(db, user)
+    return ms[0].tenant_id if ms else None
+
+
+def create_token(user: User, tenant_id=None) -> str:
     exp = datetime.now(timezone.utc) + timedelta(hours=TOKEN_HOURS)
-    return jwt.encode({"sub": str(user.id), "role": user.role, "tv": user.token_version or 0, "exp": exp},
-                      SECRET_KEY, algorithm=ALGO)
+    payload = {"sub": str(user.id), "tv": user.token_version or 0, "exp": exp}
+    if tenant_id:
+        payload["tid"] = str(tenant_id)
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGO)
 
 
 def current_user(request: Request, token: str = Depends(oauth2), db: Session = Depends(get_db)) -> User:
@@ -68,20 +89,44 @@ def current_user(request: Request, token: str = Depends(oauth2), db: Session = D
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sesja unieważniona (zmiana hasła) – zaloguj się ponownie")
     if user.must_change_password and request.url.path not in PASSWORD_CHANGE_PATHS:
         raise HTTPException(status.HTTP_403_FORBIDDEN, PASSWORD_CHANGE_REQUIRED)
+    # Aktywna firma: z tokenu, sprawdzana z członkostwem przy KAŻDYM żądaniu (odebranie dostępu działa od razu)
+    user.tenant_id, user.tenant_role, user.role_level = None, None, None
+    tid = payload.get("tid")
+    if tid:
+        m = db.scalar(select(TenantMember).join(Tenant).where(
+            TenantMember.user_id == user.id, TenantMember.tenant_id == _uuid(tid),
+            TenantMember.active.is_(True), Tenant.status == "active"))
+        if m is None:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Brak dostępu do tej firmy – zaloguj się ponownie")
+        user.tenant_id, user.tenant_role, user.role_level = m.tenant_id, m.role, LEGACY_ROLE[m.role]
+        set_tenant(db, m.tenant_id)
+    elif request.url.path not in TENANTLESS_PATHS:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Konto nie należy do żadnej aktywnej firmy")
     return user
+
+
+TENANTLESS_PATHS = PASSWORD_CHANGE_PATHS | {"/api/session/tenant"}
+
+
+def _uuid(v):
+    import uuid
+    try:
+        return uuid.UUID(str(v))
+    except ValueError:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Nieprawidłowy token") from None
 
 
 EDITOR_ROLES = ("admin", "estimator")
 
 
 def editor(user: User = Depends(current_user)) -> User:
-    if user.role not in EDITOR_ROLES:
+    if user.role_level not in EDITOR_ROLES:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Brak uprawnień do edycji")
     return user
 
 
 def admin(user: User = Depends(current_user)) -> User:
-    if user.role != "admin":
+    if user.role_level != "admin":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Wymagane uprawnienia administratora")
     return user
 

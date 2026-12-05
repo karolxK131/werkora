@@ -118,7 +118,7 @@ def list_offers(project_id: int | None = None, limit: int = 50, _: User = Depend
 def offer_pdf(oid: int, reveal_breakdown: bool = False, include_variants: bool = False,
               user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Ponowne pobranie oferty – zawsze z zamrożonej wersji, więc treść się nie zmienia."""
-    if reveal_breakdown and user.role not in EDITOR_ROLES:
+    if reveal_breakdown and user.role_level not in EDITOR_ROLES:
         # H-02 / E1-06: rozbicie kosztów (M/R/S, narzuty) tylko dla ról edytujących
         raise HTTPException(403, "Rozbicie kosztów w ofercie jest dostępne tylko dla administratora i kosztorysanta")
     o = get_or_404(db, Offer, oid, "Nie znaleziono oferty")

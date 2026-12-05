@@ -15,8 +15,12 @@ def _login(client, email, pw):
 @pytest.fixture()
 def legacy_admin(db):
     """Konto z hasłem z dawnego start.bat (stan instalacji sprzed etapu 1)."""
+    from app.models import TenantMember
+    from tests.conftest import TENANT
     u = User(email="legacy@example.com", name="Stary admin", role="admin", password_hash=hash_password("Admin12345"))
     db.add(u)
+    db.flush()
+    db.add(TenantMember(tenant_id=TENANT["id"], user_id=u.id, role="admin"))
     db.commit()
     yield u
     db.get(User, u.id).active = False  # dziennik operacji wskazuje na konto – nie usuwamy

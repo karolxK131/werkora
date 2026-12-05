@@ -60,7 +60,7 @@ async def unhandled(_: Request, exc: Exception):
                                                             "zmienione."})
 
 
-for r in (auth.router, settings.router, materials.router, library.router, projects.router, offers.router):
+for r in (auth.router, auth.session_router, settings.router, materials.router, library.router, projects.router, offers.router):
     app.include_router(r)
 
 

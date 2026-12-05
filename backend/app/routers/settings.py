@@ -105,9 +105,10 @@ def _company_defaults() -> dict:
 
 
 def company(db: Session) -> CompanySettings:
-    c = db.get(CompanySettings, 1)
+    """Ustawienia aktywnej firmy (filtr firmy – app/tenancy.py); tworzone przy pierwszym zapisie."""
+    c = db.scalar(select(CompanySettings))
     if c is None:
-        c = CompanySettings(id=1, default_surcharges=SURCHARGE_PRESETS["wykonawczy"]["surcharges"])
+        c = CompanySettings(default_surcharges=SURCHARGE_PRESETS["wykonawczy"]["surcharges"])
         db.add(c)
         db.flush()
     return c
@@ -137,8 +138,8 @@ class CompanyIn(BaseModel):
 @router.get("/settings/company")
 def get_company(_: User = Depends(current_user), db: Session = Depends(get_db)):
     # GET bez zapisu (M-16): brak ustawień = wartości domyślne, zapis dopiero przy PUT
-    c = db.get(CompanySettings, 1) or CompanySettings(
-        id=1, default_surcharges=SURCHARGE_PRESETS["wykonawczy"]["surcharges"], **_company_defaults())
+    c = db.scalar(select(CompanySettings)) or CompanySettings(
+        default_surcharges=SURCHARGE_PRESETS["wykonawczy"]["surcharges"], **_company_defaults())
     d = to_dict(c, exclude=("logo",))
     d["has_logo"] = c.logo is not None
     return d
@@ -151,7 +152,7 @@ def put_company(body: CompanyIn, user: User = Depends(admin), db: Session = Depe
     data["default_surcharges"] = validate_surcharges(body.default_surcharges)
     for k, v in data.items():
         setattr(c, k, v)
-    audit(db, user, "update", "company_settings", 1)
+    audit(db, user, "update", "company_settings", c.id)
     db.commit()
     return get_company(user, db)
 
@@ -165,14 +166,14 @@ async def upload_logo(file: UploadFile = File(...), user: User = Depends(admin),
         raise HTTPException(422, "Logo może mieć maksymalnie 2 MB")
     c = company(db)
     c.logo, c.logo_mime = data, file.content_type
-    audit(db, user, "update_logo", "company_settings", 1)
+    audit(db, user, "update_logo", "company_settings", c.id)
     db.commit()
     return {"ok": True}
 
 
 @router.get("/settings/company/logo")
-def get_logo(db: Session = Depends(get_db)):
-    c = db.get(CompanySettings, 1)
+def get_logo(_: User = Depends(current_user), db: Session = Depends(get_db)):
+    c = db.scalar(select(CompanySettings))
     if not c or not c.logo:
         raise HTTPException(404, "Brak logo")
     return Response(c.logo, media_type=c.logo_mime or "image/png")
@@ -212,7 +213,7 @@ def list_factors(_: User = Depends(current_user), db: Session = Depends(get_db))
 
 @router.put("/difficulty-factors/{code}")
 def upsert_factor(code: str, body: FactorIn, user: User = Depends(editor), db: Session = Depends(get_db)):
-    f = db.get(DifficultyFactor, code)
+    f = db.scalar(select(DifficultyFactor).where(DifficultyFactor.code == code))
     if f is None:
         f = DifficultyFactor(code=body.code)
         db.add(f)
@@ -224,7 +225,9 @@ def upsert_factor(code: str, body: FactorIn, user: User = Depends(editor), db: S
 
 @router.delete("/difficulty-factors/{code}")
 def delete_factor(code: str, user: User = Depends(editor), db: Session = Depends(get_db)):
-    f = get_or_404(db, DifficultyFactor, code)
+    f = db.scalar(select(DifficultyFactor).where(DifficultyFactor.code == code))
+    if f is None:
+        raise HTTPException(404, "Nie znaleziono")
     if f.code == "standard":
         raise HTTPException(400, "Poziomu standardowego nie można usunąć")
     db.delete(f)

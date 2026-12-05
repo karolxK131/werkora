@@ -90,3 +90,33 @@ def test_strict_mode_refuses_outdated_schema(monkeypatch):
         asyncio.run(run())
     monkeypatch.setattr(main, "check_schema", lambda: "current")
     asyncio.run(run())
+
+
+def test_tenant_migration_downgrade_keeps_data(tmp_path):
+    """Cofnięcie rewizji firm (jedna firma) zachowuje dane; ponowna migracja daje firmę nr 1 (etap 3a)."""
+    import gzip
+    import shutil
+    import sqlite3
+
+    from alembic import command
+
+    from app import migrate
+    db = tmp_path / "baza.db"
+    with gzip.open(Path(__file__).parent / "fixtures" / "baza-0.1.0-demo.sqlite.gz") as src, db.open("wb") as dst:
+        shutil.copyfileobj(src, dst)
+    url = f"sqlite:///{db.as_posix()}"
+    cfg = migrate.alembic_config(url)
+    command.upgrade(cfg, "head")
+    con = sqlite3.connect(db)
+    before = con.execute("SELECT COUNT(*), SUM(id) FROM materials").fetchone()
+    con.close()
+    command.downgrade(cfg, "e2a1b3c4d5f6")
+    con = sqlite3.connect(db)
+    assert con.execute("SELECT COUNT(*), SUM(id) FROM materials").fetchone() == before
+    assert "tenant_id" not in [r[1] for r in con.execute("PRAGMA table_info(materials)")]
+    con.close()
+    command.upgrade(cfg, "head")
+    con = sqlite3.connect(db)
+    assert con.execute("SELECT COUNT(*) FROM tenants").fetchone()[0] == 1
+    assert con.execute("SELECT COUNT(*) FROM materials WHERE tenant_id IS NULL").fetchone()[0] == 0
+    con.close()

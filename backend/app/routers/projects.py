@@ -869,7 +869,7 @@ def cable_calculator(pid: int, body: CableIn, user: User = Depends(current_user)
               "fixings": res.fixings, "terminations": res.terminations, "steps": res.steps}
     if not body.add_to_project:
         return {"result": result}
-    if user.role == "viewer":
+    if user.role_level == "viewer":
         raise HTTPException(403, "Brak uprawnień do edycji")
     sec = next((s for s in p.sections if s.id == body.section_id), None)
     if sec is None:
@@ -951,7 +951,7 @@ def switchboard_calculator(pid: int, body: SwitchboardIn, user: User = Depends(c
                             "elektrycznego – wymaga weryfikacji wg norm i dokumentacji projektowej."}
     if not body.add_to_project:
         return {"result": result}
-    if user.role == "viewer":
+    if user.role_level == "viewer":
         raise HTTPException(403, "Brak uprawnień do edycji")
     sec = next((s for s in p.sections if s.id == body.section_id), None)
     if sec is None:

@@ -18,19 +18,28 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
-from app.seed import ensure_admin, seed_base, seed_demo  # noqa: E402
+from app.seed import ensure_admin, seed_demo, seed_globals  # noqa: E402
 
 ADMIN = ("admin@example.com", "Test-Admin-2026")
 
 
+TENANT: dict = {}  # firma testowa nr 1 (id ustawiane w fixture database)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def database():
+    from app.tenants import create_tenant
+    from app.tenancy import use_tenant
+
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     db = SessionLocal()
-    seed_base(db)
+    seed_globals(db)
     u = ensure_admin(db, *ADMIN)
-    seed_demo(db, u)
+    t = create_tenant(db, "Firma testowa", u, examples=True)
+    TENANT["id"] = t.id
+    with use_tenant(db, t.id):
+        seed_demo(db, u)
     db.commit()
     db.close()
     yield
@@ -50,7 +59,11 @@ def auth(client):
 
 @pytest.fixture()
 def db():
+    """Sesja w kontekście firmy testowej nr 1 (filtr firmy jak w żądaniu API)."""
+    from app.tenancy import set_tenant
+
     s = SessionLocal()
+    set_tenant(s, TENANT["id"])
     yield s
     s.close()
 

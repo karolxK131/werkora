@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import operator
+import uuid
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -57,6 +58,8 @@ def jsonable(v: Any) -> Any:
         return v.isoformat()
     if isinstance(v, bytes):
         return None
+    if isinstance(v, uuid.UUID):
+        return str(v)
     return v
 
 

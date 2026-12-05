@@ -265,7 +265,7 @@ def preview_assembly(aid: int, country: str = "PL", currency: str = "PLN", quant
     M.require_market(country)
     M.require_currency(currency)
     a = _load(db, aid)
-    c = db.get(CompanySettings, 1)  # GET bez zapisu (M-16)
+    c = db.scalar(select(CompanySettings))  # GET bez zapisu (M-16)
     default_surcharges = c.default_surcharges if c else SURCHARGE_PRESETS["wykonawczy"]["surcharges"]
     factors = db.scalars(select(DifficultyFactor)).all()
     p = Project(number="PODGLĄD", name="podgląd", country=country, currency=currency, vat_rate=Decimal("0"),

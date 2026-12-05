@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
@@ -19,10 +20,11 @@ from sqlalchemy import (
     Text,
     TypeDecorator,
     UniqueConstraint,
+    Uuid,
     false,
 )
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
 from .db import Base
 
@@ -70,6 +72,43 @@ class TimestampMixin:
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now, onupdate=now)
 
 
+class TenantMixin:
+    """Dane należące do jednej firmy (etap 3). Filtr firmy i uzupełnianie tenant_id: app/tenancy.py."""
+
+    @declared_attr
+    def tenant_id(cls) -> Mapped[uuid.UUID]:
+        return mapped_column(Uuid, ForeignKey("tenants.id"), index=True)
+
+
+# ---------------- firmy (etap 3) ----------------
+
+TENANT_ROLES = ("owner", "admin", "estimator", "employee")
+
+
+class Tenant(Base, TimestampMixin):
+    """Firma korzystająca z aplikacji. Wszystkie dane biznesowe mają tenant_id."""
+
+    __tablename__ = "tenants"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(300))
+    status: Mapped[str] = mapped_column(String(20), default="active")  # active / suspended
+
+
+class TenantMember(Base, TimestampMixin):
+    """Członkostwo konta w firmie z rolą (owner / admin / estimator / employee)."""
+
+    __tablename__ = "tenant_members"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    role: Mapped[str] = mapped_column(String(20))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    tenant: Mapped[Tenant] = relationship()
+    __table_args__ = (UniqueConstraint("tenant_id", "user_id", name="uq_tenant_members_tenant_user"),
+                      CheckConstraint("role IN ('owner', 'admin', 'estimator', 'employee')",
+                                      name="ck_tenant_members_role"))
+
+
 # ---------------- użytkownicy, firma ----------------
 
 
@@ -87,7 +126,7 @@ class User(Base, TimestampMixin):
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
-class CompanySettings(Base, TimestampMixin):
+class CompanySettings(TenantMixin, Base, TimestampMixin):
     __tablename__ = "company_settings"
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(300), default="")
@@ -110,6 +149,7 @@ class CompanySettings(Base, TimestampMixin):
     default_surcharges: Mapped[list] = mapped_column(JSONType, default=list)
     crew_size: Mapped[int] = mapped_column(Integer, default=2)
     hours_per_day: Mapped[Decimal] = mapped_column(PCT, default=Decimal("8"))
+    __table_args__ = (UniqueConstraint("tenant_id", name="uq_company_settings_tenant"),)
 
 
 class Market(Base):
@@ -127,7 +167,7 @@ class Market(Base):
 # ---------------- klienci ----------------
 
 
-class Client(Base, TimestampMixin):
+class Client(TenantMixin, Base, TimestampMixin):
     __tablename__ = "clients"
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(300))
@@ -142,10 +182,11 @@ class Client(Base, TimestampMixin):
 # ---------------- dostawcy, materiały, ceny ----------------
 
 
-class Supplier(Base, TimestampMixin):
+class Supplier(TenantMixin, Base, TimestampMixin):
     __tablename__ = "suppliers"
+    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_suppliers_tenant_name"),)
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(200), unique=True)
+    name: Mapped[str] = mapped_column(String(200))
     contact: Mapped[str] = mapped_column(Text, default="")
     email: Mapped[str] = mapped_column(String(200), default="")
     phone: Mapped[str] = mapped_column(String(50), default="")
@@ -157,25 +198,27 @@ class Supplier(Base, TimestampMixin):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
-class Manufacturer(Base):
+class Manufacturer(TenantMixin, Base):
     __tablename__ = "manufacturers"
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(200), unique=True)
+    name: Mapped[str] = mapped_column(String(200))
+    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_manufacturers_tenant_name"),)
 
 
-class MaterialCategory(Base):
+class MaterialCategory(TenantMixin, Base):
     __tablename__ = "material_categories"
     id: Mapped[int] = mapped_column(primary_key=True)
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("material_categories.id"), nullable=True)
     name: Mapped[str] = mapped_column(String(200))
     sort: Mapped[int] = mapped_column(Integer, default=0)
-    __table_args__ = (UniqueConstraint("parent_id", "name"),)
+    catalog_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)  # źródło w katalogu bazowym
+    __table_args__ = (UniqueConstraint("tenant_id", "parent_id", "name", name="uq_material_categories_tenant_parent_name"),)
 
 
-class Material(Base, TimestampMixin):
+class Material(TenantMixin, Base, TimestampMixin):
     __tablename__ = "materials"
     id: Mapped[int] = mapped_column(primary_key=True)
-    code: Mapped[str] = mapped_column(String(50), unique=True)
+    code: Mapped[str] = mapped_column(String(50))
     name: Mapped[str] = mapped_column(String(300), index=True)
     category_id: Mapped[int | None] = mapped_column(ForeignKey("material_categories.id"), nullable=True)
     unit: Mapped[str] = mapped_column(String(20), default="szt")
@@ -189,6 +232,8 @@ class Material(Base, TimestampMixin):
     description: Mapped[str] = mapped_column(Text, default="")
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    catalog_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_materials_tenant_code"),)
 
     category: Mapped[MaterialCategory | None] = relationship()
     manufacturer: Mapped[Manufacturer | None] = relationship()
@@ -197,7 +242,7 @@ class Material(Base, TimestampMixin):
     )
 
 
-class MaterialPrice(Base):
+class MaterialPrice(TenantMixin, Base):
     """Historia cen: tylko dopisywanie. Cena = produkt + dostawca + waluta + data."""
 
     __tablename__ = "material_prices"
@@ -225,7 +270,7 @@ class MaterialPrice(Base):
 # ---------------- robocizna ----------------
 
 
-class LaborTrade(Base, TimestampMixin):
+class LaborTrade(TenantMixin, Base, TimestampMixin):
     """Rodzaj pracy ze stawką godzinową, przypisany do rynku (kraj + waluta)."""
 
     __tablename__ = "labor_trades"
@@ -235,16 +280,16 @@ class LaborTrade(Base, TimestampMixin):
     currency: Mapped[str] = mapped_column(String(3), default="PLN")
     hourly_rate: Mapped[Decimal] = mapped_column(PRICE, default=Decimal("0"))
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
-    __table_args__ = (UniqueConstraint("name", "market"),
+    __table_args__ = (UniqueConstraint("tenant_id", "name", "market", name="uq_labor_trades_tenant_name_market"),
                       CheckConstraint("hourly_rate >= 0", name="ck_labor_trades_hourly_rate"))
 
 
-class LaborNorm(Base, TimestampMixin):
+class LaborNorm(TenantMixin, Base, TimestampMixin):
     """Czynność / usługa z normą czasu."""
 
     __tablename__ = "labor_norms"
     id: Mapped[int] = mapped_column(primary_key=True)
-    code: Mapped[str] = mapped_column(String(50), unique=True)
+    code: Mapped[str] = mapped_column(String(50))
     name: Mapped[str] = mapped_column(String(300))
     category: Mapped[str] = mapped_column(String(100), default="")
     unit: Mapped[str] = mapped_column(String(20), default="szt")
@@ -256,10 +301,14 @@ class LaborNorm(Base, TimestampMixin):
     reference: Mapped[str] = mapped_column(String(100), default="")  # np. własne odniesienie do KNR (opis, bez danych KNR)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    catalog_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_labor_norms_tenant_code"),)
 
 
-class DifficultyFactor(Base):
+class DifficultyFactor(TenantMixin, Base):
     __tablename__ = "difficulty_factors"
+    # klucz: firma + kod (etap 3)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("tenants.id"), primary_key=True)
     code: Mapped[str] = mapped_column(String(50), primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
     kind: Mapped[str] = mapped_column(String(20))  # level / condition
@@ -272,10 +321,10 @@ class DifficultyFactor(Base):
 # ---------------- zestawy montażowe ----------------
 
 
-class Assembly(Base, TimestampMixin):
+class Assembly(TenantMixin, Base, TimestampMixin):
     __tablename__ = "assemblies"
     id: Mapped[int] = mapped_column(primary_key=True)
-    code: Mapped[str] = mapped_column(String(50), unique=True)
+    code: Mapped[str] = mapped_column(String(50))
     name: Mapped[str] = mapped_column(String(300))
     category: Mapped[str] = mapped_column(String(100), default="")
     unit: Mapped[str] = mapped_column(String(20), default="szt")
@@ -284,6 +333,8 @@ class Assembly(Base, TimestampMixin):
     version: Mapped[int] = mapped_column(Integer, default=1)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    catalog_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_assemblies_tenant_code"),)
 
     materials: Mapped[list[AssemblyMaterial]] = relationship(
         cascade="all, delete-orphan", order_by="AssemblyMaterial.sort"
@@ -294,7 +345,7 @@ class Assembly(Base, TimestampMixin):
     )
 
 
-class AssemblyMaterial(Base):
+class AssemblyMaterial(TenantMixin, Base):
     __tablename__ = "assembly_materials"
     id: Mapped[int] = mapped_column(primary_key=True)
     assembly_id: Mapped[int] = mapped_column(ForeignKey("assemblies.id", ondelete="CASCADE"))
@@ -305,7 +356,7 @@ class AssemblyMaterial(Base):
     material: Mapped[Material] = relationship()
 
 
-class AssemblyLabor(Base):
+class AssemblyLabor(TenantMixin, Base):
     __tablename__ = "assembly_labor"
     id: Mapped[int] = mapped_column(primary_key=True)
     assembly_id: Mapped[int] = mapped_column(ForeignKey("assemblies.id", ondelete="CASCADE"))
@@ -315,7 +366,7 @@ class AssemblyLabor(Base):
     labor_norm: Mapped[LaborNorm] = relationship()
 
 
-class AssemblyEquipment(Base):
+class AssemblyEquipment(TenantMixin, Base):
     __tablename__ = "assembly_equipment"
     id: Mapped[int] = mapped_column(primary_key=True)
     assembly_id: Mapped[int] = mapped_column(ForeignKey("assemblies.id", ondelete="CASCADE"))
@@ -343,10 +394,10 @@ PROJECT_STATUSES = [
 ]
 
 
-class Project(Base, TimestampMixin):
+class Project(TenantMixin, Base, TimestampMixin):
     __tablename__ = "projects"
     id: Mapped[int] = mapped_column(primary_key=True)
-    number: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    number: Mapped[str] = mapped_column(String(50), index=True)
     name: Mapped[str] = mapped_column(String(300), index=True)
     client_id: Mapped[int | None] = mapped_column(ForeignKey("clients.id"), nullable=True)
     investment_address: Mapped[str] = mapped_column(Text, default="")
@@ -399,6 +450,7 @@ class Project(Base, TimestampMixin):
         CheckConstraint("lump_sum_net >= 0", name="ck_projects_lump_sum_net"),
         CheckConstraint("hours_per_day > 0", name="ck_projects_hours_per_day"),
         CheckConstraint("productivity > 0", name="ck_projects_productivity"),
+        UniqueConstraint("tenant_id", "number", name="uq_projects_tenant_number"),
     )
 
     client: Mapped[Client | None] = relationship()
@@ -408,7 +460,7 @@ class Project(Base, TimestampMixin):
     )
 
 
-class ProjectSection(Base):
+class ProjectSection(TenantMixin, Base):
     __tablename__ = "project_sections"
     id: Mapped[int] = mapped_column(primary_key=True)
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
@@ -423,7 +475,7 @@ class ProjectSection(Base):
     )
 
 
-class EstimateItem(Base, TimestampMixin):
+class EstimateItem(TenantMixin, Base, TimestampMixin):
     __tablename__ = "estimate_items"
     id: Mapped[int] = mapped_column(primary_key=True)
     section_id: Mapped[int] = mapped_column(ForeignKey("project_sections.id", ondelete="CASCADE"), index=True)
@@ -460,7 +512,7 @@ class EstimateItem(Base, TimestampMixin):
     )
 
 
-class ItemComponent(Base):
+class ItemComponent(TenantMixin, Base):
     """Kopia (snapshot) materiału/robocizny/sprzętu w pozycji kosztorysu.
 
     Zmiany w bibliotece nie wpływają na te dane. Odwołania material_id /
@@ -502,7 +554,7 @@ class ItemComponent(Base):
     item: Mapped[EstimateItem] = relationship(back_populates="components")
 
 
-class ProjectVersion(Base):
+class ProjectVersion(TenantMixin, Base):
     __tablename__ = "project_versions"
     id: Mapped[int] = mapped_column(primary_key=True)
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
@@ -515,7 +567,7 @@ class ProjectVersion(Base):
     __table_args__ = (UniqueConstraint("project_id", "number"),)
 
 
-class Offer(Base):
+class Offer(TenantMixin, Base):
     __tablename__ = "offers"
     id: Mapped[int] = mapped_column(primary_key=True)
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
@@ -530,25 +582,28 @@ class Offer(Base):
     gross: Mapped[Decimal] = mapped_column(MONEY)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     project: Mapped[Project] = relationship()
-    __table_args__ = (UniqueConstraint("number", name="uq_offers_number"),)
+    __table_args__ = (UniqueConstraint("tenant_id", "number", name="uq_offers_tenant_number"),)
 
 
-class ProjectTemplate(Base, TimestampMixin):
+class ProjectTemplate(TenantMixin, Base, TimestampMixin):
     """Szablon projektu: sekcje + pozycje (kody zestawów i ilości). W pełni edytowalny."""
 
     __tablename__ = "project_templates"
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(200), unique=True)
+    name: Mapped[str] = mapped_column(String(200))
     object_type: Mapped[str] = mapped_column(String(100), default="")
     area_m2: Mapped[Decimal | None] = mapped_column(QTY, nullable=True)
     description: Mapped[str] = mapped_column(Text, default="")
     data: Mapped[dict] = mapped_column(JSONType)  # {"sections":[{"name":..,"items":[{"assembly":code,"quantity":n}]}]}
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_project_templates_tenant_name"),)
 
 
 class AuditLog(Base):
     __tablename__ = "audit_log"
     id: Mapped[int] = mapped_column(primary_key=True)
+    # firma, której dotyczy zdarzenie; puste dla zdarzeń konta (np. logowanie przed wyborem firmy)
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("tenants.id"), nullable=True, index=True)
     ts: Mapped[datetime] = mapped_column(UTCDateTime(), default=now, index=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     action: Mapped[str] = mapped_column(String(50))
@@ -556,3 +611,7 @@ class AuditLog(Base):
     entity_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     project_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     detail: Mapped[dict] = mapped_column(JSONType, default=dict)
+
+
+# Rejestracja filtra firmy (zdarzenia sesji) – zawsze razem z modelem.
+from . import tenancy  # noqa: E402,F401
