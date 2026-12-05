@@ -85,14 +85,14 @@ Ostatnia aktualizacja: 2026-12-05 16:30 (przegląd końcowy etapu 1, czeka na te
 
 | ID | Zadanie | Status |
 |---|---|---|
-| E4-01 | Sesje serwerowe + CSRF | TESTING – cookie HttpOnly + CSRF, `user_sessions`, wyloguj / wyloguj wszędzie |
+| E4-01 | Sesje serwerowe + CSRF | DONE – cookie HttpOnly + CSRF, `user_sessions`, wyloguj / wyloguj wszędzie |
 | E4-02 | Rejestracja i zakładanie firmy | BLOCKED (4b: dostawca e-maili U-1 + domena) |
-| E4-03a | Limit prób logowania, polityka haseł (min. 12, lista popularnych) | TESTING |
+| E4-03a | Limit prób logowania, polityka haseł (min. 12, lista popularnych) | DONE |
 | E4-03 | Reset hasła e-mailem | BLOCKED (4b: dostawca e-maili U-1 + domena) |
 | E4-04 | Zaproszenia | BLOCKED (4b: dostawca e-maili U-1 + domena) |
-| E4-05 | Role Owner/Admin/Estimator/Employee (Employee bez kosztów i marż, D-03 a) | TESTING – `app/permissions.py`, `test_permissions.py` (374) |
-| E4-06 | Zmiana firmy, członkowie, odbieranie uprawnień | TESTING – odebranie dostępu, przekazanie firmy, `python -m app.passwords` |
-| E4-07a | UI: sesja w cookie, członkowie firmy, podgląd Pracownika, wyloguj wszędzie | TESTING – Vitest 18, test w przeglądarce |
+| E4-05 | Role Owner/Admin/Estimator/Employee (Employee bez kosztów i marż, D-03 a) | DONE – `app/permissions.py`, `test_permissions.py` (374) |
+| E4-06 | Zmiana firmy, członkowie, odbieranie uprawnień | DONE – odebranie dostępu, przekazanie firmy, `python -m app.passwords` |
+| E4-07a | UI: sesja w cookie, członkowie firmy, podgląd Pracownika, wyloguj wszędzie | DONE – Vitest 18, test w przeglądarce |
 | E4-07b | UI rejestracji, zaproszeń, resetu + E2E | BLOCKED (4b) |
 | E4-08 | Moduł e-mail (EmailLabs, Mailpit w dev) | BLOCKED (4b: domena + SPF/DKIM/DMARC) |
 
@@ -163,3 +163,4 @@ Raporty per piętro/pomieszczenie, edytor tekstów oferty, import wsadowy (M-19)
 | 2026-12-05 | etap 3 | zaakceptowany, scalony do `main` (0.4.0, PR #3); E3-01…E3-07 → DONE | decyzja Karola |
 | 2026-12-05 | etap 4 | plan zaakceptowany z rekomendacjami U-1…U-6; start 4a | decyzja Karola |
 | 2026-12-05 | E4-01, E4-03a, E4-05, E4-06, E4-07a | → TESTING (DONE po akceptacji etapu 4) | CI 3 warianty, raport cząstkowy 4a |
+| 2026-12-05 | etap 4a | zaakceptowana, scalona do `main` (0.5.0); E4-01, E4-03a, E4-05, E4-06, E4-07a → DONE | decyzja Karola |

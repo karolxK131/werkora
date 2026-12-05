@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 
 ## [Niewydane]
 
+## [0.5.0] – 2026-12-05 (etap 4a zaakceptowany przez Karola)
+
 ### Etap 4a – role, sesje, hasła (2026-12-05, gałąź `etap-4`)
 
 #### Dodano
