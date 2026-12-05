@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 
 ## [Niewydane]
 
+## [0.4.0] – 2026-12-05 (etap 3 zaakceptowany przez Karola)
+
 ### Etap 3b – izolacja firm w bazie (2026-12-05, gałąź `etap-3`)
 
 #### Dodano

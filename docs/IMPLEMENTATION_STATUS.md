@@ -9,7 +9,7 @@ Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-05 21:15** (et
 | 0. Audyt techniczny | **zakończony**, decyzje D-01…D-14 udzielone | dokumenty w `docs/` |
 | 1. Stabilizacja MVP | **zakończony i zaakceptowany 2026-12-05** (test paczki na Windows OK; bez GitHub Pro – ręczna dyscyplina `main`) | scalony do `main` jako 0.2.0; E1-10b (kosztorysy rzeczywiste) otwarte |
 | 2. SQLite → PostgreSQL | **zakończony i zaakceptowany 2026-12-05** (PostgreSQL 18) | scalony do `main` jako 0.3.0; E2-05 dla bazy Karola – gdy prześle plik |
-| 3. Multi-tenancy | **wykonany (3a zaakceptowana, 3b gotowa) – czeka na akceptację przed scaleniem** | gałąź `etap-3` (nie scalona), CI zielone w 3 wariantach |
+| 3. Multi-tenancy | **zakończony i zaakceptowany 2026-12-05** | scalony do `main` jako 0.4.0 (PR #3) |
 | 4. System użytkowników | nie rozpoczęty | |
 | 5. Historia i niezmienność | nie rozpoczęty | |
 | 6. Infrastruktura produkcyjna | nie rozpoczęty | |
