@@ -1,0 +1,387 @@
+{
+ "format": "wyceny-migration-report-1",
+ "run_id": "1f8313a59a034d65800dfc14a9de0206",
+ "started_at": "2026-12-05T16:01:44.779419+00:00",
+ "finished_at": "2026-12-05T16:01:45.549599+00:00",
+ "source": "/tmp/e205/baza-0.1.0-demo-kopia.db",
+ "source_sha256_before": "58277fae9678acb287310c32b3cffd888f17182d9f7add1f76f22761947c9cb8",
+ "source_sha256_after": "58277fae9678acb287310c32b3cffd888f17182d9f7add1f76f22761947c9cb8",
+ "source_unchanged": true,
+ "backup": "/tmp/e205/backups/wyceny-20261205-160144-przed-kopia-pg.db",
+ "target": "postgresql+psycopg://wyceny:***@127.0.0.1:5432/staging_e205",
+ "schema": "e2a1b3c4d5f6",
+ "rows_copied": {
+  "assemblies": 33,
+  "clients": 1,
+  "company_settings": 1,
+  "difficulty_factors": 9,
+  "labor_norms": 30,
+  "labor_trades": 8,
+  "manufacturers": 0,
+  "markets": 2,
+  "material_categories": 74,
+  "project_templates": 9,
+  "suppliers": 2,
+  "users": 1,
+  "assembly_equipment": 0,
+  "assembly_labor": 56,
+  "audit_log": 0,
+  "materials": 93,
+  "projects": 1,
+  "assembly_materials": 97,
+  "material_prices": 186,
+  "project_sections": 8,
+  "project_versions": 0,
+  "estimate_items": 16,
+  "offers": 0,
+  "item_components": 75
+ },
+ "numeric_quantization_differences": [],
+ "ok": true,
+ "tables": {
+  "assemblies": {
+   "rows_sqlite": 33,
+   "rows_postgresql": 33,
+   "checksum_sqlite": "0bba590307eb5f2946cb4e7c835a12e5be420653cf2ef800104c44324f591927",
+   "checksum_postgresql": "0bba590307eb5f2946cb4e7c835a12e5be420653cf2ef800104c44324f591927",
+   "ok": true
+  },
+  "clients": {
+   "rows_sqlite": 1,
+   "rows_postgresql": 1,
+   "checksum_sqlite": "f90fe4cd4e4ca5852f7ee6925c0e00a6154d63e017fa7164d6d5665018681120",
+   "checksum_postgresql": "f90fe4cd4e4ca5852f7ee6925c0e00a6154d63e017fa7164d6d5665018681120",
+   "ok": true
+  },
+  "company_settings": {
+   "rows_sqlite": 1,
+   "rows_postgresql": 1,
+   "checksum_sqlite": "9fac9045ea33e4d563d0411455a6e3f14f894e5a782f2db213e97710f9853aab",
+   "checksum_postgresql": "9fac9045ea33e4d563d0411455a6e3f14f894e5a782f2db213e97710f9853aab",
+   "ok": true
+  },
+  "difficulty_factors": {
+   "rows_sqlite": 9,
+   "rows_postgresql": 9,
+   "checksum_sqlite": "056c011d5d3cb647a468e1d29a28998e06e30c8e847122d0ab740b9c9cc4c60f",
+   "checksum_postgresql": "056c011d5d3cb647a468e1d29a28998e06e30c8e847122d0ab740b9c9cc4c60f",
+   "ok": true
+  },
+  "labor_norms": {
+   "rows_sqlite": 30,
+   "rows_postgresql": 30,
+   "checksum_sqlite": "6facc4fd165aced8110bad78da8181abd715fd7bbb78e6bc415f6e695e317f5c",
+   "checksum_postgresql": "6facc4fd165aced8110bad78da8181abd715fd7bbb78e6bc415f6e695e317f5c",
+   "ok": true
+  },
+  "labor_trades": {
+   "rows_sqlite": 8,
+   "rows_postgresql": 8,
+   "checksum_sqlite": "5e886f6142a357682b21530539c924380362789e47ed77f9ad1a51da4bdf9f93",
+   "checksum_postgresql": "5e886f6142a357682b21530539c924380362789e47ed77f9ad1a51da4bdf9f93",
+   "ok": true
+  },
+  "manufacturers": {
+   "rows_sqlite": 0,
+   "rows_postgresql": 0,
+   "checksum_sqlite": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "checksum_postgresql": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "ok": true
+  },
+  "markets": {
+   "rows_sqlite": 2,
+   "rows_postgresql": 2,
+   "checksum_sqlite": "3b3a10808c63615fb8ce6192ba74207688681c2c402a455b0e095ef9a86e66fe",
+   "checksum_postgresql": "3b3a10808c63615fb8ce6192ba74207688681c2c402a455b0e095ef9a86e66fe",
+   "ok": true
+  },
+  "material_categories": {
+   "rows_sqlite": 74,
+   "rows_postgresql": 74,
+   "checksum_sqlite": "bd41a0759a8b2ed3f4b3acf6138945baeb5250552dbeca67d8197009cf149071",
+   "checksum_postgresql": "bd41a0759a8b2ed3f4b3acf6138945baeb5250552dbeca67d8197009cf149071",
+   "ok": true
+  },
+  "project_templates": {
+   "rows_sqlite": 9,
+   "rows_postgresql": 9,
+   "checksum_sqlite": "9df3ccee1881c317c8de5b9c586407a7e268b0f66f4f846cf4568920918bb996",
+   "checksum_postgresql": "9df3ccee1881c317c8de5b9c586407a7e268b0f66f4f846cf4568920918bb996",
+   "ok": true
+  },
+  "suppliers": {
+   "rows_sqlite": 2,
+   "rows_postgresql": 2,
+   "checksum_sqlite": "ab0a4bfd0eee0503d8e0249b8cbd77b657b08d0ee12ad5365ae1b7537d983eaf",
+   "checksum_postgresql": "ab0a4bfd0eee0503d8e0249b8cbd77b657b08d0ee12ad5365ae1b7537d983eaf",
+   "ok": true
+  },
+  "users": {
+   "rows_sqlite": 1,
+   "rows_postgresql": 1,
+   "checksum_sqlite": "769af882f5bdd12df04cb0d8ef6f1627f21fa6ae1ef796c577b4a826e1f62c1d",
+   "checksum_postgresql": "769af882f5bdd12df04cb0d8ef6f1627f21fa6ae1ef796c577b4a826e1f62c1d",
+   "ok": true
+  },
+  "assembly_equipment": {
+   "rows_sqlite": 0,
+   "rows_postgresql": 0,
+   "checksum_sqlite": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "checksum_postgresql": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "ok": true
+  },
+  "assembly_labor": {
+   "rows_sqlite": 56,
+   "rows_postgresql": 56,
+   "checksum_sqlite": "fe42acf6abb581681f8c3e8685996be6b9aed76aa654cc6888a14c0d5ed07324",
+   "checksum_postgresql": "fe42acf6abb581681f8c3e8685996be6b9aed76aa654cc6888a14c0d5ed07324",
+   "ok": true
+  },
+  "audit_log": {
+   "rows_sqlite": 0,
+   "rows_postgresql": 0,
+   "checksum_sqlite": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "checksum_postgresql": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "ok": true
+  },
+  "materials": {
+   "rows_sqlite": 93,
+   "rows_postgresql": 93,
+   "checksum_sqlite": "6f2657e9b728339c9f1f06d76e4d8b48660db68382bd735e3d7b9168b010b46d",
+   "checksum_postgresql": "6f2657e9b728339c9f1f06d76e4d8b48660db68382bd735e3d7b9168b010b46d",
+   "ok": true
+  },
+  "projects": {
+   "rows_sqlite": 1,
+   "rows_postgresql": 1,
+   "checksum_sqlite": "bef047622ef0f3ee8518c5c5af65d67cec3ed96d81c21d4541fb53d398859b37",
+   "checksum_postgresql": "bef047622ef0f3ee8518c5c5af65d67cec3ed96d81c21d4541fb53d398859b37",
+   "ok": true
+  },
+  "assembly_materials": {
+   "rows_sqlite": 97,
+   "rows_postgresql": 97,
+   "checksum_sqlite": "aac67007eac49835f57843f905e890a657a9e2f7d5739161ae1e178d08c34a60",
+   "checksum_postgresql": "aac67007eac49835f57843f905e890a657a9e2f7d5739161ae1e178d08c34a60",
+   "ok": true
+  },
+  "material_prices": {
+   "rows_sqlite": 186,
+   "rows_postgresql": 186,
+   "checksum_sqlite": "b62c9f2a70a141034a6f2b34e3fc7bd0efca7edd30abd9f9a870c1548f125302",
+   "checksum_postgresql": "b62c9f2a70a141034a6f2b34e3fc7bd0efca7edd30abd9f9a870c1548f125302",
+   "ok": true
+  },
+  "project_sections": {
+   "rows_sqlite": 8,
+   "rows_postgresql": 8,
+   "checksum_sqlite": "220089facfb574da6f55cc01bde879e064c6889ada04bdead8a8386d7acb7ba0",
+   "checksum_postgresql": "220089facfb574da6f55cc01bde879e064c6889ada04bdead8a8386d7acb7ba0",
+   "ok": true
+  },
+  "project_versions": {
+   "rows_sqlite": 0,
+   "rows_postgresql": 0,
+   "checksum_sqlite": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "checksum_postgresql": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "ok": true
+  },
+  "estimate_items": {
+   "rows_sqlite": 16,
+   "rows_postgresql": 16,
+   "checksum_sqlite": "26036ed15bcd1aca47777b912c5a27bb6867258d15aa1054f5e669d48d751cab",
+   "checksum_postgresql": "26036ed15bcd1aca47777b912c5a27bb6867258d15aa1054f5e669d48d751cab",
+   "ok": true
+  },
+  "offers": {
+   "rows_sqlite": 0,
+   "rows_postgresql": 0,
+   "checksum_sqlite": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "checksum_postgresql": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "ok": true
+  },
+  "item_components": {
+   "rows_sqlite": 75,
+   "rows_postgresql": 75,
+   "checksum_sqlite": "072100ce6c69457c3cdf1313bbd7873c276dfcc7712f6d4ec83d5b77d5f8e991",
+   "checksum_postgresql": "072100ce6c69457c3cdf1313bbd7873c276dfcc7712f6d4ec83d5b77d5f8e991",
+   "ok": true
+  }
+ },
+ "engine": {
+  "projects": 1,
+  "versions": 0,
+  "projects_different": [],
+  "versions_different": [],
+  "results_sqlite": {
+   "projects": {
+    "1": {
+     "net": "27725.08",
+     "vat": "2218.01",
+     "gross": "29943.09",
+     "cost": "21568.23",
+     "margin": "6156.85",
+     "hours": "153.1084",
+     "items": {
+      "1": [
+       "89.22",
+       "2141.28"
+      ],
+      "2": [
+       "115.13",
+       "1842.08"
+      ],
+      "3": [
+       "31.98",
+       "799.50"
+      ],
+      "4": [
+       "83.16",
+       "831.60"
+      ],
+      "5": [
+       "85.56",
+       "342.24"
+      ],
+      "6": [
+       "108.36",
+       "108.36"
+      ],
+      "7": [
+       "140.06",
+       "560.24"
+      ],
+      "8": [
+       "637.37",
+       "2549.48"
+      ],
+      "9": [
+       "3004.20",
+       "3004.20"
+      ],
+      "10": [
+       "17.53",
+       "4382.50"
+      ],
+      "11": [
+       "16.02",
+       "2403.00"
+      ],
+      "12": [
+       "15.28",
+       "916.80"
+      ],
+      "13": [
+       "16.67",
+       "666.80"
+      ],
+      "14": [
+       "64.48",
+       "6448.00"
+      ],
+      "15": [
+       "27.00",
+       "513.00"
+      ],
+      "16": [
+       "216.00",
+       "216.00"
+      ]
+     },
+     "cached": [
+      "27725.08",
+      "29943.09"
+     ]
+    }
+   },
+   "versions": {}
+  },
+  "results_postgresql": {
+   "projects": {
+    "1": {
+     "net": "27725.08",
+     "vat": "2218.01",
+     "gross": "29943.09",
+     "cost": "21568.23",
+     "margin": "6156.85",
+     "hours": "153.1084",
+     "items": {
+      "1": [
+       "89.22",
+       "2141.28"
+      ],
+      "2": [
+       "115.13",
+       "1842.08"
+      ],
+      "3": [
+       "31.98",
+       "799.50"
+      ],
+      "4": [
+       "83.16",
+       "831.60"
+      ],
+      "5": [
+       "85.56",
+       "342.24"
+      ],
+      "6": [
+       "108.36",
+       "108.36"
+      ],
+      "7": [
+       "140.06",
+       "560.24"
+      ],
+      "8": [
+       "637.37",
+       "2549.48"
+      ],
+      "9": [
+       "3004.20",
+       "3004.20"
+      ],
+      "10": [
+       "17.53",
+       "4382.50"
+      ],
+      "11": [
+       "16.02",
+       "2403.00"
+      ],
+      "12": [
+       "15.28",
+       "916.80"
+      ],
+      "13": [
+       "16.67",
+       "666.80"
+      ],
+      "14": [
+       "64.48",
+       "6448.00"
+      ],
+      "15": [
+       "27.00",
+       "513.00"
+      ],
+      "16": [
+       "216.00",
+       "216.00"
+      ]
+     },
+     "cached": [
+      "27725.08",
+      "29943.09"
+     ]
+    }
+   },
+   "versions": {}
+  }
+ },
+ "pdf": {
+  "offers_compared": 0,
+  "different": []
+ }
+}

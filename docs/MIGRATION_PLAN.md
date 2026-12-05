@@ -1,6 +1,6 @@
 # MIGRATION_PLAN – plan migracji
 
-Stan: **plan** (aktualizacja po przeglądzie etapu 1, 2026-12-05). Dane nie były jeszcze przenoszone między bazami.
+Stan: §2 **zaimplementowany w etapie 2** (`python -m app.migrate_sqlite_to_pg`, rewizja `e2a1b3c4d5f6`); kopie wykonywane wyłącznie na dev/staging. §3–4 – plan.
 
 > **Decyzja D-07 (b), 2026-12-05:** produkcja SaaS startuje z **pustą bazą**. Obecna baza SQLite (głównie dane testowe) nie jest automatycznie przenoszona do produkcji. Skrypt z §2 służy do przeniesienia **kopii** obecnej bazy na dev/staging (testy porównawcze i zgodności SQLite/PostgreSQL), zawsze po pełnej kopii i weryfikacji (W-4). Krok „firma nr 1 z obecnych danych” z §3 dotyczy tylko środowisk testowych; na produkcji pierwsza firma powstaje przez rejestrację. Obejmuje: (1) kolejność migracji całego systemu, (2) migrację danych SQLite → PostgreSQL, (3) migrację do modelu wielofirmowego. Zasady nadrzędne z master promptu: nie usuwać ani nie nadpisywać danych, każda migracja weryfikowalna i odtwarzalna, oryginalna baza SQLite nie jest usuwana.
 

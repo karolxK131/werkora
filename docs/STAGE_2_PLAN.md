@@ -1,6 +1,6 @@
 # Plan etapu 2 – SQLite → PostgreSQL
 
-Stan: **PLAN do akceptacji Karola** (2026-12-05). Do czasu akceptacji nie powstaje kod etapu 2.
+Stan: **plan zaakceptowany 2026-12-05 (PostgreSQL 18, P-1); etap wykonany, raport w IMPLEMENTATION_STATUS.md.**
 Gałąź robocza: `etap-2` (od `main` = 0.2.0). Szczegóły techniczne: MIGRATION_PLAN.md §2.
 
 ## 1. Cel
