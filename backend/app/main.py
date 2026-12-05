@@ -58,7 +58,7 @@ def check_rls() -> None:
     log.warning(msg)
 
 
-app = FastAPI(title="Wyceny Elektryczne API", version="0.6.0", lifespan=lifespan,
+app = FastAPI(title="Wyceny Elektryczne API", version="0.7.0", lifespan=lifespan,
               description="System wycen i ofertowania prac elektrycznych. Dokumentacja silnika: docs/SILNIK.md")
 
 app.add_middleware(CORSMiddleware, allow_origins=list(cfg.cors_origins), allow_credentials=True,

@@ -4,7 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 
 ## [Niewydane]
 
-### Etap 5b – niezmienność i historia (2026-12-06, gałąź `etap-5`, czeka na akceptację – planowane 0.7.0)
+## [0.7.0] – 2026-12-06 (etap 5 zaakceptowany przez Karola)
+
+### Etap 5b – niezmienność i historia (2026-12-06, gałąź `etap-5`)
 
 #### Dodano
 - Zatwierdzanie wersji (robocza/zatwierdzona); oferta zatwierdza swoją wersję (rewizja `d7f4a5b6c8e9`, wersje z ofertami oznaczone przy migracji).
