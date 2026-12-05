@@ -17,6 +17,7 @@ from .. import limits as L
 from ..auth import audit, current_user, editor
 from .. import markets as M
 from ..db import get_db
+from ..exports.safe import csv_safe_row, csv_unescape, xlsx_append
 from ..models import (
     AssemblyMaterial,
     ItemComponent,
@@ -250,7 +251,7 @@ def _rows_from_upload(name: str, content: bytes) -> list[dict]:
     text = content.decode("utf-8-sig", errors="replace")
     dialect = csv.Sniffer().sniff(text.splitlines()[0], delimiters=";,\t")
     rdr = csv.DictReader(io.StringIO(text), dialect=dialect)
-    return [{(k or "").strip().lower(): v for k, v in r.items()} for r in rdr]
+    return [{(k or "").strip().lower(): csv_unescape(v) for k, v in r.items()} for r in rdr]
 
 
 def _category(db: Session, path: str) -> int | None:
@@ -363,7 +364,7 @@ def export_materials(fmt: str, _: User = Depends(current_user), db: Session = De
         buf = io.StringIO()
         w = csv.writer(buf, delimiter=";")
         w.writerow(COLUMNS)
-        w.writerows(rows)
+        w.writerows(csv_safe_row(r) for r in rows)
         data = ("﻿" + buf.getvalue()).encode("utf-8")
         return StreamingResponse(io.BytesIO(data), media_type="text/csv",
                                  headers={"Content-Disposition": "attachment; filename=materialy.csv"})
@@ -371,9 +372,9 @@ def export_materials(fmt: str, _: User = Depends(current_user), db: Session = De
         wb = Workbook()
         ws = wb.active
         ws.title = "Materiały"
-        ws.append(COLUMNS)
+        xlsx_append(ws, COLUMNS)
         for r in rows:
-            ws.append(r)
+            xlsx_append(ws, r)
         buf = io.BytesIO()
         wb.save(buf)
         buf.seek(0)
