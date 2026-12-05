@@ -39,6 +39,7 @@ import { COST_LABELS, METHODS, STATUS, api, download, fmtMoney, fmtNum, notifyEr
 import { EditableText } from '../components/Editable'
 import { CalculatorsTab } from './project/CalculatorsTab'
 import { EmployeeProjectView } from './project/EmployeeView'
+import { LOCKED_STATUSES, LockBanner } from './project/LockBanner'
 import { DataTab, HistoryTab, OfferTab } from './project/OfferTab'
 import { SettingsTab } from './project/SettingsTab'
 import { VariantsTab, VersionsTab } from './project/VersionsTab'
@@ -652,6 +653,8 @@ export default function ProjectEditor() {
   if (!me.data) return <Loader />
   if (!costs) return <EmployeeProjectView p={p} />
   const readOnly = !canEdit || !!p.deleted_at
+  // Po wysłaniu oferty treść jest zablokowana także na serwerze (409); tu tylko nie zachęcamy do edycji.
+  const contentRO = readOnly || !!p.locked
 
   async function offer(kind: 'detailed' | 'simple') {
     try {
@@ -681,6 +684,7 @@ export default function ProjectEditor() {
               )}
               {p.variant_name && <Badge variant="outline">Wariant: {p.variant_name}</Badge>}
               {p.deleted_at && <Badge color="red">W koszu</Badge>}
+              {p.locked && <Badge color="indigo">Zablokowany – oferta wysłana</Badge>}
             </Group>
             <Text size="sm" c="dimmed">
               {p.number} · {p.client?.name || 'bez klienta'} · {p.country}/{p.currency} · {METHODS[p.method]}
@@ -690,7 +694,12 @@ export default function ProjectEditor() {
         <Group gap="xs">
           <Select
             w={210}
-            data={Object.entries(STATUS).map(([k, v]) => ({ value: k, label: v.label }))}
+            data={Object.entries(STATUS).map(([k, v]) => ({
+              value: k,
+              label: v.label,
+              // z zablokowanego projektu do statusu „przed wysłaniem” tylko przez „Wróć do wyceny” (z powodem)
+              disabled: !!p.locked && !LOCKED_STATUSES.includes(k),
+            }))}
             value={p.status}
             disabled={readOnly}
             allowDeselect={false}
@@ -776,6 +785,7 @@ export default function ProjectEditor() {
           )}
         </Group>
       </Group>
+      {p.locked && !p.deleted_at && <LockBanner p={p} canReopen={!readOnly} />}
       <Grid>
         <Grid.Col span={{ base: 12, lg: 9 }}>
           <Tabs value={tab} onChange={setTab} keepMounted={false}>
@@ -790,25 +800,25 @@ export default function ProjectEditor() {
               <Tabs.Tab value="history">Historia</Tabs.Tab>
             </Tabs.List>
             <Tabs.Panel value="estimate">
-              <EstimateTab p={p} mut={mut} canEdit={!readOnly} />
+              <EstimateTab p={p} mut={mut} canEdit={!contentRO} />
             </Tabs.Panel>
             <Tabs.Panel value="settings">
-              <SettingsTab p={p} mut={mut} canEdit={!readOnly} />
+              <SettingsTab p={p} mut={mut} canEdit={!contentRO} />
             </Tabs.Panel>
             <Tabs.Panel value="data">
-              <DataTab p={p} mut={mut} canEdit={!readOnly} />
+              <DataTab p={p} mut={mut} canEdit={!contentRO} />
             </Tabs.Panel>
             <Tabs.Panel value="offer">
               <OfferTab p={p} mut={mut} canEdit={!readOnly} />
             </Tabs.Panel>
             <Tabs.Panel value="versions">
-              <VersionsTab p={p} mut={mut} canEdit={!readOnly} />
+              <VersionsTab p={p} mut={mut} canEdit={!readOnly} locked={!!p.locked} />
             </Tabs.Panel>
             <Tabs.Panel value="variants">
               <VariantsTab p={p} onCreate={() => setDupOpen(true)} canEdit={!readOnly} />
             </Tabs.Panel>
             <Tabs.Panel value="calc">
-              <CalculatorsTab p={p} mut={mut} canEdit={!readOnly} />
+              <CalculatorsTab p={p} mut={mut} canEdit={!contentRO} />
             </Tabs.Panel>
             <Tabs.Panel value="history">
               <HistoryTab p={p} />

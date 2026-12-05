@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 
 from .config import settings as cfg
 from .db import engine
+from .immutability import LockedError
 from .routers import auth, library, materials, offers, projects, settings
 
 log = logging.getLogger("wyceny")
@@ -57,7 +58,7 @@ def check_rls() -> None:
     log.warning(msg)
 
 
-app = FastAPI(title="Wyceny Elektryczne API", version="0.6.0", lifespan=lifespan,
+app = FastAPI(title="Wyceny Elektryczne API", version="0.7.0", lifespan=lifespan,
               description="System wycen i ofertowania prac elektrycznych. Dokumentacja silnika: docs/SILNIK.md")
 
 app.add_middleware(CORSMiddleware, allow_origins=list(cfg.cors_origins), allow_credentials=True,
@@ -71,11 +72,22 @@ async def value_error(_: Request, exc: ValueError):
     return JSONResponse(status_code=422, content={"detail": str(exc)})
 
 
+@app.exception_handler(LockedError)
+async def locked_error(_: Request, exc: LockedError):
+    """Zapis zablokowany przez zasady niezmienności (etap 5b): projekt po wysłaniu oferty, zatwierdzona wersja,
+    dokument z archiwum. Nic nie zostało zapisane."""
+    return JSONResponse(status_code=409, content={"detail": exc.detail, "locked": True})
+
+
 @app.exception_handler(IntegrityError)
 async def integrity_error(_: Request, exc: IntegrityError):
     """Naruszenie unikalności (np. ta sama nazwa dostawcy w firmie) = 409 zamiast 500 (etap 4a).
     Sesja nie jest zatwierdzana (get_db ją zamyka), więc nic nie zostało zapisane."""
     msg = str(exc.orig)
+    if "wyceny:" in msg:  # wyzwalacz niezmienności w bazie (druga warstwa, app/immutability.py)
+        return JSONResponse(status_code=409, content={"detail": "Dane niezmienne (zatwierdzona wersja lub dokument "
+                                                                "z archiwum) – zapis odrzucony przez bazę.",
+                                                      "locked": True})
     if "UNIQUE" in msg or "unique" in msg or type(exc.orig).__name__ == "UniqueViolation":
         return JSONResponse(status_code=409, content={"detail": "Taka pozycja już istnieje (nazwa lub kod musi być "
                                                                 "unikalny w firmie). Dane nie zostały zmienione."})

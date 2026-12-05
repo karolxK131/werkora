@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import limits as L
-from ..auth import admin, audit, current_user, editor
+from ..auth import admin, audit, costs, current_user, editor
 from .. import markets as M
 from ..db import get_db
 from ..engine import Surcharge
@@ -21,6 +21,7 @@ from ..models import (
     Market,
     Project,
     ProjectTemplate,
+    SettingsChange,
     Supplier,
     User,
 )
@@ -177,6 +178,29 @@ def get_logo(_: User = Depends(current_user), db: Session = Depends(get_db)):
     if not c or not c.logo:
         raise HTTPException(404, "Brak logo")
     return Response(c.logo, media_type=c.logo_mime or "image/png")
+
+
+# ---------- historia zmian ustawień (E5-07) ----------
+
+HISTORY_ENTITIES = ("labor_trade", "difficulty_factor", "company_settings")
+
+
+@router.get("/settings/history")
+def settings_history(entity: str | None = None, entity_key: str | None = None, limit: int = 200,
+                     _: User = Depends(costs), db: Session = Depends(get_db)):
+    """Kto, kiedy i z jakiej wartości na jaką zmienił stawki, współczynniki i ustawienia firmy.
+    Tylko role widzące koszty (stawki robocizny są kosztem – D-03)."""
+    if entity is not None and entity not in HISTORY_ENTITIES:
+        raise HTTPException(422, f"Nieznany rodzaj ustawień: {entity}")
+    q = (select(SettingsChange, User.name).outerjoin(User, User.id == SettingsChange.changed_by)
+         .order_by(SettingsChange.changed_at.desc(), SettingsChange.id.desc()).limit(max(1, min(limit, 1000))))
+    if entity:
+        q = q.where(SettingsChange.entity == entity)
+    if entity_key:
+        q = q.where(SettingsChange.entity_key == entity_key)
+    return [{"id": c.id, "changed_at": c.changed_at.isoformat(), "user": n, "entity": c.entity,
+             "entity_key": c.entity_key, "label": c.label, "action": c.action, "field": c.field,
+             "old_value": c.old_value, "new_value": c.new_value} for c, n in db.execute(q).all()]
 
 
 # ---------- rynki ----------

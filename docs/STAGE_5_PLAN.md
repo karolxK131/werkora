@@ -1,6 +1,6 @@
 # Plan etapu 5 – historia i niezmienność kosztorysów
 
-Stan: **zaakceptowany 2026-12-05 z rekomendacjami H-1…H-6**; 5a wykonana (raport cząstkowy w IMPLEMENTATION_STATUS), 5b po akceptacji 5a. Wersja bazowa: 0.5.0 (`main`, etap 4a scalony). Gałąź: `etap-5`.
+Stan: **zaakceptowany 2026-12-05 z rekomendacjami H-1…H-6**; 5a scalona jako 0.6.0; 5b zaakceptowana 2026-12-06 i scalona jako 0.7.0. H-3 potwierdzone: blokada we wszystkich statusach po wysłaniu oferty. Wersja bazowa: 0.5.0 (`main`, etap 4a scalony). Gałąź: `etap-5`.
 Etap 4b (rejestracja, zaproszenia, reset e-mailem) odłożony decyzją Karola z 2026-12-05 – wrócimy do niego,
 gdy będzie domena i DNS dla EmailLabs.
 

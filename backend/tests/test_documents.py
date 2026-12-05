@@ -183,10 +183,12 @@ def test_offer_from_before_upgrade_is_reconstructed_once_and_marked(client, firm
     from app.tenancy import use_tenant
 
     oid, _, _ = _issue(client, firm)
+    from sqlalchemy import text
+
     with SessionLocal() as db, use_tenant(db, firm["tid"]):  # stan jak po migracji z 0.5.0: brak archiwum
-        o = db.get(Offer, oid)
-        o.document_id = o.breakdown_document_id = None
-        o.options = None
+        # (aplikacja nie pozwala zmienić wystawionej oferty – symulacja starej bazy zapytaniem SQL)
+        db.execute(text("UPDATE offers SET document_id = NULL, breakdown_document_id = NULL, options = NULL "
+                        "WHERE id = :id"), {"id": oid})
         db.commit()
     first = client.get(f"/api/offers/{oid}/pdf", headers=firm["employee"])
     assert first.status_code == 200 and first.headers["X-Offer-Reconstructed"] == "1"

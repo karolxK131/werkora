@@ -151,3 +151,64 @@ describe('archiwum ofert – E5-02', () => {
     expect(screen.getAllByText('odtworzona')).toHaveLength(1)
   })
 })
+
+describe('blokada i historia – E5-08', () => {
+  it('baner blokady: „Wróć do wyceny” wysyła powód dopiero po jego wpisaniu', async () => {
+    const { LockBanner } = await import('./pages/project/LockBanner')
+    const fetchMock = mockApi({ '/auth/me': ownerMe, 'POST /projects/3/reopen': { id: 3, status: 'in_progress' } })
+    renderApp(<LockBanner p={{ id: 3 }} canReopen />)
+    expect(screen.getByText(/tylko do odczytu/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Wróć do wyceny' }))
+    await screen.findByLabelText('Powód')
+    const buttons = screen.getAllByRole('button', { name: 'Wróć do wyceny' })
+    expect(buttons.length).toBe(2)
+    const confirm = buttons[buttons.length - 1] as HTMLButtonElement
+    expect(confirm.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Powód'), { target: { value: 'klient zmienia zakres' } })
+    expect(confirm.disabled).toBe(false)
+    fireEvent.click(confirm)
+    await waitFor(() => expect(called(fetchMock, '/projects/3/reopen', 'POST')).toBe(true))
+    const body = JSON.parse(fetchMock.mock.calls.find(([u]) => String(u).includes('/reopen'))![1].body)
+    expect(body).toEqual({ reason: 'klient zmienia zakres' })
+  })
+
+  it('baner bez uprawnień do edycji nie oferuje powrotu do wyceny', async () => {
+    const { LockBanner } = await import('./pages/project/LockBanner')
+    mockApi({ '/auth/me': ownerMe })
+    renderApp(<LockBanner p={{ id: 3 }} canReopen={false} />)
+    expect(screen.getByText(/tylko do odczytu/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Wróć do wyceny' })).toBeNull()
+  })
+
+  it('wersje: zatwierdzona ma znacznik i nie ma „Zatwierdź”; zablokowany projekt nie ma „Przywróć”', async () => {
+    const { VersionsTab } = await import('./pages/project/VersionsTab')
+    mockApi({ '/auth/me': ownerMe })
+    const p = {
+      id: 1, updated_at: 'x', variant_group: null,
+      versions: [
+        { id: 11, number: 2, label: 'robocza', created_at: '2026-12-05T10:00:00Z', status: 'draft', net: '10', gross: '12' },
+        { id: 10, number: 1, label: 'oferta', created_at: '2026-12-05T09:00:00Z', status: 'approved', approved_at: '2026-12-05T09:00:00Z', net: '10', gross: '12' },
+      ],
+    }
+    renderApp(<VersionsTab p={p} mut={vi.fn() as any} canEdit locked />)
+    expect(screen.getByText('zatwierdzona')).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'Zatwierdź' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Przywróć' })).toBeNull()
+  })
+
+  it('historia zmian ustawień pokazuje autora, starą i nową wartość', async () => {
+    const { SettingsHistory } = await import('./pages/Settings')
+    mockApi({
+      '/auth/me': ownerMe,
+      '/settings/history': [
+        { id: 1, changed_at: '2026-12-05T10:00:00Z', user: 'Szef', entity: 'labor_trade', entity_key: '4', label: 'Elektromonter (PL)', action: 'update', field: 'hourly_rate', old_value: '80.00', new_value: '95.50' },
+      ],
+    })
+    renderApp(<SettingsHistory />)
+    expect(await screen.findByText('80')).toBeTruthy()
+    expect(screen.getByText('95,5')).toBeTruthy()
+    expect(screen.getByText('stawka godzinowa')).toBeTruthy()
+    expect(screen.getByText('Szef')).toBeTruthy()
+    expect(screen.getByText(/Elektromonter \(PL\)/)).toBeTruthy()
+  })
+})

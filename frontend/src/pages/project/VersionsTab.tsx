@@ -26,7 +26,7 @@ const TOT: Record<string, string> = {
   cost_D: 'Koszty dodatkowe',
 }
 
-export function VersionsTab({ p, mut, canEdit }: { p: any; mut: Mut; canEdit: boolean }) {
+export function VersionsTab({ p, mut, canEdit, locked = false }: { p: any; mut: Mut; canEdit: boolean; locked?: boolean }) {
   const [label, setLabel] = useState('')
   const [a, setA] = useState<string | null>(p.versions[0] ? String(p.versions[0].id) : null)
   const [b, setB] = useState<string | null>('current')
@@ -67,6 +67,7 @@ export function VersionsTab({ p, mut, canEdit }: { p: any; mut: Mut; canEdit: bo
                 <Table.Th>Nr</Table.Th>
                 <Table.Th>Opis</Table.Th>
                 <Table.Th>Data</Table.Th>
+                <Table.Th>Status</Table.Th>
                 <Table.Th className="num">Netto</Table.Th>
                 <Table.Th className="num">Brutto</Table.Th>
                 <Table.Th />
@@ -78,6 +79,17 @@ export function VersionsTab({ p, mut, canEdit }: { p: any; mut: Mut; canEdit: bo
                   <Table.Td>v{v.number}</Table.Td>
                   <Table.Td>{v.label}</Table.Td>
                   <Table.Td>{fmtDateTime(v.created_at)}</Table.Td>
+                  <Table.Td>
+                    {v.status === 'approved' ? (
+                      <Badge color="indigo" variant="light" title={v.approved_at ? `zatwierdzona ${fmtDateTime(v.approved_at)}` : undefined}>
+                        zatwierdzona
+                      </Badge>
+                    ) : (
+                      <Badge color="gray" variant="outline">
+                        robocza
+                      </Badge>
+                    )}
+                  </Table.Td>
                   <Table.Td className="num">{fmtMoney(v.net)}</Table.Td>
                   <Table.Td className="num">{fmtMoney(v.gross)}</Table.Td>
                   <Table.Td>
@@ -85,7 +97,19 @@ export function VersionsTab({ p, mut, canEdit }: { p: any; mut: Mut; canEdit: bo
                       <Button size="xs" variant="subtle" onClick={() => download(`/projects/${p.id}/export/xlsx?version_id=${v.id}`).catch(notifyError)}>
                         Excel
                       </Button>
-                      {canEdit && (
+                      {canEdit && v.status !== 'approved' && (
+                        <Button
+                          size="xs"
+                          variant="subtle"
+                          onClick={() =>
+                            window.confirm(`Zatwierdzić wersję v${v.number}? Zatwierdzonej wersji nie da się zmienić ani usunąć.`) &&
+                            mut(`/versions/${v.id}/approve`).then(() => notifyOk(`Wersja v${v.number} zatwierdzona`), () => {})
+                          }
+                        >
+                          Zatwierdź
+                        </Button>
+                      )}
+                      {canEdit && !locked && (
                         <Button
                           size="xs"
                           variant="subtle"

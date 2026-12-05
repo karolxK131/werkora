@@ -205,6 +205,7 @@ def current_user(request: Request, s: UserSession = Depends(current_session), db
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sesja unieważniona (zmiana hasła lub uprawnień) – "
                                                           "zaloguj się ponownie")
     user.session_id = s.id
+    db.info["user_id"] = user.id  # autor zmian w historii ustawień (app/settings_history.py)
     if user.must_change_password and request.url.path not in PASSWORD_CHANGE_PATHS:
         raise HTTPException(status.HTTP_403_FORBIDDEN, PASSWORD_CHANGE_REQUIRED)
     # Aktywna firma: z sesji, sprawdzana z członkostwem przy KAŻDYM żądaniu (odebranie dostępu działa od razu)

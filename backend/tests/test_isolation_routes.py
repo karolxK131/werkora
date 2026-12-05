@@ -45,6 +45,7 @@ OWN_KEY_ROUTES = {
     ("PUT", "/api/difficulty-factors/{code}"): "kod współczynnika jest kluczem w obrębie WŁASNEJ firmy (upsert)",
     ("DELETE", "/api/difficulty-factors/{code}"): "kod współczynnika jest kluczem w obrębie WŁASNEJ firmy",
     ("GET", "/api/materials/export/{fmt}"): "format eksportu (csv/xlsx), nie obiekt – sprawdzany w teście list",
+    ("GET", "/api/assemblies/{aid}/versions/{version}"): "numer wersji w obrębie zestawu – zestaw innej firmy daje 404 przez {aid} (test_assembly_history)",
 }
 # Pola treści żądania wskazujące obiekty firmy → rodzaj obiektu.
 BODY_KINDS = {

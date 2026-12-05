@@ -113,6 +113,9 @@ def _url(path, ids):
         if p == "fmt":
             url = url.replace("{fmt}", "csv")
             continue
+        if p == "version" and "/assemblies/" in path:
+            url = url.replace("{version}", "1")
+            continue
         kind = next(k for (prefix, name), k in PATH_KINDS.items() if path.startswith(prefix) and name == p)
         url = url.replace("{" + p + "}", str(ids[kind]))
     if url.endswith("/compare"):

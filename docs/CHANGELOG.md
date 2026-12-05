@@ -4,6 +4,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 
 ## [Niewydane]
 
+## [0.7.0] – 2026-12-06 (etap 5 zaakceptowany przez Karola)
+
+### Etap 5b – niezmienność i historia (2026-12-06, gałąź `etap-5`)
+
+#### Dodano
+- Zatwierdzanie wersji (robocza/zatwierdzona); oferta zatwierdza swoją wersję (rewizja `d7f4a5b6c8e9`, wersje z ofertami oznaczone przy migracji).
+- Blokada projektu po wysłaniu oferty (statusy: wysłany, oczekuje, zaakceptowany, w realizacji, zakończony) – zmiana treści = 409; „Wróć do wyceny” z powodem w historii (`POST /api/projects/{id}/reopen`).
+- Zatwierdzona wersja, dokument z archiwum, wersja zestawu i historia ustawień są niezmienne także w bazie (wyzwalacze SQLite i PostgreSQL).
+- Historia składu zestawów (`assembly_versions`, rewizja `e8a5b6c7d9f0`; `GET /api/assemblies/{id}/versions[/{nr}]`).
+- Historia zmian stawek robocizny, współczynników trudności i ustawień firmy (`settings_changes`, rewizja `f9b6c7d8e0a1`; `GET /api/settings/history`).
+- Interfejs: baner blokady i okno „Wróć do wyceny”, znacznik i przycisk zatwierdzania wersji, historia zestawu, zakładka „Historia zmian”.
+- Testy niezmienności: zmiana wszystkich ustawień i „zepsuty” silnik nie zmieniają wersji, sum ani pobranego PDF.
+
+#### Zmieniono
+- Projekty z wysłaną ofertą po aktualizacji są tylko do odczytu, dopóki nie zostaną przywrócone do wyceny.
+
 ## [0.6.0] – 2026-12-05 (etap 5a zaakceptowany przez Karola)
 
 ### Etap 5a – archiwum ofert (2026-12-05, gałąź `etap-5`)

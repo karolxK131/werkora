@@ -114,6 +114,7 @@ def create_offer(pid: int, body: OfferIn, user: User = Depends(editor), db: Sess
     count = db.scalar(select(func.count()).select_from(Offer).where(Offer.project_id == pid)) or 0
     v = V.create_version(db, p, f"Oferta {count + 1} ({'szczegółowa' if body.kind == 'detailed' else 'uproszczona'})",
                          user.id)
+    V.approve(v, user.id)  # wersja wysłana klientowi = zatwierdzona (E5-03)
     lang = body.language or p.offer_language
     options = {"kind": body.kind, "language": lang, "reveal_breakdown": body.reveal_breakdown,
                "include_variants": body.include_variants}
