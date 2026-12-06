@@ -24,7 +24,7 @@ export function selectionGeometry(s: EditorState, project: Project = s.project):
   const els = s.selection.map((id) => project.elements[id]).filter((e) => e && e.page === page.key)
   const outlines = els.map((el) => {
     if (el!.type === 'symbol') return symbolCorners(el!).map((p) => apply(m, p))
-    const b = elementBounds(el!)
+    const b = elementBounds(el!, project)
     const pad = 2
     return [
       { x: b.x - pad, y: b.y - pad },

@@ -119,3 +119,12 @@ button.icon.off { opacity: .5; }
 .layer-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .el-number { paint-order: stroke; stroke: #fff; stroke-width: 1.2px; }
+.dialog { position: absolute; z-index: 20; top: 20px; left: 50%; transform: translateX(-50%); width: 340px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.5); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.dialog-title { font-weight: 600; font-size: 14px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 6px; }
+button.primary { background: var(--accent-2); border-color: var(--accent); color: #fff; }
+.accuracy { font-size: 11px; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--line); }
+.acc-calibrated { color: var(--ok); border-color: var(--ok); }
+.acc-declared { color: var(--warn); border-color: var(--warn); }
+.acc-none { color: var(--muted); }
+.small { font-size: 11px; line-height: 1.4; }

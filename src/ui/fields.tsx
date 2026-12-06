@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 /** Pole liczbowe zatwierdzane Enterem/utratą fokusu (nie zapisuje stanów pośrednich typu „-” czy „1,”). */
 export function NumField({ value, onCommit, step = 1, min, max, suffix, testId, disabled, placeholder }: {
@@ -14,8 +14,13 @@ export function NumField({ value, onCommit, step = 1, min, max, suffix, testId, 
 }) {
   const fmt = (v: number | undefined) => (v === undefined || Number.isNaN(v) ? '' : String(+v.toFixed(4)))
   const [text, setText] = useState(fmt(value))
+  const done = useRef(false)
   useEffect(() => setText(fmt(value)), [value])
   const commit = () => {
+    if (done.current) {
+      done.current = false
+      return
+    }
     const t = text.trim().replace(',', '.')
     if (t === '') return onCommit(undefined)
     let n = Number(t)
@@ -38,9 +43,11 @@ export function NumField({ value, onCommit, step = 1, min, max, suffix, testId, 
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             commit()
+            done.current = true
             ;(e.target as HTMLInputElement).blur()
           } else if (e.key === 'Escape') {
             setText(fmt(value))
+            done.current = true
             ;(e.target as HTMLInputElement).blur()
           } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
             e.preventDefault()
@@ -57,8 +64,13 @@ export function NumField({ value, onCommit, step = 1, min, max, suffix, testId, 
 /** Pole tekstowe zatwierdzane Enterem lub utratą fokusu. */
 export function TextField({ value, onCommit, testId, placeholder, list, multiline }: { value: string | undefined; onCommit: (v: string) => void; testId?: string; placeholder?: string; list?: string; multiline?: boolean }) {
   const [text, setText] = useState(value ?? '')
+  const done = useRef(false)
   useEffect(() => setText(value ?? ''), [value])
   const commit = () => {
+    if (done.current) {
+      done.current = false
+      return
+    }
     if (text !== (value ?? '')) onCommit(text)
   }
   if (multiline)
@@ -74,9 +86,11 @@ export function TextField({ value, onCommit, testId, placeholder, list, multilin
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
           commit()
+          done.current = true
           ;(e.target as HTMLInputElement).blur()
         } else if (e.key === 'Escape') {
           setText(value ?? '')
+          done.current = true
           ;(e.target as HTMLInputElement).blur()
         }
       }}

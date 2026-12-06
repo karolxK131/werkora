@@ -1,10 +1,21 @@
 import { addShortcuts } from './shortcuts'
+import { getEditorStore, type ToolId } from '../store/editor'
 import { copySelection, cutSelection, deleteSelection, duplicateSelection, nudgeSelection, paste, rotateSelection, selectAllOnPage } from '../tools/actions'
 
 const ctrl = (e: KeyboardEvent) => e.ctrlKey || e.metaKey
 const nudgeMode = (e: KeyboardEvent) => (e.altKey ? 'fine' : e.shiftKey ? 'coarse' : 'grid') as 'fine' | 'coarse' | 'grid'
 
+const tool = (id: ToolId) => () => getEditorStore().getState().setTool(id)
+const plain = (e: KeyboardEvent, code: string) => !ctrl(e) && !e.shiftKey && !e.altKey && e.code === code
+
 addShortcuts([
+  { keys: 'L', label: 'Linia pomocnicza', match: (e) => plain(e, 'KeyL'), run: tool('line') },
+  { keys: 'T', label: 'Trasa przewodu', match: (e) => plain(e, 'KeyT'), run: tool('route') },
+  { keys: 'C', label: 'Połączenie punktów', match: (e) => plain(e, 'KeyC'), run: tool('connection') },
+  { keys: 'M', label: 'Pomiar odległości', match: (e) => plain(e, 'KeyM'), run: tool('measure') },
+  { keys: 'P', label: 'Pomiar powierzchni', match: (e) => plain(e, 'KeyP'), run: tool('area') },
+  { keys: 'K', label: 'Kalibracja skali', match: (e) => plain(e, 'KeyK'), run: tool('calibrate') },
+  { keys: 'O', label: 'Opis tekstowy', match: (e) => plain(e, 'KeyO'), run: tool('text') },
   { keys: 'Delete / Backspace', label: 'Usuń zaznaczone', match: (e) => e.key === 'Delete' || e.key === 'Backspace', run: deleteSelection },
   { keys: 'Ctrl+C', label: 'Kopiuj', match: (e) => ctrl(e) && e.code === 'KeyC', run: () => void copySelection() },
   { keys: 'Ctrl+X', label: 'Wytnij', match: (e) => ctrl(e) && e.code === 'KeyX', run: cutSelection },

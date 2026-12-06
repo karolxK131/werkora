@@ -6,6 +6,8 @@ import { currentPageData, useEditor } from '../store/editor'
 import { useTransient } from '../store/transient'
 import type { Element, LineElement, Project, SymbolElement, TextElement } from '../model/types'
 import { SymbolGlyph } from './SymbolGlyph'
+import { LegendView } from './LegendView'
+import { MeasureView } from './MeasureView'
 
 export const DASH: Record<LineElement['style']['dash'], string | undefined> = {
   solid: undefined,
@@ -90,8 +92,10 @@ export function ElementView({ el, project }: { el: Element; project: Project }) 
       return <LineView el={el} color={el.kind === 'auxiliary' ? el.style.color : (circuitColor(project, el.circuitId) ?? el.style.color)} />
     case 'text':
       return <TextView el={el} />
+    case 'legend':
+      return <LegendView el={el} project={project} />
     case 'measure':
-      return null // rysowane w MeasureOverlay (etap 7)
+      return <MeasureView el={el} project={project} />
   }
 }
 
@@ -101,6 +105,8 @@ export function ElementsOverlay({ extra }: { extra?: React.ReactNode }) {
   const project = useEditor((s) => s.project)
   const preview = useTransient((s) => s.preview)
   const ghost = useTransient((s) => s.ghost)
+  const draft = useTransient((s) => s.draft)
+  const tool = useEditor((s) => s.tool)
   if (!page) return null
   const p = preview ?? project
   const hidden = new Set(p.layers.filter((l) => !l.visible).map((l) => l.id))
@@ -113,6 +119,17 @@ export function ElementsOverlay({ extra }: { extra?: React.ReactNode }) {
         return <ElementView key={id} el={el} project={p} />
       })}
       {extra}
+      {draft && draft.points.length ? (
+        <path
+          d={[...draft.points, ...(draft.cursor ? [draft.cursor] : [])].map((pt, i) => `${i ? 'L' : 'M'}${pt.x} ${pt.y}`).join('')}
+          fill="none"
+          stroke={tool === 'line' ? '#555' : '#1f6fe5'}
+          strokeWidth={1}
+          strokeDasharray="4 2"
+          vectorEffect="non-scaling-stroke"
+          data-testid="draft"
+        />
+      ) : null}
       {ghost && ghostDef ? (
         <g transform={`translate(${ghost.x} ${ghost.y}) rotate(${ghost.rotation}) scale(${MM_TO_PT})`} opacity={0.6} data-testid="ghost">
           <SymbolGlyph def={ghostDef} color="#1f6fe5" />

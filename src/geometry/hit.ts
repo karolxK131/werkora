@@ -1,7 +1,8 @@
 import { apply, invert, type Point } from './matrix'
 import { getSymbol } from '../symbols/library'
 import { symbolMatrix } from '../commands/elements'
-import type { Element, SymbolElement } from '../model/types'
+import type { Element, Project, SymbolElement } from '../model/types'
+import { legendEntries, legendSize } from '../reports/legend'
 
 export interface Rect {
   x: number
@@ -31,8 +32,12 @@ export function symbolCorners(el: SymbolElement): Point[] {
   ].map((p) => apply(m, p))
 }
 
-export function elementBounds(el: Element): Rect {
+export function elementBounds(el: Element, project?: Project): Rect {
   let pts: Point[]
+  if (el.type === 'legend') {
+    const size = project ? legendSize(legendEntries(project, el), el.scale) : { width: 190 * el.scale, height: 40 * el.scale }
+    return { x: el.x, y: el.y, ...size }
+  }
   if (el.type === 'symbol') pts = symbolCorners(el)
   else if (el.type === 'text') {
     const w = el.text.length * el.size * 0.55
@@ -46,7 +51,11 @@ export function elementBounds(el: Element): Rect {
 }
 
 /** Czy punkt strony trafia w element; tol w pt. */
-export function hitElement(el: Element, p: Point, tol: number): boolean {
+export function hitElement(el: Element, p: Point, tol: number, project?: Project): boolean {
+  if (el.type === 'legend') {
+    const b = elementBounds(el, project)
+    return p.x >= b.x - tol && p.x <= b.x + b.width + tol && p.y >= b.y - tol && p.y <= b.y + b.height + tol
+  }
   if (el.type === 'symbol') {
     const def = getSymbol(el.symbolId)
     const [x0, y0, x1, y1] = def?.bounds ?? [-2, -2, 2, 2]

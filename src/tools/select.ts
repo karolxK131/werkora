@@ -5,7 +5,7 @@ import { elementBounds, hitElement, normRect, rectContains, rectIntersects } fro
 import { moveElements, rotateElements, setScale } from '../commands/elements'
 import { getEditorStore } from '../store/editor'
 import { transient } from '../store/transient'
-import type { Id, Project } from '../model/types'
+import { isPointElement, type Id, type Project } from '../model/types'
 import { editableSelection } from './actions'
 import { HANDLE_HIT_PX, selectionGeometry } from './handles'
 import { registerTool, type Tool, type ToolEvent } from './registry'
@@ -25,14 +25,18 @@ let mode: Mode = { kind: 'idle' }
 const st = () => getEditorStore().getState()
 
 /** Element pod kursorem (najwyżej położony), z pominięciem ukrytych i zablokowanych warstw. */
-export function hitTest(p: Point, zoom: number): Id | null {
+export function hitTest(p: Point, zoom: number, filter?: (el: import('../model/types').Element) => boolean): Id | null {
   const s = st()
   const hidden = new Set(s.project.layers.filter((l) => !l.visible || l.locked).map((l) => l.id))
   const tol = HIT_PX / zoom
-  for (let i = s.project.order.length - 1; i >= 0; i--) {
-    const el = s.project.elements[s.project.order[i]!]!
-    if (el.page !== s.currentPage || hidden.has(el.layerId)) continue
-    if (hitElement(el, p, tol)) return el.id
+  // dwa przebiegi: najpierw symbole, opisy i legenda (mniejsze obiekty), potem linie i pomiary
+  for (const pass of [0, 1]) {
+    for (let i = s.project.order.length - 1; i >= 0; i--) {
+      const el = s.project.elements[s.project.order[i]!]!
+      if (isPointElement(el) !== (pass === 0)) continue
+      if (el.page !== s.currentPage || hidden.has(el.layerId) || (filter && !filter(el))) continue
+      if (hitElement(el, p, tol, s.project)) return el.id
+    }
   }
   return null
 }
@@ -67,7 +71,7 @@ export const selectTool: Tool = {
       } else if (!s.selection.includes(hit)) s.select([hit])
       const ids = editableSelection()
       const el = s.project.elements[hit]!
-      const anchor = el.type === 'symbol' || el.type === 'text' ? { x: el.x, y: el.y } : el.points[0]!
+      const anchor = isPointElement(el) ? { x: el.x, y: el.y } : el.points[0]!
       mode = { kind: 'pending-move', start: e.page, screen: e.screen, ids, anchor }
     } else {
       if (!e.shift && !e.ctrl) s.select([])
@@ -153,7 +157,7 @@ export const selectTool: Tool = {
         const ids = s.project.order.filter((id) => {
           const el = s.project.elements[id]!
           if (el.page !== s.currentPage || hidden.has(el.layerId)) return false
-          const b = elementBounds(el)
+          const b = elementBounds(el, s.project)
           return crossing ? rectIntersects(r, b) : rectContains(r, b)
         })
         s.select(ids, m.add ? 'add' : 'replace')

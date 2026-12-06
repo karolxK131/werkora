@@ -6,7 +6,11 @@ import { ensureCircuit, ensureRoom } from '../commands/project'
 import type { Element, SymbolElement } from '../model/types'
 import { NumField, Row, TextField } from './fields'
 import { renumberAll } from '../tools/actions'
-import { LinePropsSection } from './LineProps'
+import { PageScaleSection } from './CalibrationDialog'
+import { insertLegend } from '../tools/text'
+import { polygonArea, polylineLength } from '../geometry/measure'
+import { formatArea, formatLength, pageScale } from './units'
+import { LegendPropsSection, LinePropsSection, TextPropsSection } from './LineProps'
 
 const st = () => getEditorStore().getState()
 
@@ -114,20 +118,42 @@ export function PropertiesPanel() {
     return (
       <div className="props">
         <p className="muted pad">Zaznacz element, aby edytować jego właściwości.</p>
-        <div className="pad"><button onClick={renumberAll} data-testid="btn-renumber" title="Nadaj numery automatyczne wszystkim punktom bez numeru ręcznego (wg położenia na planie)">Przenumeruj punkty</button></div>
+        <div className="pad row-inline">
+          <button onClick={renumberAll} data-testid="btn-renumber" title="Nadaj numery automatyczne wszystkim punktom bez numeru ręcznego (wg położenia na planie)">Przenumeruj punkty</button>
+          <button onClick={insertLegend} data-testid="btn-legend" title="Wstaw legendę użytych symboli na bieżącej stronie">Wstaw legendę</button>
+        </div>
+        <PageScaleSection />
       </div>
     )
   if (els.length === 1) {
     const el = els[0]!
     if (el.type === 'symbol') return <SymbolProps el={el} />
     if (el.type === 'line') return <LinePropsSection el={el} />
-    return <div className="props"><p className="pad muted">Element: {el.type}</p></div>
+    if (el.type === 'text') return <TextPropsSection el={el} />
+    if (el.type === 'legend') return <LegendPropsSection el={el} />
+    return <MeasureProps el={el} />
+    return null
   }
   const syms = els.filter((e): e is SymbolElement => e.type === 'symbol')
   return (
     <div className="props" data-testid="props-multi">
       <div className="prop-head">Zaznaczono {els.length} el.{syms.length !== els.length ? ` (symbole: ${syms.length})` : ''}</div>
       {syms.length ? <CommonSymbolFields els={syms} /> : null}
+    </div>
+  )
+}
+
+function MeasureProps({ el }: { el: import('../model/types').MeasureElement }) {
+  const project = useEditor((s) => s.project)
+  const sc = pageScale(project, el.page)
+  return (
+    <div className="props" data-testid="props-measure">
+      <div className="prop-head">{el.kind === 'area' ? 'Pomiar powierzchni' : 'Pomiar odległości'}</div>
+      <Row label={el.kind === 'area' ? 'Pole' : 'Długość'}>
+        <span data-testid="measure-value">{el.kind === 'area' ? formatArea(polygonArea(el.points), sc) : formatLength(polylineLength(el.points), sc)}</span>
+      </Row>
+      {el.kind === 'area' ? <Row label="Obwód"><span>{formatLength(polylineLength([...el.points, el.points[0]!]), sc)}</span></Row> : null}
+      <Row label="Dokładność"><span className={`accuracy acc-${sc.accuracy}`}>{sc.accuracy === 'calibrated' ? 'dokładny' : sc.accuracy === 'declared' ? 'szacunkowy' : 'brak skali'}</span></Row>
     </div>
   )
 }

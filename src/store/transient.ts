@@ -16,6 +16,8 @@ export interface TransientState {
   draft: { points: Point[]; cursor: Point | null } | null
   /** punkt przyciągnięcia do podświetlenia */
   snapPoint: Point | null
+  /** odcinek kalibracji czekający na podanie długości */
+  calibration: { p1: Point; p2: Point } | null
   placeRotation: number
   snap: SnapSettings
   set(p: Partial<Omit<TransientState, 'set'>>): void
@@ -27,6 +29,7 @@ export const useTransient = create<TransientState>()((set) => ({
   ghost: null,
   draft: null,
   snapPoint: null,
+  calibration: null,
   placeRotation: 0,
   snap: DEFAULT_SNAP,
   set: (p) => set(p),

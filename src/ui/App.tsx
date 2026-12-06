@@ -15,6 +15,8 @@ import { PropertiesPanel } from './PropertiesPanel'
 import { LayersPanel } from './LayersPanel'
 import { Tabs } from './Tabs'
 import { ToolButtons } from './ToolButtons'
+import { CalibrationDialog } from './CalibrationDialog'
+import { LINE_TOOLS } from '../tools/line'
 import { getEditorStore } from '../store/editor'
 import { useTransient } from '../store/transient'
 
@@ -59,12 +61,13 @@ export function App() {
     >
       <header className="app-header">
         <span className="brand">Planer Instalacji</span>
-        <Toolbar onOpen={open} extra={<ToolButtons />} />
+        <Toolbar onOpen={open} extra={<ToolButtons more={[...LINE_TOOLS, { id: 'text', label: 'A', title: 'Opis tekstowy (O)' }, { id: 'measure', label: '📏', title: 'Pomiar odległości (M) – Enter/dwuklik kończy' }, { id: 'area', label: '▱', title: 'Pomiar powierzchni (P)' }, { id: 'calibrate', label: '⇔', title: 'Kalibracja skali (K) – wskaż odcinek o znanej długości' }]} />} />
       </header>
       <aside className="panel panel-left">
         <Tabs testId="left-tabs" tabs={[{ id: 'library', label: 'Biblioteka', content: <LibraryPanel /> }, { id: 'pages', label: 'Strony', content: <PagesPanel /> }]} />
       </aside>
       <main className="center">
+        <CalibrationDialog />
         <Workspace overlay={<InteractionLayer><ScreenOverlay /></InteractionLayer>}>
           <ElementsOverlay />
         </Workspace>

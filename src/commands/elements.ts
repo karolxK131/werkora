@@ -2,7 +2,7 @@ import type { Draft } from 'immer'
 import { apply, compose, rotate as rotM, translate, type Point } from '../geometry/matrix'
 import { MM_TO_PT, getSymbol, symbolPort } from '../symbols/library'
 import { newId } from '../model/factory'
-import type { Element, Id, LineElement, PageKey, Project, SymbolElement } from '../model/types'
+import { isPointElement, type Element, type Id, type LineElement, type PageKey, type Project, type SymbolElement } from '../model/types'
 import { nextNumber, renumber } from '../numbering/numbering'
 
 type D = Draft<Project>
@@ -97,7 +97,7 @@ export function moveElements(d: D, ids: Id[], dx: number, dy: number) {
   for (const id of ids) {
     const el = d.elements[id]
     if (!el || el.locked) continue
-    if (el.type === 'symbol' || el.type === 'text') {
+    if ('x' in el) {
       el.x += dx
       el.y += dy
     } else {
@@ -114,7 +114,7 @@ export function moveElements(d: D, ids: Id[], dx: number, dy: number) {
 }
 
 export function elementCenter(el: Element): Point {
-  if (el.type === 'symbol' || el.type === 'text') return { x: el.x, y: el.y }
+  if (isPointElement(el)) return { x: el.x, y: el.y }
   const xs = el.points.map((p) => p.x)
   const ys = el.points.map((p) => p.y)
   return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
@@ -136,7 +136,7 @@ export function rotateElements(d: D, ids: Id[], delta: number, pivot?: Point) {
   }
   const m = compose(translate(c.x, c.y), rotM(delta), translate(-c.x, -c.y))
   for (const el of els) {
-    if (el.type === 'symbol' || el.type === 'text') {
+    if ('x' in el) {
       const p = apply(m, { x: el.x, y: el.y })
       el.x = p.x
       el.y = p.y
@@ -168,7 +168,7 @@ export function setScale(d: D, ids: Id[], scale: number) {
 export function setPosition(d: D, id: Id, p: Point) {
   const el = d.elements[id]
   if (!el || el.locked) return
-  if (el.type === 'symbol' || el.type === 'text') moveElements(d, [id], p.x - el.x, p.y - el.y)
+  if ('x' in el) moveElements(d, [id], p.x - el.x, p.y - el.y)
 }
 
 /** Kopie elementów z nowymi id, przesunięte o (dx, dy), opcjonalnie na inną stronę. Powiązania wewnątrz kopii są zachowane. */
@@ -178,7 +178,7 @@ export function cloneElements(els: Element[], dx: number, dy: number, page?: Pag
     const e = structuredClone(src) as Element
     e.id = map.get(src.id)!
     if (page) e.page = page
-    if (e.type === 'symbol' || e.type === 'text') {
+    if (isPointElement(e)) {
       e.x += dx
       e.y += dy
       if (e.type === 'symbol') {
@@ -202,7 +202,12 @@ export function updateSymbolProps(d: D, ids: Id[], patch: Partial<SymbolElement[
   for (const id of ids) {
     const el = d.elements[id]
     if (el?.type !== 'symbol') continue
-    Object.assign(el.props, patch)
+    const props = el.props as Record<string, unknown>
+    for (const [k, v] of Object.entries(patch)) {
+      if (JSON.stringify(props[k]) === JSON.stringify(v)) continue
+      if (v === undefined) delete props[k]
+      else props[k] = v
+    }
   }
 }
 
@@ -225,7 +230,12 @@ export function applyRenumber(d: D) {
 }
 
 export function updateElement<T extends Element>(d: D, id: Id, patch: Partial<T>) {
-  const el = d.elements[id]
+  const el = d.elements[id] as Record<string, unknown> | undefined
   if (!el) return
-  Object.assign(el, patch)
+  // przypisujemy tylko faktycznie zmienione pola, żeby nie tworzyć pustych pozycji historii
+  for (const [k, v] of Object.entries(patch)) {
+    if (JSON.stringify(el[k]) === JSON.stringify(v)) continue
+    if (v === undefined) delete el[k]
+    else el[k] = v
+  }
 }

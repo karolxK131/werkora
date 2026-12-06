@@ -116,7 +116,24 @@ export interface MeasureElement extends ElementBase {
   points: Point[]
 }
 
-export type Element = SymbolElement | LineElement | TextElement | MeasureElement
+/** Legenda – blok opisujący użyte symbole i rodzaje linii; treść generowana automatycznie. */
+export interface LegendElement extends ElementBase {
+  type: 'legend'
+  x: number
+  y: number
+  rotation: number
+  scale: number
+  title: string
+  /** symbole z tej strony czy z całego projektu */
+  scope: 'page' | 'project'
+}
+
+export type Element = SymbolElement | LineElement | TextElement | MeasureElement | LegendElement
+export type PointElement = SymbolElement | TextElement | LegendElement
+
+export function isPointElement(el: Element): el is PointElement {
+  return el.type === 'symbol' || el.type === 'text' || el.type === 'legend'
+}
 
 export interface Circuit {
   id: Id
