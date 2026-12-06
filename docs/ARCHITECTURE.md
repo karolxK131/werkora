@@ -1,0 +1,159 @@
+# ARCHITECTURE – Planer Instalacji
+
+Stan: 2026-12-06, etap 1 (architektura docelowa MVP). Dokument opisuje stan zamierzony; sekcja „Stan implementacji” na końcu mówi, co faktycznie istnieje.
+
+## 1. Założenia
+
+- Jeden samodzielny produkt. Brak backendu, kont, płatności i integracji w MVP.
+- **Local-first**: wszystko działa w przeglądarce (lub później w oknie desktopowym Tauri), offline, bez płatnej infrastruktury. Dane projektu nigdy nie opuszczają komputera użytkownika.
+- **Oryginalny PDF jest nienaruszalny**: przechowujemy jego bajty bez zmian (z sumą SHA-256), a wszystkie dane użytkownika żyją w osobnym modelu projektu.
+- **Współrzędne względem strony PDF**, nigdy względem ekranu.
+- Każda warstwa techniczna (renderer PDF, renderer nakładki, eksport) jest za interfejsem, żeby dało się ją wymienić bez przepisywania modelu.
+
+## 2. Porównanie technologii
+
+### 2.1 Platforma aplikacji
+
+| Opcja | Plusy | Minusy | Ocena |
+|---|---|---|---|
+| **Web SPA local-first (React + TS + Vite), później opakowana w Tauri 2** | Zero infrastruktury, działa na każdym systemie, najprostsza dystrybucja (plik/URL/PWA), ten sam kod pod desktop | Dostęp do plików przez File System Access API tylko w Chromium (fallback: pobieranie pliku) | **Wybrane** |
+| Electron | Pełny dostęp do plików, dojrzały | ~150 MB instalator, wyższe zużycie RAM | Odrzucone na MVP |
+| Natywny desktop (Qt/C++, .NET WPF) | Najwyższa wydajność | Wolny rozwój UI, trudne testy e2e, jeden system | Odrzucone |
+| Web z backendem (SaaS) | Współdzielenie | Wymaga serwera i kont, poza zakresem | Odrzucone (wykluczone przez zakres) |
+
+### 2.2 Renderowanie PDF
+
+| Biblioteka | Licencja | Jakość / wydajność | Utrzymanie | Ocena |
+|---|---|---|---|---|
+| **pdf.js (pdfjs-dist 6.x)** | Apache-2.0 | Bardzo dobra dla rysunków wektorowych, renderowanie w Web Workerze, renderowanie wycinków strony | Mozilla, wydania co miesiąc (6.5.438, 11.2026) | **Wybrane** |
+| PDFium WASM (@embedpdf/pdfium 2.x) | MIT (+ BSD PDFium) | Silnik Chrome, często szybszy i wierniejszy przy ciężkich PDF z CAD | Aktywne, mniejsza społeczność | **Plan B** za tym samym interfejsem `PdfRenderer` |
+| MuPDF.js | AGPL / komercyjna | Najlepsza wydajność | Aktywne | Odrzucone: AGPL blokuje przyszłą komercjalizację |
+| Renderowanie po stronie serwera (np. Poppler) | GPL | Dobra | – | Odrzucone: wymaga serwera |
+
+Wydajność dużych rzutów: renderujemy stronę w rozdzielczości dopasowanej do zoomu, a powyżej progu (np. 8 Mpx) tylko widoczne **kafelki** (`transform` + `viewport` pdf.js). Podczas zoomowania pokazujemy przeskalowaną poprzednią bitmapę, potem doostrzamy (debounce). Bitmapy kafelków trzymamy w cache LRU.
+
+### 2.3 Edycja wektorowa (nakładka)
+
+| Opcja | Plusy | Minusy | Ocena |
+|---|---|---|---|
+| **SVG renderowane przez React, jedna transformacja widoku** | Ostre przy każdym zoomie bez przerysowania, symbole jako SVG = **ta sama geometria w edytorze i w eksporcie PDF**, hit-testing przeglądarki, łatwe testy e2e (elementy w DOM) | Spada wydajność powyżej ~5–10 tys. elementów na stronie | **Wybrane na MVP** |
+| Konva (canvas 2D) | Szybkie przy wielu obiektach, warstwy, transformer | Osobna definicja symboli dla eksportu, trudniejsze testy e2e, przerysowanie przy zoomie | Plan B (renderer nakładki za interfejsem) |
+| Fabric.js | Dużo gotowych narzędzi edycji | Własny model obiektów miesza się z modelem domeny, cięższe | Odrzucone |
+| PixiJS / WebGL | Najszybsze | Tekst i precyzyjne linie trudne, duży koszt implementacji | Odrzucone na MVP |
+
+Typowy rzut mieszkania lub domu to 50–1000 elementów, czyli głęboko w strefie komfortu SVG. Model danych nie zależy od renderera, więc przejście na Konva/canvas to wymiana jednego modułu.
+
+### 2.4 Stan i cofanie
+
+- Własny model domeny w czystym TypeScript (`src/model`), bez zależności od Reacta.
+- Magazyn stanu: **Zustand** (mały, bez boilerplate).
+- Zmiany modelu wyłącznie przez **komendy** wykonywane przez `immer.produceWithPatches`; historia cofania przechowuje pary łatek (patch / inverse patch). Cofanie działa identycznie dla każdej operacji, także wsadowych (np. przesunięcie 50 elementów = jedna pozycja historii).
+- Stan widoku (zoom, przesunięcie, obrót widoku, aktywne narzędzie) jest poza historią i poza plikiem projektu.
+
+### 2.5 Eksport PDF i zestawienia
+
+| Biblioteka | Uwagi | Ocena |
+|---|---|---|
+| **@cantoo/pdf-lib 2.x** | Utrzymywany fork pdf-lib (MIT), modyfikuje istniejący PDF, rysuje ścieżki SVG wektorowo, osadza czcionki (polskie znaki przez @pdf-lib/fontkit) | **Wybrane** |
+| pdf-lib 1.17 | Brak wydań od 2022 | Odrzucone |
+| jsPDF | Tworzy nowe PDF, słabo modyfikuje istniejące | Odrzucone |
+
+Eksport: kopiujemy oryginalny dokument, na każdej stronie dopisujemy **nowy strumień treści** z symbolami i liniami jako wektory (oryginalna treść nietknięta), dodajemy legendę i opcjonalnie strony zestawień. Do wyeksportowanego PDF dołączamy `project.json` jako załącznik, żeby plik dało się ponownie otworzyć do edycji w aplikacji. Zestawienia CSV generujemy sami (UTF-8 z BOM, separator `;` dla polskiego Excela).
+
+### 2.6 Plik projektu
+
+- Format **`.planer`** = ZIP (fflate, MIT): `manifest.json`, `project.json`, `sources/<sha256>.pdf` (oryginalne bajty), `versions/<n>.json` (zapisane wersje).
+- Autozapis do IndexedDB co kilka sekund po zmianie; jawny zapis do pliku (File System Access API lub pobranie).
+- `schemaVersion` + migracje przy odczycie (testowane na plikach wzorcowych).
+
+### 2.7 Testy
+
+Vitest (jednostkowe i integracyjne, jsdom), Playwright (e2e w Chromium, prawdziwe PDF z fixtures), testy wydajności jako osobny projekt Playwright z progami czasowymi. Szczegóły w `TESTING.md`.
+
+## 3. Struktura aplikacji
+
+```
+src/
+  model/        typy domeny, schemat, migracje, fabryki – czysty TS
+  geometry/     macierze, przeliczenia ekran <-> strona <-> PDF, snapping, pomiary
+  commands/     komendy edycji (add/move/rotate/delete/...) na immer
+  store/        Zustand: dokument + historia, stan widoku, zaznaczenie
+  pdf/          PdfRenderer (pdf.js), cache kafelków, ładowanie plików
+  symbols/      biblioteka symboli (definicje SVG, kategorie, wyszukiwanie)
+  numbering/    reguły automatycznej numeracji
+  reports/      zestawienia (czyste funkcje) + eksport CSV/PDF
+  io/           zapis/odczyt .planer, autozapis, eksport PDF
+  ui/           komponenty: Workspace, Toolbar, LibraryPanel, PropertiesPanel,
+                PagesPanel, LayersPanel, ReportsPanel, ContextMenu, Shortcuts
+  tools/        narzędzia interakcji (select, place, line, measure, calibrate, pan)
+```
+
+Zależności płyną w jedną stronę: `ui → tools → store → commands → model/geometry`. `model`, `geometry`, `numbering`, `reports` nie importują niczego z UI, więc testuje się je czysto jednostkowo.
+
+## 4. Układy współrzędnych
+
+1. **Przestrzeń strony (page space)** – jednostka: punkt PDF (1/72 cala), początek w lewym górnym rogu strony *tak jak strona jest wyświetlana* (z uwzględnieniem jej atrybutu `/Rotate` i przesunięcia CropBox), oś Y w dół. **Tylko w tej przestrzeni zapisujemy dane.**
+2. **Przestrzeń widoku (view space)** – piksele CSS w obszarze roboczym. `view = M_view · page`, gdzie `M_view` = skala (zoom) · obrót widoku (0/90/180/270) · przesunięcie. Obrót widoku nie zmienia danych.
+3. **Przestrzeń użytkownika PDF (PDF user space)** – oryginalny układ PDF (Y w górę, przed `/Rotate`). Używana tylko przy eksporcie; przeliczenie `page → pdfUser` uwzględnia `/Rotate` i CropBox i jest pokryte testami dla 0/90/180/270.
+
+Wszystkie narzędzia przeliczają zdarzenia myszy przez `M_view⁻¹`, dlatego operacje działają identycznie przy każdym zoomie i obrocie widoku.
+
+## 5. Model danych (MVP)
+
+```ts
+Project {
+  schemaVersion: 1
+  id, name, createdAt, updatedAt
+  sources: SourceDocument[]          // PDF-y: id, fileName, sha256, pageCount
+  pages: Record<PageKey, PageData>   // PageKey = `${sourceId}:${pageIndex}`
+  layers: Layer[]                    // id, name, visible, locked, color
+  elements: Record<ElementId, Element>
+  order: ElementId[]                 // kolejność rysowania
+  circuits: Circuit[]                // id, label ("O1"), name, protection, color
+  rooms: Room[]                      // id, name (słownik; później obrysy)
+  parameterSets: ParameterSet[]      // własne zestawy parametrów
+  numbering: NumberingSettings       // wzorce numeracji per kategoria
+  legend: LegendSettings
+  versions: VersionMeta[]            // nazwa, data, opis (treść w pliku .planer)
+}
+
+PageData { widthPt, heightPt, intrinsicRotation, calibration?: Calibration, legendBox? }
+
+Calibration {
+  p1, p2: Point(page space), realLength: number (mm),
+  mmPerPt: number, method: 'two-point' | 'declared-scale', note?
+}
+
+Element = SymbolElement | LineElement | TextElement | MeasureElement
+Base { id, page: PageKey, layerId, locked?, createdAt }
+
+SymbolElement {
+  type: 'symbol', symbolId, x, y, rotation (deg), scale,
+  number?: string, numberManual: boolean,
+  props: { mountingHeightCm?, modules?, supply?, circuitId?, roomId?, notes?, custom: Record<string, string|number|boolean> }
+}
+
+LineElement {
+  type: 'line', kind: 'auxiliary' | 'connection' | 'route',
+  points: Point[], style: { color, width, dash },
+  fromElementId?, toElementId?,        // logiczne połączenie punktów
+  circuitId?, cableType?, label?,
+  lengthOverride?, reserveMm?          // pod przyszłe zestawienia przewodów
+}
+
+TextElement { type: 'text', x, y, rotation, text, size }
+MeasureElement { type: 'measure', kind: 'distance' | 'area', points: Point[] }
+```
+
+Zasady:
+- Długości/pola liczone zawsze na żywo z geometrii i kalibracji strony; wynik ma flagę dokładności: `calibrated` (kalibracja dwupunktowa), `declared` (skala wpisana z opisu rysunku – szacunkowa), `none` (brak skali – pokazujemy tylko punkty PDF).
+- Linia `auxiliary` nie wchodzi do zestawień; `connection` łączy dwa punkty logicznie (podąża za nimi przy przesuwaniu); `route` to trasa przewodu z długością, obwodem i typem przewodu.
+- Numer punktu: `number` + `numberManual`. Automat nadaje numery tylko elementom bez ręcznego numeru; wzorzec per kategoria, np. `G{n}` dla gniazd, `Ł{n}` dla łączników, `L{n}` dla oświetlenia, opcjonalnie z prefiksem obwodu (`O3.{n}`).
+
+## 6. Biblioteka symboli
+
+`SymbolDef { id, trade: 'electrical', category, name, keywords[], svg: { viewBox, body }, anchor, defaultSize (mm na wydruku), countAs, paramSchema }`. Symbole projektujemy sami na bazie konwencji PN-EN 60617-11 (symbole graficzne na planach instalacji) i praktyki polskich projektów; opis konwencji w `SYMBOLS.md`. Branże dodaje się nowym plikiem definicji bez zmian w kodzie edytora.
+
+## 7. Stan implementacji
+
+- 2026-12-06: tylko dokumentacja i szkielet projektu (patrz CHANGELOG.md).
