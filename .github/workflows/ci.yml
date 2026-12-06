@@ -119,7 +119,7 @@ jobs:
             frontend/package-lock.json
             e2e/package-lock.json
       - name: Instalacja backendu
-        run: pip install -r backend/requirements.txt
+        run: pip install -r backend/requirements-dev.txt   # seed E2E korzysta z TestClient (httpx)
       - name: Build frontendu
         working-directory: frontend
         run: npm ci && npm run build
