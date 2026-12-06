@@ -125,6 +125,7 @@ class CompanyIn(BaseModel):
     bank_account: str = ""
     offer_color: str = Field(default="#1f4e79", pattern="^#[0-9a-fA-F]{6}$")
     offer_validity_days: int = Field(default=30, ge=1, le=365)
+    offer_retention_years: int = Field(default=6, ge=1, le=30)  # E7-04b (J-3): zatrzymanie ofert zanonimizowanego klienta
     payment_terms: str = ""
     warranty_terms: str = ""
     exclusions: str = ""

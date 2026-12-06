@@ -90,6 +90,7 @@ function Company({ isAdmin }: { isAdmin: boolean }) {
         </Text>
         <SimpleGrid cols={{ base: 1, sm: 3 }}>
           <NumberInput label="Ważność oferty [dni]" min={1} value={f.offer_validity_days} disabled={!isAdmin} onChange={(v) => set('offer_validity_days', Number(v))} />
+          <NumberInput label="Przechowywanie ofert po anonimizacji klienta [lata]" description="Potem oferty są usuwane automatycznie (RODO)" min={1} max={30} value={f.offer_retention_years ?? 6} disabled={!isAdmin} onChange={(v) => set('offer_retention_years', Number(v))} />
           <TextInput label="Prefiks numeru projektu" value={f.project_number_prefix} disabled={!isAdmin} onChange={(e) => set('project_number_prefix', e.currentTarget.value)} />
         </SimpleGrid>
         <Textarea mt="sm" label="Warunki płatności" autosize value={f.payment_terms} disabled={!isAdmin} onChange={(e) => set('payment_terms', e.currentTarget.value)} />
@@ -357,7 +358,7 @@ const ACTION_LABEL: Record<string, string> = { create: 'dodanie', update: 'zmian
 const FIELD_LABEL: Record<string, string> = {
   hourly_rate: 'stawka godzinowa', name: 'nazwa', market: 'rynek', currency: 'waluta', multiplier: 'mnożnik', kind: 'rodzaj',
   sort: 'kolejność', default_surcharges: 'narzuty domyślne', payment_terms: 'warunki płatności', warranty_terms: 'gwarancja',
-  exclusions: 'wyłączenia', offer_footer: 'stopka oferty', offer_validity_days: 'ważność oferty (dni)', crew_size: 'liczba osób w ekipie',
+  exclusions: 'wyłączenia', offer_footer: 'stopka oferty', offer_validity_days: 'ważność oferty (dni)', offer_retention_years: 'przechowywanie ofert po anonimizacji (lata)', crew_size: 'liczba osób w ekipie',
   hours_per_day: 'godziny pracy dziennie', address: 'adres', tax_id: 'NIP', email: 'e-mail', phone: 'telefon', website: 'strona www',
   bank_account: 'konto bankowe', offer_color: 'kolor oferty', signature_name: 'podpis', project_number_prefix: 'prefiks numeru', logo: 'logo',
 }
