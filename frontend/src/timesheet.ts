@@ -42,6 +42,7 @@ export const REVISION_ACTIONS: Record<string, string> = {
   reject: 'zwrot do poprawy',
   edit: 'poprawka po zwrocie',
   correct: 'korekta przełożonego',
+  leave: 'wniosek urlopowy',
 }
 
 export type DayRow = {
@@ -53,7 +54,15 @@ export type DayRow = {
   comment: string | null
 }
 
-export type DayOut = DayRow & { worked_minutes: number; night_minutes: number; overtime_minutes: number }
+export type DayOut = DayRow & {
+  worked_minutes: number
+  night_minutes: number
+  overtime_minutes: number
+  leave_request_id?: number | null
+}
+
+/** Rodzaje dnia wpisywane w karcie – urlop i nieobecności przychodzą z wniosków (etap 5). */
+export const EDITABLE_TYPES: DayType[] = ['work', 'remote', 'business_trip', 'day_off', 'holiday', 'other']
 
 export type CalendarDay = {
   work_date: string

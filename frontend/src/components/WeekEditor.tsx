@@ -8,6 +8,7 @@ import {
   type DayRow,
   type DayType,
   dayLabel,
+  EDITABLE_TYPES,
   fmtMin,
   previewMinutes,
   type Rows,
@@ -16,7 +17,7 @@ import {
   WORK_TYPES,
 } from '../timesheet'
 
-const TYPE_OPTIONS = Object.entries(DAY_TYPE_LABELS).map(([value, label]) => ({ value, label }))
+const TYPE_OPTIONS = EDITABLE_TYPES.map((value) => ({ value, label: DAY_TYPE_LABELS[value] }))
 
 type Props = {
   calendar: CalendarDay[]
@@ -47,6 +48,8 @@ export default function WeekEditor({ calendar, rows, onChange, serverDays = [], 
         const dayWarnings = warnings.filter((w) => w.work_date === c.work_date)
         const prev = i > 0 ? rows[calendar[i - 1].work_date] : undefined
         const isWork = r && WORK_TYPES.includes(r.day_type)
+        const locked = !!server?.leave_request_id // dzień z zatwierdzonego wniosku – zmienia się przez wniosek
+        const showRead = r && (readOnly || locked)
         return (
           <Card key={c.work_date} withBorder padding="sm" opacity={c.employed ? 1 : 0.5}
                 data-testid={`day-${c.work_date}`}>
@@ -72,7 +75,12 @@ export default function WeekEditor({ calendar, rows, onChange, serverDays = [], 
                     {preview === null ? 'błędne godziny' : fmtMin(server?.worked_minutes ?? preview)}
                   </Text>
                 )}
-                {!readOnly && r && (
+                {locked && (
+                  <Badge variant="light" size="sm">
+                    z wniosku
+                  </Badge>
+                )}
+                {!readOnly && !locked && r && (
                   <Tooltip label="Wyczyść dzień">
                     <ActionIcon variant="subtle" color="gray" aria-label="Wyczyść dzień"
                                 onClick={() => set(c.work_date, null)}>
@@ -102,7 +110,7 @@ export default function WeekEditor({ calendar, rows, onChange, serverDays = [], 
               </Group>
             )}
 
-            {r && readOnly && (
+            {showRead && (
               <Text size="sm">
                 {DAY_TYPE_LABELS[r.day_type]}
                 {isWork && ` · ${r.start_time}–${r.end_time}`}
@@ -112,7 +120,7 @@ export default function WeekEditor({ calendar, rows, onChange, serverDays = [], 
               </Text>
             )}
 
-            {r && !readOnly && (
+            {r && !showRead && (
               <Stack gap={6}>
                 <Select size="sm" data={TYPE_OPTIONS} value={r.day_type} allowDeselect={false}
                         aria-label={`Rodzaj dnia ${dayLabel(c.work_date)}`}

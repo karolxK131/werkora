@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, ROLE_LABELS } from '../api'
+import type { LeaveRequest } from '../leave'
 import { iso, mondayOf, type Timesheet, type TimesheetListItem, TS_STATUS, fmtMin, weekLabel } from '../timesheet'
 import { can, useMe } from '../useMe'
 
@@ -21,6 +22,12 @@ export default function Home() {
     queryKey: ['timesheets', 'submitted'],
     queryFn: () => api<TimesheetListItem[]>('/timesheets?status=submitted'),
     enabled: approver,
+  })
+  const leaveApprover = can(me, 'leave.approve')
+  const leavePending = useQuery({
+    queryKey: ['leave-requests', 'submitted'],
+    queryFn: () => api<LeaveRequest[]>('/leave/requests?status=submitted'),
+    enabled: leaveApprover,
   })
   if (!me) return null
   return (
@@ -50,6 +57,16 @@ export default function Home() {
           <Group mt="sm">
             <Button variant="light" component={Link} to="/zatwierdzanie">
               Przejdź do zatwierdzania
+            </Button>
+          </Group>
+        </Card>
+      )}
+      {leaveApprover && (leavePending.data?.length ?? 0) > 0 && (
+        <Card withBorder>
+          <Text fw={600}>Wnioski urlopowe do decyzji: {leavePending.data!.length}</Text>
+          <Group mt="sm">
+            <Button variant="light" component={Link} to="/urlopy-kadry">
+              Rozpatrz wnioski
             </Button>
           </Group>
         </Card>

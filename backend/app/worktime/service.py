@@ -20,6 +20,7 @@ from .models import Timesheet, TimesheetDay, TimesheetRevision
 from .schemas import DayIn
 
 EDITABLE_BY_EMPLOYEE = ("draft", "rejected")
+ABSENCE_TYPES = ("leave", "sick", "absence_excused", "absence_unexcused")  # tylko z wniosków (etap 5)
 
 
 # ---------------- pomocnicze ----------------
@@ -189,6 +190,8 @@ def _validate(db: Session, employee: Employee, info: WeekInfo, days_in: list[Day
         seen.add(d.work_date)
         if not info.employed(d.work_date):
             raise HTTPException(422, f"{d.work_date}: dzień poza okresem współpracy")
+        if d.day_type in ABSENCE_TYPES:
+            raise HTTPException(422, f"{d.work_date}: urlop i nieobecność wpisuje się wnioskiem (zakładka Urlopy)")
         worked = night = 0
         if d.day_type in rules.WORK_TYPES:
             try:
