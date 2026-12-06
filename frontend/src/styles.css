@@ -57,9 +57,23 @@ h6,
   container-type: inline-size;
 }
 
+/* W przewijanym poziomo kontenerze przyklejenie nie ma sensu (nagłówek „uciekałby” w dół tabeli) */
+.table-scroll .mantine-Table-thead,
+.table-scroll .mantine-Table-thead .mantine-Table-th {
+  position: static;
+}
+
 @container (min-width: 840px) {
   .table-scroll.sticky-ok {
     overflow-x: visible;
+  }
+
+  .table-scroll.sticky-ok .mantine-Table-thead[data-sticky] {
+    position: sticky;
+  }
+
+  .table-scroll.sticky-ok .mantine-Table-thead[data-sticky] .mantine-Table-th {
+    position: sticky;
   }
 }
 
@@ -139,13 +153,24 @@ h6,
 
 /* Pasek z tytułem projektu i główną akcją przyklejony pod nagłówkiem aplikacji */
 .page-head {
-  position: sticky;
+  position: relative;
   top: var(--app-shell-header-offset, 56px);
   z-index: 50;
   background: var(--app-bg);
   margin: calc(var(--mantine-spacing-md) * -1) calc(var(--mantine-spacing-md) * -1) 0;
   padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
   border-bottom: 1px solid var(--app-border);
+}
+
+/* Na telefonie pasek tytułu nie jest przyklejony (zająłby pół ekranu), a przyciski mogą się zawijać */
+@media (min-width: 48em) {
+  .page-head {
+    position: sticky;
+  }
+
+  .page-actions {
+    flex-shrink: 0;
+  }
 }
 
 .sticky-summary {

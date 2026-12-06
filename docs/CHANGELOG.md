@@ -4,6 +4,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 
 ## [Niewydane]
 
+### Nowy wygląd „Grafit z bursztynem” (2026-12-06)
+- Paleta: jeden akcent bursztynowy (przyciski #B45309 – #D97706 z białym tekstem ma tylko 3,2:1, poniżej WCAG AA), tło #FAFAF9, tekst #1F2937, nagłówki #374151; czerwony/zielony/żółty tylko dla statusów. Tekst przygaszony przyciemniony do 4,6:1.
+- Tryb ciemny (grafitowy) jako opcja przełącznikiem w nagłówku; domyślnie tryb jasny.
+- Czcionka Inter dołączona do aplikacji (działa bez internetu), cyfry o stałej szerokości w tabelach.
+- Zwijany pasek boczny (zapamiętywany): Panel, Projekty, Oferty, Klienci, Biblioteka (materiały, zestawy, robocizna, dostawcy, szablony), Ustawienia.
+- Nowa strona **Oferty** – archiwum ofert wszystkich projektów firmy z pobieraniem PDF.
+- Edytor wyceny: przyklejony pasek z tytułem projektu i jednym głównym przyciskiem „Wystaw ofertę” (wersja, duplikat, wariant, kosz w „Więcej”); przyklejone nagłówki tabel pozycji; podświetlenie wiersza zamiast pasków; sumy netto/VAT/brutto zawsze widoczne (panel z prawej, na węższych ekranach pasek na dole).
+- Formularze (nowa wycena, klienci, dostawcy, nowa czynność) w jednej kolumnie, rzadziej używane pola pod „Więcej”.
+- Bez zmian w API, obliczeniach i PDF.
+
 ## [0.9.0] – 2026-12-06 (etap 7a zaakceptowany przez Karola)
 
 ### Etap 7a – bezpieczeństwo i RODO (2026-12-06, gałąź `etap-7`)

@@ -61,7 +61,7 @@ export function NewProjectModal({ opened, onClose }: { opened: boolean; onClose:
   }
 
   return (
-    <Modal opened={opened} onClose={onClose} title="Nowa wycena" size="md">
+    <Modal opened={opened} onClose={onClose} title="Nowa wycena" size="lg">
       <Stack>
         <TextInput label="Nazwa projektu" required value={f.name} onChange={(e) => set('name', e.currentTarget.value)} />
         <Stack gap={6}>

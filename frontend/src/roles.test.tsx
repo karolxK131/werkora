@@ -212,3 +212,35 @@ describe('blokada i historia – E5-08', () => {
     expect(screen.getByText(/Elektromonter \(PL\)/)).toBeTruthy()
   })
 })
+
+describe('nowy układ: pasek boczny i archiwum ofert', () => {
+  const offers = [{ id: 9, number: 'W/2026/001/O1', project_id: 1, project_name: 'Dom testowy', project_number: 'W/2026/001', project_status: 'sent', kind: 'detailed', language: 'pl', currency: 'PLN', issued_at: '2026-12-06T10:00:00Z', net: '1000.00', gross: '1080.00' }]
+
+  it('strona Oferty pokazuje oferty wszystkich projektów; menu ma Bibliotekę z danymi do wycen', async () => {
+    const fetchMock = mockApi({ '/auth/me': ownerMe, '/offers': offers })
+    renderApp(<App />, '/oferty')
+    expect(await screen.findByText('W/2026/001/O1')).toBeTruthy()
+    expect(screen.getByText('Dom testowy')).toBeTruthy()
+    expect(called(fetchMock, '/offers')).toBe(true)
+    expect(screen.getAllByText('Biblioteka').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Dostawcy').length).toBeGreaterThan(0)
+  })
+
+  it('employee nie widzi Dostawców w Bibliotece', async () => {
+    mockApi({ '/auth/me': employeeMe, '/offers': offers })
+    renderApp(<App />, '/oferty')
+    expect(await screen.findByText('W/2026/001/O1')).toBeTruthy()
+    expect(screen.queryByText('Dostawcy')).toBeNull()
+    expect(screen.getAllByText('Robocizna (normy czasu)').length).toBeGreaterThan(0)
+  })
+
+  it('menu można zwinąć do samych ikon, a wybór jest zapamiętany', async () => {
+    localStorage.removeItem('wyceny-nav-collapsed')
+    mockApi({ '/auth/me': ownerMe, '/offers': [] })
+    renderApp(<App />, '/oferty')
+    fireEvent.click(await screen.findByRole('button', { name: 'Zwiń menu' }))
+    await waitFor(() => expect(localStorage.getItem('wyceny-nav-collapsed')).toBe('true'))
+    expect(screen.getByRole('button', { name: 'Rozwiń menu' })).toBeTruthy()
+    localStorage.removeItem('wyceny-nav-collapsed')
+  })
+})

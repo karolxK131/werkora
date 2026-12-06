@@ -151,7 +151,7 @@ function TotalsBar({ p }: { p: any }) {
     </div>
   )
   return (
-    <Group className="totals-bar" hiddenFrom="lg" justify="flex-end" gap="xl" wrap="nowrap">
+    <Group className="totals-bar" hiddenFrom="lg" justify="space-between" gap="md" wrap="nowrap">
       {cell('Netto', fmtMoney(c.net, p.currency))}
       {cell(`VAT ${fmtNum(c.vat_rate)}%`, fmtMoney(c.vat, p.currency))}
       {cell('Brutto', fmtMoney(c.gross, p.currency), true)}
@@ -738,7 +738,7 @@ export default function ProjectEditor() {
               </Text>
             </div>
           </Group>
-          <Group gap="xs" style={{ flexShrink: 0 }}>
+          <Group gap="xs" className="page-actions">
             <Select
               w={190}
               aria-label="Status projektu"
