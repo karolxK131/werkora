@@ -3,6 +3,9 @@ import { viewToPage } from '../geometry/view'
 import { currentPageData, currentView, getEditorStore, useEditor } from '../store/editor'
 import { setCursor } from './cursor'
 import { getTool, type ToolEvent } from '../tools/registry'
+import { SYMBOL_DRAG_TYPE } from './LibraryPanel'
+import { placeSymbolAt } from '../tools/place'
+import { snap } from '../tools/snapping'
 
 /**
  * Warstwa zdarzeń wskaźnika nad obszarem roboczym (przestrzeń ekranu).
@@ -104,6 +107,24 @@ export function InteractionLayer({ children }: { children?: React.ReactNode }) {
         if (te) getTool(getEditorStore().getState().tool).dblclick?.(te)
       }}
       onContextMenu={(e) => e.preventDefault()}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes(SYMBOL_DRAG_TYPE)) {
+          e.preventDefault()
+          e.stopPropagation()
+          e.dataTransfer.dropEffect = 'copy'
+        }
+      }}
+      onDrop={(e) => {
+        const symbolId = e.dataTransfer.getData(SYMBOL_DRAG_TYPE)
+        if (!symbolId) return
+        e.preventDefault()
+        e.stopPropagation()
+        const te = toEvent(e as unknown as React.PointerEvent)
+        if (!te) return
+        const r = snap(te.page, te.view.zoom, getEditorStore().getState().currentPage!, e.altKey)
+        const id = placeSymbolAt(symbolId, r.p.x, r.p.y)
+        if (id) getEditorStore().getState().select([id])
+      }}
     >
       {children}
     </div>

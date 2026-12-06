@@ -1,0 +1,171 @@
+import { produce } from 'immer'
+import type { Point } from '../geometry/matrix'
+import { MM, snapToGrid } from '../geometry/snap'
+import { elementBounds, hitElement, normRect, rectContains, rectIntersects } from '../geometry/hit'
+import { moveElements, rotateElements, setScale } from '../commands/elements'
+import { getEditorStore } from '../store/editor'
+import { transient } from '../store/transient'
+import type { Id, Project } from '../model/types'
+import { editableSelection } from './actions'
+import { HANDLE_HIT_PX, selectionGeometry } from './handles'
+import { registerTool, type Tool, type ToolEvent } from './registry'
+
+const HIT_PX = 5
+const DRAG_THRESHOLD_PX = 3
+
+type Mode =
+  | { kind: 'idle' }
+  | { kind: 'pending-move'; start: Point; screen: Point; ids: Id[]; anchor: Point }
+  | { kind: 'move'; start: Point; ids: Id[]; anchor: Point; dx: number; dy: number }
+  | { kind: 'marquee'; start: Point; screenStart: Point; add: boolean }
+  | { kind: 'rotate'; pivot: Point; startAngle: number; ids: Id[]; delta: number; base: number }
+  | { kind: 'scale'; pivot: Point; startDist: number; ids: Id[]; base: number; scale: number }
+
+let mode: Mode = { kind: 'idle' }
+const st = () => getEditorStore().getState()
+
+/** Element pod kursorem (najwyżej położony), z pominięciem ukrytych i zablokowanych warstw. */
+export function hitTest(p: Point, zoom: number): Id | null {
+  const s = st()
+  const hidden = new Set(s.project.layers.filter((l) => !l.visible || l.locked).map((l) => l.id))
+  const tol = HIT_PX / zoom
+  for (let i = s.project.order.length - 1; i >= 0; i--) {
+    const el = s.project.elements[s.project.order[i]!]!
+    if (el.page !== s.currentPage || hidden.has(el.layerId)) continue
+    if (hitElement(el, p, tol)) return el.id
+  }
+  return null
+}
+
+function angleDeg(c: Point, p: Point) {
+  return (Math.atan2(p.y - c.y, p.x - c.x) * 180) / Math.PI
+}
+
+const preview = (fn: (d: import('immer').Draft<Project>) => void) => transient().set({ preview: produce(st().project, fn) })
+
+export const selectTool: Tool = {
+  down(e: ToolEvent) {
+    if (e.button !== 0) return
+    const s = st()
+    // uchwyty
+    const geo = selectionGeometry(s)
+    if (geo.rotate && geo.pivot && Math.hypot(e.screen.x - geo.rotate.x, e.screen.y - geo.rotate.y) <= HANDLE_HIT_PX) {
+      const el = s.project.elements[s.selection[0]!]
+      mode = { kind: 'rotate', pivot: geo.pivot, startAngle: angleDeg(geo.pivot, e.page), ids: editableSelection(), delta: 0, base: el?.type === 'symbol' ? el.rotation : 0 }
+      return
+    }
+    if (geo.scale && geo.pivot && Math.hypot(e.screen.x - geo.scale.x, e.screen.y - geo.scale.y) <= HANDLE_HIT_PX) {
+      const el = s.project.elements[s.selection[0]!]
+      mode = { kind: 'scale', pivot: geo.pivot, startDist: Math.hypot(e.page.x - geo.pivot.x, e.page.y - geo.pivot.y), ids: editableSelection(), base: el?.type === 'symbol' ? el.scale : 1, scale: 1 }
+      return
+    }
+    const hit = hitTest(e.page, e.view.zoom)
+    if (hit) {
+      if (e.shift || e.ctrl) {
+        s.select([hit], 'toggle')
+        if (!st().selection.includes(hit)) return
+      } else if (!s.selection.includes(hit)) s.select([hit])
+      const ids = editableSelection()
+      const el = s.project.elements[hit]!
+      const anchor = el.type === 'symbol' || el.type === 'text' ? { x: el.x, y: el.y } : el.points[0]!
+      mode = { kind: 'pending-move', start: e.page, screen: e.screen, ids, anchor }
+    } else {
+      if (!e.shift && !e.ctrl) s.select([])
+      mode = { kind: 'marquee', start: e.page, screenStart: e.screen, add: e.shift || e.ctrl }
+    }
+  },
+
+  move(e: ToolEvent) {
+    const s = st()
+    if (mode.kind === 'pending-move') {
+      if (Math.hypot(e.screen.x - mode.screen.x, e.screen.y - mode.screen.y) < DRAG_THRESHOLD_PX) return
+      mode = { kind: 'move', start: mode.start, ids: mode.ids, anchor: mode.anchor, dx: 0, dy: 0 }
+    }
+    switch (mode.kind) {
+      case 'move': {
+        let dx = e.page.x - mode.start.x
+        let dy = e.page.y - mode.start.y
+        const sn = transient().snap
+        if (sn.grid && !e.alt) {
+          const t = snapToGrid({ x: mode.anchor.x + dx, y: mode.anchor.y + dy }, sn.gridMm * MM)
+          dx = t.x - mode.anchor.x
+          dy = t.y - mode.anchor.y
+        }
+        if (e.shift) {
+          // ruch tylko w poziomie lub w pionie
+          if (Math.abs(dx) > Math.abs(dy)) dy = 0
+          else dx = 0
+        }
+        mode.dx = dx
+        mode.dy = dy
+        const ids = mode.ids
+        preview((d) => moveElements(d, ids, dx, dy))
+        return
+      }
+      case 'marquee': {
+        const r = normRect(mode.start, e.page)
+        transient().set({ marquee: { ...r, crossing: e.screen.x < mode.screenStart.x } })
+        return
+      }
+      case 'rotate': {
+        let delta = angleDeg(mode.pivot, e.page) - mode.startAngle
+        if (!e.alt) delta = Math.round((mode.base + delta) / 15) * 15 - mode.base
+        mode.delta = delta
+        const { ids, pivot } = mode
+        preview((d) => rotateElements(d, ids, delta, pivot))
+        s.setStatus(`Obrót: ${(((mode.base + delta) % 360) + 360) % 360}°`)
+        return
+      }
+      case 'scale': {
+        const dist = Math.hypot(e.page.x - mode.pivot.x, e.page.y - mode.pivot.y)
+        let k = Math.max(0.1, (dist / (mode.startDist || 1)) * mode.base)
+        if (!e.alt) k = Math.round(k * 10) / 10
+        mode.scale = k
+        const ids = mode.ids
+        preview((d) => setScale(d, ids, k))
+        s.setStatus(`Skala: ${k.toFixed(2)}`)
+        return
+      }
+    }
+  },
+
+  up(e: ToolEvent) {
+    const s = st()
+    const m = mode
+    mode = { kind: 'idle' }
+    transient().set({ preview: null, marquee: null })
+    switch (m.kind) {
+      case 'move':
+        if (m.dx || m.dy) s.exec(`Przesuń (${m.ids.length})`, (d) => moveElements(d, m.ids, m.dx, m.dy))
+        return
+      case 'rotate':
+        if (m.delta) s.exec('Obróć', (d) => rotateElements(d, m.ids, m.delta, m.pivot))
+        return
+      case 'scale':
+        if (m.scale !== m.base) s.exec('Zmień rozmiar', (d) => setScale(d, m.ids, m.scale))
+        return
+      case 'marquee': {
+        if (Math.hypot(e.screen.x - m.screenStart.x, e.screen.y - m.screenStart.y) < DRAG_THRESHOLD_PX) return
+        // od lewej do prawej: tylko elementy w całości w ramce; od prawej do lewej: przecinane (konwencja CAD)
+        const r = normRect(m.start, e.page)
+        const crossing = e.screen.x < m.screenStart.x
+        const hidden = new Set(s.project.layers.filter((l) => !l.visible || l.locked).map((l) => l.id))
+        const ids = s.project.order.filter((id) => {
+          const el = s.project.elements[id]!
+          if (el.page !== s.currentPage || hidden.has(el.layerId)) return false
+          const b = elementBounds(el)
+          return crossing ? rectIntersects(r, b) : rectContains(r, b)
+        })
+        s.select(ids, m.add ? 'add' : 'replace')
+        return
+      }
+    }
+  },
+
+  cancel() {
+    mode = { kind: 'idle' }
+    transient().set({ preview: null, marquee: null })
+  },
+}
+
+registerTool('select', selectTool)

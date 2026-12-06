@@ -47,6 +47,7 @@ test('wielostronicowy PDF: przełączanie stron przyciskami, klawiszami i miniat
   await expect(page.getByTestId('page-indicator')).toHaveText('3 / 3')
   await expect(page.getByTestId('btn-next-page')).toBeDisabled()
   const keys = await state<string[]>(page, 's => s.project.pageOrder')
+  await page.getByTestId('tab-pages').click()
   await page.getByTestId(`thumb-${keys[0]}`).click()
   await expect(page.getByTestId('page-indicator')).toHaveText('1 / 3')
   // strona 3 ma inny rozmiar (A4 pionowo)

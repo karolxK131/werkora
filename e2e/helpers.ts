@@ -29,3 +29,32 @@ export async function collectErrors(page: Page): Promise<string[]> {
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   return errors
 }
+
+export async function pageToScreen(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
+  return page.evaluate(([x, y]) => (window as any).__planerPageToScreen(x, y), [x, y] as const)
+}
+
+export async function setView(page: Page, view: { zoom: number; rotation: 0 | 90 | 180 | 270 }) {
+  await page.evaluate((v) => {
+    const st = (window as any).__planer.getState()
+    st.fit('page')
+    st.rotateView(0)
+    const cur = st.views[st.currentPage]
+    st.setView({ ...cur, rotation: v.rotation })
+    st.setZoom(v.zoom)
+  }, view)
+}
+
+/** Kliknięcie w punkt strony (pt). */
+export async function clickPage(page: Page, x: number, y: number, modifiers: ('Shift' | 'Alt' | 'Control')[] = []) {
+  const p = await pageToScreen(page, x, y)
+  for (const m of modifiers) await page.keyboard.down(m)
+  await page.mouse.click(p.x, p.y)
+  for (const m of modifiers) await page.keyboard.up(m)
+}
+
+export async function elements(page: Page): Promise<any[]> {
+  return state(page, 's => s.project.order.map(id => s.project.elements[id])')
+}
+
+export const GRID = (2.5 * 72) / 25.4

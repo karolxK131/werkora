@@ -6,6 +6,17 @@ import { PagesPanel } from './PagesPanel'
 import { InteractionLayer } from './InteractionLayer'
 import { openFiles, pickFiles } from './files'
 import { handleKeyDown } from './shortcuts'
+import './editShortcuts'
+import '../tools'
+import { ElementsOverlay } from './ElementsOverlay'
+import { ScreenOverlay } from './ScreenOverlay'
+import { LibraryPanel } from './LibraryPanel'
+import { PropertiesPanel } from './PropertiesPanel'
+import { LayersPanel } from './LayersPanel'
+import { Tabs } from './Tabs'
+import { ToolButtons } from './ToolButtons'
+import { getEditorStore } from '../store/editor'
+import { useTransient } from '../store/transient'
 
 export function App() {
   const [dragOver, setDragOver] = useState(false)
@@ -21,7 +32,15 @@ export function App() {
       handleKeyDown(e)
     }
     window.addEventListener('keydown', kd)
-    return () => window.removeEventListener('keydown', kd)
+    // wyjście z narzędzia wstawiania usuwa podgląd symbolu
+    const unsub = getEditorStore().subscribe((s, prev) => {
+      if (s.tool !== prev.tool && s.tool !== 'place') useTransient.getState().set({ ghost: null, snapPoint: null })
+      if (s.currentPage !== prev.currentPage) useTransient.getState().set({ preview: null, marquee: null, draft: null })
+    })
+    return () => {
+      window.removeEventListener('keydown', kd)
+      unsub()
+    }
   }, [])
 
   return (
@@ -40,18 +59,18 @@ export function App() {
     >
       <header className="app-header">
         <span className="brand">Planer Instalacji</span>
-        <Toolbar onOpen={open} />
+        <Toolbar onOpen={open} extra={<ToolButtons />} />
       </header>
       <aside className="panel panel-left">
-        <div className="panel-title">Strony</div>
-        <PagesPanel />
+        <Tabs testId="left-tabs" tabs={[{ id: 'library', label: 'Biblioteka', content: <LibraryPanel /> }, { id: 'pages', label: 'Strony', content: <PagesPanel /> }]} />
       </aside>
       <main className="center">
-        <Workspace overlay={<InteractionLayer />} />
+        <Workspace overlay={<InteractionLayer><ScreenOverlay /></InteractionLayer>}>
+          <ElementsOverlay />
+        </Workspace>
       </main>
       <aside className="panel panel-right">
-        <div className="panel-title">Właściwości</div>
-        <p className="muted pad">Zaznacz element, aby edytować jego właściwości.</p>
+        <Tabs testId="right-tabs" tabs={[{ id: 'props', label: 'Właściwości', content: <PropertiesPanel /> }, { id: 'layers', label: 'Warstwy', content: <LayersPanel /> }]} />
       </aside>
       <footer>
         <StatusBar />
