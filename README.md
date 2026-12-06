@@ -20,6 +20,7 @@ System zarządzania pracownikami, ewidencją czasu pracy, urlopami, projektami i
 | 6a | Zadania w projektach | w przeglądzie |
 | 7 | Wielowalutowość i koszty pracy | w przeglądzie |
 | 8a | Pulpit szefa i kadr (podstawowe raporty) | w przeglądzie |
+| 9a | Testy E2E i przegląd bezpieczeństwa | w przeglądzie |
 
 ## Development
 
@@ -44,6 +45,7 @@ npm run dev                                # http://localhost:5173 (proxy /api �
 ```bash
 cd backend && ruff check . && python -m pytest       # PostgreSQL: DATABASE_URL (domyślnie localhost/kadry_test)
 cd frontend && npm run lint && npm test && npm run build
+cd e2e && npm ci && npx playwright install chromium && npx playwright test   # baza kadry_e2e (E2E_DATABASE_URL), frontend zbudowany
 ```
 
 `tests/test_permissions.py` sprawdza, że każda trasa API deklaruje uprawnienie i że macierz trasa × rola zgadza się z `app/core/permissions.py`.

@@ -61,12 +61,23 @@ app.add_middleware(CORSMiddleware, allow_origins=list(cfg.cors_origins), allow_c
                    allow_methods=["*"], allow_headers=["*"], expose_headers=["Content-Disposition"])
 
 
+# Interfejs nie ma skryptów inline ani zasobów z zewnątrz. Mantine wstawia style inline – stąd 'unsafe-inline'
+# tylko dla styli.
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+       "font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; "
+       "object-src 'none'")
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "same-origin")
     response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+    response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+    if not request.url.path.startswith("/api/docs"):   # Swagger (tylko development) ładuje skrypty z CDN
+        response.headers.setdefault("Content-Security-Policy", CSP)
     if cfg.is_production:
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return response
