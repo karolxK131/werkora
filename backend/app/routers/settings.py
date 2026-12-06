@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -133,7 +133,7 @@ class CompanyIn(BaseModel):
     signature_name: str = ""
     project_number_prefix: str = "W"
     default_surcharges: list[SurchargeIn] = []
-    crew_size: int = Field(default=2, ge=1)
+    crew_size: int = Field(default=2, ge=1, le=100)
     hours_per_day: Decimal = Field(default=Decimal("8"), gt=0, le=24)
 
 
@@ -191,7 +191,7 @@ HISTORY_ENTITIES = ("labor_trade", "difficulty_factor", "company_settings")
 
 
 @router.get("/settings/history")
-def settings_history(entity: str | None = None, entity_key: str | None = None, limit: int = 200,
+def settings_history(entity: str | None = None, entity_key: str | None = None, limit: int = Query(200, ge=1, le=1000),
                      _: User = Depends(costs), db: Session = Depends(get_db)):
     """Kto, kiedy i z jakiej wartości na jaką zmienił stawki, współczynniki i ustawienia firmy.
     Tylko role widzące koszty (stawki robocizny są kosztem – D-03)."""
@@ -231,7 +231,7 @@ class FactorIn(BaseModel):
     name: str
     kind: str = Field(pattern="^(level|condition)$")
     multiplier: Decimal = Field(gt=0, le=10)
-    sort: int = 0
+    sort: int = Field(default=0, ge=-1_000_000, le=1_000_000)
 
 
 @router.get("/difficulty-factors")

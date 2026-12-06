@@ -172,7 +172,7 @@ class ProjectCreate(BaseModel):
     installation_type: str = ""
     investment_address: str = ""
     area_m2: Decimal | None = Field(default=None, ge=0, le=L.AREA_MAX)
-    floors: int | None = Field(default=None, ge=0)
+    floors: int | None = Field(default=None, ge=0, le=500)
     deadline: date | None = None
     notes: str = ""
     start: Literal["empty", "sections", "template", "project"] = "sections"
@@ -330,7 +330,7 @@ class ProjectUpdate(BaseModel):
     condition_factors: dict[str, L.Factor] | None = None
     default_level: str | None = None
     conditions: list[str] | None = None
-    crew_size: int | None = Field(default=None, ge=1)
+    crew_size: int | None = Field(default=None, ge=1, le=100)
     hours_per_day: Decimal | None = Field(default=None, gt=0, le=24)
     productivity: Decimal | None = Field(default=None, gt=0, le=5)
     deadline_days: Decimal | None = Field(default=None, ge=0, le=L.DAYS_MAX)
@@ -896,10 +896,10 @@ class CableIn(BaseModel):
     name: str = ""
     cable_material_id: int | None = None
     route_length: Decimal = Field(ge=0, le=L.QTY_MAX)
-    runs: int = Field(default=1, ge=1)
-    points: int = Field(default=0, ge=0)
+    runs: int = Field(default=1, ge=1, le=10_000)
+    points: int = Field(default=0, ge=0, le=100_000)
     drop_per_point: Decimal = Field(default=Decimal("0"), ge=0, le=L.QTY_MAX)
-    branches: int = Field(default=0, ge=0)
+    branches: int = Field(default=0, ge=0, le=100_000)
     branch_length: Decimal = Field(default=Decimal("0"), ge=0, le=L.QTY_MAX)
     end_allowance: Decimal = Field(default=Decimal("0"), ge=0, le=L.QTY_MAX)
     reserve_pct: Decimal = Field(default=Decimal("0"), ge=0, le=L.PCT_MAX)
@@ -981,7 +981,7 @@ def cable_calculator(pid: int, body: CableIn, user: User = Depends(current_user)
 
 class SwbDeviceIn(BaseModel):
     material_id: int
-    quantity: int = Field(ge=1)
+    quantity: int = Field(ge=1, le=100_000)
     modules: Decimal | None = Field(default=None, gt=0, le=L.QTY_MAX)
 
 
@@ -990,8 +990,8 @@ class SwitchboardIn(BaseModel):
     add_to_project: bool = False
     name: str = "Rozdzielnica"
     enclosure_material_id: int | None = None
-    rows: int = Field(ge=1)
-    modules_per_row: int = Field(ge=1)
+    rows: int = Field(ge=1, le=100)
+    modules_per_row: int = Field(ge=1, le=200)
     reserve_pct: Decimal = Field(default=Decimal("20"), ge=0, le=L.PCT_MAX)
     devices: list[SwbDeviceIn]
     accessories: list[SwbDeviceIn] = []  # szyny, listwy, oznaczniki, przewody – bez modułów

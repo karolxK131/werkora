@@ -89,6 +89,8 @@ def main() -> None:
     login = c.req("POST", "/api/auth/login", form={"username": email, "password": password})
     if login.get("mfa_required"):
         c.req("POST", "/api/auth/mfa/verify", body={"code": totp(_state()["secret"])})
+    # E7-01: w produkcji cookie z prefiksem __Host- (ASVS 3.3.3)
+    assert "__Host-wyceny_session" in c.cookies, f"brak cookie __Host-: {sorted(c.cookies)}"
     me = c.req("GET", "/api/auth/me")
     if me["must_change_password"]:
         assert new_password, "konto wymaga zmiany hasła – podaj nowe hasło"

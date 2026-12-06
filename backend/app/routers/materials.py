@@ -6,7 +6,7 @@ import csv
 import io
 from decimal import Decimal, InvalidOperation
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook, load_workbook
 from pydantic import BaseModel, Field
@@ -84,8 +84,8 @@ def manufacturers(_: User = Depends(current_user), db: Session = Depends(get_db)
 
 
 @router.get("/materials")
-def list_materials(q: str = "", category_id: int | None = None, archived: bool = False, limit: int = 200,
-                   offset: int = 0, _: User = Depends(current_user), db: Session = Depends(get_db)):
+def list_materials(q: str = "", category_id: int | None = None, archived: bool = False, limit: int = Query(200, ge=1, le=1000),
+                   offset: int = Query(0, ge=0, le=10_000_000), _: User = Depends(current_user), db: Session = Depends(get_db)):
     stmt = select(Material).options(selectinload(Material.category), selectinload(Material.manufacturer))
     stmt = stmt.where(Material.archived.is_(archived))
     if q:

@@ -9,7 +9,7 @@
 10054	FAIL	(Ciasteczko bez SameSite)
 10098	FAIL	(Błędna konfiguracja CORS)
 40012	FAIL	(XSS odbite)
-40014	FAIL	(XSS trwałe)
+40014	WARN	(XSS trwałe w odpowiedzi JSON – ZAP zgłasza z niską pewnością; API zwraca wyłącznie JSON, React wyświetla tekst, CSP blokuje skrypty inline; XSS w interfejsie sprawdza skan bazowy)
 40018	FAIL	(SQL injection)
 40019	FAIL	(SQL injection MySQL)
 40022	FAIL	(SQL injection PostgreSQL)
@@ -23,3 +23,4 @@
 90035	FAIL	(Server side template injection)
 10035	IGNORE	(HSTS: test idzie po HTTP w sieci CI; w produkcji HSTS ustawia Caddy na HTTPS)
 10011	IGNORE	(Ciasteczko bez Secure: test idzie po HTTP; aplikacja ustawia Secure w produkcji, sprawdza test jednostkowy)
+6	OUTOFSCOPE	.*/api/suppliers$

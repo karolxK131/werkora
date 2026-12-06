@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -143,7 +143,7 @@ def create_offer(pid: int, body: OfferIn, user: User = Depends(editor), db: Sess
 
 
 @router.get("/offers")
-def list_offers(project_id: int | None = None, limit: int = 50, _: User = Depends(current_user),
+def list_offers(project_id: int | None = None, limit: int = Query(50, ge=1, le=1000), _: User = Depends(current_user),
                 db: Session = Depends(get_db)):
     stmt = (select(Offer).options(selectinload(Offer.project), selectinload(Offer.document))
             .order_by(Offer.issued_at.desc()).limit(limit))
@@ -367,7 +367,7 @@ def backup(user: User = Depends(admin), db: Session = Depends(get_db)):
 
 
 @router.get("/admin/audit")
-def audit_log(limit: int = 200, _: User = Depends(admin), db: Session = Depends(get_db)):
+def audit_log(limit: int = Query(200, ge=1, le=1000), _: User = Depends(admin), db: Session = Depends(get_db)):
     from ..models import AuditLog
 
     rows = db.execute(select(AuditLog, User.name).outerjoin(User, User.id == AuditLog.user_id)

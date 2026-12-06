@@ -180,3 +180,28 @@ def test_xlsx_parser_uses_defusedxml():
     import openpyxl.xml
 
     assert openpyxl.xml.DEFUSEDXML
+
+
+def test_malformed_input_never_500(auth):
+    """E7-06a (skan ZAP): znak NUL, zbyt długi tekst, identyfikator poza zakresem bazy, ogromne liczby –
+    odpowiedź 4xx, nigdy 500 (na PostgreSQL wcześniej DataError → 500)."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    c = TestClient(app, raise_server_exceptions=False)
+    big = "7679302255232907669"
+    cases = [
+        ("GET", f"/api/materials/{big}", None), ("GET", f"/api/projects/{big}", None),
+        ("GET", "/api/projects?q=a%00b", None), ("GET", "/api/assemblies?q=a%00b", None),
+        ("GET", "/api/materials?limit=999999999999999999999", None), ("GET", "/api/offers?limit=-5", None),
+        ("POST", "/api/clients", {"name": "a\x00b"}), ("POST", "/api/clients", {"name": "x" * 5000}),
+        ("POST", "/api/clients", {"name": "ok", "email": "y" * 3000}),
+        ("POST", "/api/projects", {"name": "a\x00"}), ("POST", "/api/projects", {"name": "p", "client_id": int(big)}),
+        ("POST", "/api/templates", {"name": "a\x00", "sections": []}),
+        ("POST", "/api/projects/1/switchboard-calculator", {"rows": 10**18, "modules_per_row": 10**18, "devices": []}),
+        ("POST", "/api/projects/1/cable-calculator", {"route_length": "1", "runs": 10**18}),
+    ]
+    for m, u, b in cases:
+        r = c.request(m, u, headers=auth, json=b)
+        assert r.status_code < 500, (m, u, r.status_code, r.text[:200])

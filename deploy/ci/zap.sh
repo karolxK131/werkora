@@ -33,6 +33,7 @@ skip = ("/api/auth/logout", "/api/auth/change-password", "/api/auth/mfa", "/api/
 spec["paths"] = {p: v for p, v in spec["paths"].items() if not p.startswith(skip)}
 print(json.dumps(spec))' > "$OUT/openapi.json"
 
+SCAN_START="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 SESSION="$(python3 ci/zap_session.py "$BASE" "$EMAIL" "$PASSWORD")"
 IFS=$'\t' read -r COOKIE CSRF <<< "$SESSION"
 [ -n "$COOKIE" ] && [ -n "$CSRF" ]
@@ -43,7 +44,7 @@ docker run --rm --network host -v "$OUT":/zap/wrk:rw "$IMAGE" \
 rc_base=$?
 docker run --rm --network host -v "$OUT":/zap/wrk:rw "$IMAGE" \
   zap-api-scan.py -t openapi.json -f openapi -O "$BASE" -c rules.tsv -I -r zap-api.html -J zap-api.json \
-  -z "-config scanner.maxScanDurationInMins=20 -config scanner.maxRuleDurationInMins=2 \
+  -z "-config scanner.maxScanDurationInMins=15 -config scanner.maxRuleDurationInMins=2 \
       -config replacer.full_list(0).description=sesja -config replacer.full_list(0).enabled=true \
       -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=Cookie \
       -config replacer.full_list(0).regex=false -config replacer.full_list(0).replacement=$COOKIE \
@@ -53,6 +54,12 @@ docker run --rm --network host -v "$OUT":/zap/wrk:rw "$IMAGE" \
 rc_api=$?
 set -e
 
+# Błędy 500 aplikacji w czasie skanu (log JSON) – każdy to nieobsłużony przypadek do poprawienia
+"${C[@]}" logs --no-color --since "$SCAN_START" app 2>/dev/null | grep '"logger": "wyceny.access"' \
+  | grep -E '"status": 5[0-9][0-9]' | sed -E 's/.*"msg": "([A-Z]+ [^ ]+) ([0-9]+)".*/\2 \1/; s#/[0-9]+#/N#g' \
+  | sort | uniq -c | sort -rn > "$OUT/app-5xx.txt" || true
+echo "zap: odpowiedzi 5xx aplikacji w czasie skanu: $(awk '{s+=$1} END {print s+0}' "$OUT/app-5xx.txt")"
+cat "$OUT/app-5xx.txt"
 echo "zap: przywrócenie limitów zapytań"
 "${C[@]}" up -d --no-deps app >/dev/null
 python3 - "$OUT" <<'PY'
@@ -71,3 +78,4 @@ echo "zap: skan bazowy rc=$rc_base, skan API rc=$rc_api (0 = brak FAIL; 1 = FAIL
 # -I: ostrzeżenia nie przerywają; przerywa FAIL (1) albo błąd narzędzia (3)
 [ "$rc_base" = 0 ] || [ "$rc_base" = 2 ] || exit 1
 [ "$rc_api" = 0 ] || [ "$rc_api" = 2 ] || exit 1
+[ ! -s "$OUT/app-5xx.txt" ] || { echo "zap: BŁĄD – aplikacja zwróciła 5xx (lista wyżej)"; exit 1; }

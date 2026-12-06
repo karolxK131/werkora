@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError
 
 from .config import settings as cfg
 from .db import engine
@@ -116,6 +116,16 @@ async def integrity_error(_: Request, exc: IntegrityError):
     log.warning("Naruszenie spójności danych: %s", msg)
     return JSONResponse(status_code=422, content={"detail": "Dane naruszają reguły spójności. Dane nie zostały "
                                                             "zmienione."})
+
+
+@app.exception_handler(DataError)
+@app.exception_handler(OverflowError)
+async def data_error(_: Request, exc: Exception):
+    """E7-06a (skan ZAP): tekst dłuższy niż kolumna, znak NUL, liczba poza zakresem bazy (np. identyfikator
+    19 cyfr w adresie) = 422 zamiast 500. Nic nie zostało zapisane (transakcja wycofana)."""
+    log.info("Dane odrzucone przez bazę: %s", type(getattr(exc, "orig", exc)).__name__)
+    return JSONResponse(status_code=422, content={"detail": "Nieprawidłowe dane: zbyt długi tekst, niedozwolony znak "
+                                                            "albo liczba poza zakresem. Dane nie zostały zmienione."})
 
 
 @app.exception_handler(Exception)
