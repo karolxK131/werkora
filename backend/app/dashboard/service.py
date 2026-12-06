@@ -2,7 +2,7 @@
 
 Widzą: szef, administrator, księgowość (records.confirm). Kwoty kosztów – tylko szef (cost.view, D-06).
 Założenia (docs/ZALOZENIA_EWIDENCJI.md, PU1–PU3):
-- PU1: nadgodziny miesiąca: z ewidencji, gdy miesiąc jest zablokowany; w przeciwnym razie szacunek z zatwierdzonych kart.
+- PU1: nadgodziny miesiąca z ewidencji, gdy miesiąc jest zablokowany; inaczej szacunek z zatwierdzonych kart.
 - PU2: projekty „blisko budżetu” to te z wpisanymi godzinami ≥ 80% budżetu (wszystkie karty, także niezatwierdzone).
 - PU3: koszty na pulpicie nie pobierają kursów z NBP – pokazują brak kursu, pobranie jest w raporcie kosztów.
 """
