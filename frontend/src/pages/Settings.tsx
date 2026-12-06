@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { useCanSeeCosts, useIsAdmin, useMe } from '../App'
 import { api, clearSession, download, fmtDateTime, fmtNum, notifyError, notifyOk } from '../api'
 import { SurchargeEditor } from './project/SettingsTab'
+import { MfaPanel, TenantSecurity } from '../components/Mfa'
 
 function Company({ isAdmin }: { isAdmin: boolean }) {
   const costs = useCanSeeCosts()
@@ -309,6 +310,7 @@ export function Account() {
       >
         Wyloguj wszędzie
       </Button>
+      <MfaPanel />
     </Stack>
   )
 }
@@ -434,6 +436,7 @@ export function SettingsHistory() {
 export default function Settings() {
   const isAdmin = useIsAdmin()
   const costs = useCanSeeCosts()
+  const isOwner = useMe().data?.tenant_role === 'owner'
   return (
     <Stack>
       <Title order={2}>Ustawienia</Title>
@@ -445,6 +448,7 @@ export default function Settings() {
             {costs && <Tabs.Tab value="history">Historia zmian</Tabs.Tab>}
             <Tabs.Tab value="account">Moje konto</Tabs.Tab>
             {isAdmin && <Tabs.Tab value="backup">Kopie zapasowe i dziennik</Tabs.Tab>}
+            {isOwner && <Tabs.Tab value="security">Bezpieczeństwo i dane firmy</Tabs.Tab>}
           </Tabs.List>
           <Tabs.Panel value="company">
             <Company isAdmin={isAdmin} />
@@ -465,6 +469,11 @@ export default function Settings() {
           {isAdmin && (
             <Tabs.Panel value="backup">
               <Backup />
+            </Tabs.Panel>
+          )}
+          {isOwner && (
+            <Tabs.Panel value="security">
+              <TenantSecurity />
             </Tabs.Panel>
           )}
         </Tabs>

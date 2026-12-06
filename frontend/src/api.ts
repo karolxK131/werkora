@@ -60,7 +60,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   const headers = authHeaders(method)
   if (opts.body !== undefined && !opts.form) headers['Content-Type'] = 'application/json'
   const r = await fetch(`/api${path}`, { method, headers, body, credentials: 'same-origin' })
-  if (r.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/logout')) {
+  if (r.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/logout') && !path.startsWith('/auth/mfa/verify')) {
     clearSession()
     window.location.href = '/login'
     throw new ApiError(401, 'Sesja wygasła')
