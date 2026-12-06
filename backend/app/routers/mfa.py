@@ -61,13 +61,12 @@ def _check_code(db: Session, user: User, code: str | None, recovery_code: str | 
             user.totp_last_step = step
             return "totp"
     if recovery_code:
-        h = mfa.recovery_hash(recovery_code)
-        rc = db.scalar(select(UserRecoveryCode).where(UserRecoveryCode.user_id == user.id,
-                                                      UserRecoveryCode.code_hash == h,
-                                                      UserRecoveryCode.used_at.is_(None)))
-        if rc is not None:
-            rc.used_at = _now()
-            return "recovery"
+        unused = db.scalars(select(UserRecoveryCode).where(UserRecoveryCode.user_id == user.id,
+                                                           UserRecoveryCode.used_at.is_(None))).all()
+        for rc in unused:
+            if mfa.recovery_matches(recovery_code, rc.code_hash):
+                rc.used_at = _now()
+                return "recovery"
     return None
 
 

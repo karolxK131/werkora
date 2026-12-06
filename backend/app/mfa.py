@@ -103,7 +103,23 @@ def normalize_recovery(code: str) -> str:
 
 
 def recovery_hash(code: str) -> str:
-    return hmac.new(_key(b"recovery-code"), normalize_recovery(code).encode(), hashlib.sha256).hexdigest()
+    """ASVS 6.5.2: kod zapasowy ma ok. 50 bitów entropii (< 112), więc przechowujemy go jak hasło – bcrypt
+    z solą (koszt 10: sprawdzenie 10 kodów trwa ułamek sekundy, a próby ogranicza limit logowania)."""
+    import bcrypt
+
+    return bcrypt.hashpw(normalize_recovery(code).encode(), bcrypt.gensalt(rounds=10)).decode()
+
+
+def recovery_matches(code: str, hashed: str) -> bool:
+    import bcrypt
+
+    norm = normalize_recovery(code)
+    if not norm or len(norm) > 30:
+        return False
+    try:
+        return bcrypt.checkpw(norm.encode(), hashed.encode())
+    except ValueError:
+        return False
 
 
 def format_recovery(code: str) -> str:

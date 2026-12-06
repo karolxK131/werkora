@@ -39,8 +39,9 @@ class Client:
             headers["Content-Type"] = "application/json"
         if self.cookies:
             headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in self.cookies.items())
-        if "wyceny_csrf" in self.cookies:
-            headers["X-CSRF-Token"] = self.cookies["wyceny_csrf"]
+        csrf = self.cookies.get("__Host-wyceny_csrf") or self.cookies.get("wyceny_csrf")
+        if csrf:
+            headers["X-CSRF-Token"] = csrf
         r = urllib.request.Request(self.base + path, data=data, method=method, headers=headers)
         try:
             resp = urllib.request.urlopen(r, timeout=30)

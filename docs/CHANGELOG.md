@@ -4,6 +4,31 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 
 ## [Niewydane]
 
+### Etap 7a – bezpieczeństwo i RODO (2026-12-06, gałąź `etap-7`)
+
+#### Bezpieczeństwo – poprawione błędy
+- **Krytyczny (od 0.1.0):** serwowanie frontendu wydawało dowolny plik serwera przez ścieżkę z zakodowanym `../` (`/..%2f..%2fetc/passwd`; w kontenerze także zmienne środowiskowe z kluczami). Dotyczyło też instalacji lokalnej Windows. Poprawione, test regresji, sprawdzenie w teście wdrożenia.
+- Hasła dłuższe niż 72 bajty kończyły się błędem 500 (bcrypt 5) – nowe skróty bcrypt(SHA-256), całe hasło do 256 znaków; dotychczasowe skróty działają.
+- Import XLSX bez ochrony przed atakami XML (openpyxl bez defusedxml) – dodany `defusedxml`.
+- Logo przyjmowane po nagłówku typu – teraz sprawdzana sygnatura PNG/JPG.
+
+#### Dodano
+- Logowanie dwuskładnikowe TOTP (aplikacja w telefonie) z 10 kodami zapasowymi; **obowiązkowe dla Właściciela i Administratora** (konto bez MFA po zalogowaniu musi je skonfigurować), firma może wymagać od wszystkich; reset przez Właściciela lub `python -m app.passwords mfa-reset`.
+- Historia logowań (IP, przeglądarka) i lista aktywnych sesji z kończeniem wybranej po podaniu hasła; wylogowanie po 120 min bezczynności (`SESSION_IDLE_MINUTES`).
+- Nagłówki bezpieczeństwa w aplikacji (CSP bez skryptów inline, frame-ancestors, Permissions-Policy, COOP/CORP, nosniff, Referrer-Policy), `Cache-Control: no-store` dla API, `Clear-Site-Data` przy wylogowaniu, cookie `__Host-` w produkcji.
+- Limity zapytań (600/min użytkownik, 120/min bez logowania, 20/min operacje ciężkie), limit rozmiaru żądania 25 MB, import ≤ 10 MB i ≤ 20 000 wierszy, XLSX sprawdzany przed rozpakowaniem.
+- RODO dla firm: eksport danych klienta (ZIP: JSON + oferty PDF), anonimizacja klienta (kartoteka, projekty, wersje robocze, dziennik; wystawione oferty zostają do końca okresu przechowywania), pełny eksport firmy, wniosek o usunięcie firmy z 30-dniową karencją i usunięcie poleceniem operatora (`python -m app.tenants purge-due`), usunięcie własnego konta.
+- Retencja codziennie w kontenerze ops (`python -m app.retention`): sesje 30 dni, próby logowania 1 dzień, dziennik 24 miesiące, oferty zanonimizowanych klientów po okresie przechowywania (domyślnie 6 lat, ustawienie firmy).
+- Dziennik zdarzeń: IP i przeglądarka, nieudane logowania, MFA, pobrania ofert, eksporty XLSX/CSV.
+- Lista ponad 10 000 popularnych haseł (było 54) i słowa kontekstowe.
+- CI: skan OWASP ZAP (bazowy + API z logowaniem TOTP) w jobie `deploy-e2e`; test wdrożenia konfiguruje MFA jak użytkownik.
+- Dokumenty: `docs/SECURITY_ASVS.md` (253 wymagania ASVS 5.0 L1–L2), `docs/legal/` (projekty dla prawnika: rejestr art. 30 ust. 2, podprzetwarzający, umowa powierzenia, procedura incydentu 72 h, środki art. 32).
+
+#### Zmieniono
+- `/docs`, `/redoc`, `/openapi.json` wyłączone w produkcji.
+- Kody zapasowe MFA przechowywane jako bcrypt.
+- Migracja `a7b1c2d3e4f5` (kolumny MFA, usuwania, anonimizacji, IP w dzienniku, tabela kodów zapasowych; funkcja niezmienności z kontrolowanym wyjątkiem dla operatora).
+
 ## [0.8.0] – 2026-12-06 (etap 6a zaakceptowany przez Karola)
 
 ### Etap 6a – infrastruktura bez kont dostawców (2026-12-06, gałąź `etap-6`)

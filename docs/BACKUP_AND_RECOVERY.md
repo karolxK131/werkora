@@ -132,3 +132,24 @@ skasowany wolumen bazy → odtworzenie do T w **ok. 20 s** (baza testowa); oba p
 ofert zgodne z wystawionymi, projektu po T brak; aplikacja działa i przyjmuje nowe dane. Na serwerze z
 prawdziwą bazą czas zmierzymy w 6b (cel ≤ 4 h, wewnętrznie ≤ 2 h).
 
+
+## 5. Usuwanie danych a kopie zapasowe (od etapu 7a)
+
+Usunięcie firmy (`python -m app.tenants purge-due`), anonimizacja klienta i retencja zmieniają **bazę i magazyn
+dokumentów**, ale nie kopie, które już powstały:
+
+| Gdzie | Kiedy dane znikają |
+|---|---|
+| baza i magazyn dokumentów | od razu po usunięciu / anonimizacji |
+| kopie pełne i WAL (WAL-G) | po wypadnięciu z okna `BACKUP_RETAIN_FULL` (14 kopii pełnych ≈ 14 dni) i po upływie blokady obiektów ustawionej w magazynie (6b – ustawić nie dłużej niż ~21 dni, żeby łączny czas nie przekroczył 35 dni) |
+| kopia dokumentów (`app.documents mirror`) | lustro nie usuwa plików (ochrona przed błędem) – po usunięciu firmy operator usuwa prefiks firmy z magazynu kopii: `aws s3 rm --recursive s3://BUCKET/documents/<tenant_id>/` (6b: dopisać do `purge-due`, gdy będzie znany dostawca) |
+
+**Odtworzenie kopii sprzed usunięcia przywraca usunięte dane.** Po każdym odtworzeniu (awaria, PITR) operator:
+1. ustala operacje wykonane po punkcie kopii – `audit_log` w odtworzonej bazie ich nie ma, więc źródłem są logi
+   poza bazą: dziennik operatora (wyjście `purge`/`purge-due`) i log aplikacji JSON (żądania
+   `POST /api/clients/{id}/anonymize`, `POST /api/tenant/deletion`, `POST /api/auth/account/delete` z czasem; identyfikator klienta jest w ścieżce, firmy
+   i konta trzeba ustalić z właścicielami – log żądań nie zapisuje użytkownika),
+2. ponawia `purge --tenant ...` dla tych firm, anonimizację tych klientów i usunięcie tych kont,
+3. zapisuje to w rejestrze (PROCEDURA_INCYDENTU.md §5, jeśli odtworzenie wynikało z incydentu).
+
+Opis dla firm: docs/legal/UMOWA_POWIERZENIA_PROJEKT.md § 9.

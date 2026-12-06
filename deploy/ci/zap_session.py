@@ -20,7 +20,7 @@ def main() -> None:
     me = c.req("GET", "/api/auth/me")
     assert me["tenant_id"] and not me.get("mfa_setup_required"), me
     cookie = ";".join(f"{k}={v}" for k, v in c.cookies.items())
-    print(f"{cookie}\t{c.cookies['wyceny_csrf']}")
+    print(f"{cookie}\t{c.cookies.get('__Host-wyceny_csrf') or c.cookies['wyceny_csrf']}")
 
 
 if __name__ == "__main__":

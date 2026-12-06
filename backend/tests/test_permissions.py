@@ -100,7 +100,8 @@ def firm(client):
                "assembly": first(Assembly), "category": first(MaterialCategory), "project": pid,
                "section": first(ProjectSection, ProjectSection.project_id == pid), "item": first(EstimateItem),
                "component": first(ItemComponent), "version": first(ProjectVersion), "offer": first(Offer),
-               "user": db.scalar(select(User.id).where(User.email == "estimator-d@example.com"))}
+               "user": db.scalar(select(User.id).where(User.email == "estimator-d@example.com")),
+               "session": 0}  # cudza/nieistniejąca sesja → 404 dla każdej roli; własne sesje: test_security.py
     return {"heads": heads, "ids": ids}
 
 

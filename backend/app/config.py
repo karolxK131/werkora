@@ -113,6 +113,7 @@ class Settings:
     secret_key: str
     secret_key_generated: bool
     token_hours: int
+    session_idle_minutes: int
     cors_origins: tuple[str, ...]
     frontend_dist: Path
     enabled_markets: tuple[str, ...]
@@ -217,6 +218,8 @@ def load_settings() -> Settings:
         secret_key=key,
         secret_key_generated=generated,
         token_hours=_int("TOKEN_HOURS", 12, 1, 168),
+        # E7-01 (ASVS 7.3.1): wylogowanie po bezczynności; 0 = wyłączone
+        session_idle_minutes=_int("SESSION_IDLE_MINUTES", 120, 0, 10080),
         cors_origins=origins,
         frontend_dist=dist,
         enabled_markets=markets,

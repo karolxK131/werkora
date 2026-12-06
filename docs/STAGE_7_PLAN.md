@@ -1,6 +1,6 @@
 # Plan etapu 7 – bezpieczeństwo i RODO
 
-Stan: **do akceptacji** (2026-12-06). Wersja bazowa: 0.8.0 (`main`, etap 6a scalony; 6b odłożony do czasu
+Stan: **zaakceptowany 2026-12-06 09:35 z J-1…J-7; 7a wykonana (raport cząstkowy w IMPLEMENTATION_STATUS), 7b czeka na staging (6b) i prawnika.** Pierwotnie: do akceptacji (2026-12-06). Wersja bazowa: 0.8.0 (`main`, etap 6a scalony; 6b odłożony do czasu
 kont i domeny). Gałąź: `etap-7`. Zasada jak dotąd: bez kodu przed akceptacją planu, raport po każdej
 części, scalenie do `main` tylko po Twojej pisemnej akceptacji i zielonym CI.
 

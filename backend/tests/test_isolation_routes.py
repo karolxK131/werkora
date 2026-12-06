@@ -34,7 +34,7 @@ OPS = [(m.upper(), path, op) for path, v in OPENAPI["paths"].items() for m, op i
 
 # Parametr ścieżki → rodzaj obiektu (zależnie od trasy: {cid} to klient albo składnik, {sid} sekcja albo dostawca).
 PATH_KINDS = {
-    ("/api/auth/users/", "uid"): "user", ("/api/tenant/members/", "uid"): "user", ("/api/labor-trades/", "tid"): "trade", ("/api/templates/", "tid"): "template",
+    ("/api/auth/users/", "uid"): "user", ("/api/tenant/members/", "uid"): "user", ("/api/auth/sessions/", "sid"): "session", ("/api/labor-trades/", "tid"): "trade", ("/api/templates/", "tid"): "template",
     ("/api/clients/", "cid"): "client", ("/api/components/", "cid"): "component", ("/api/suppliers/", "sid"): "supplier",
     ("/api/sections/", "sid"): "section", ("/api/materials/", "mid"): "material", ("/api/labor-norms/", "nid"): "norm",
     ("/api/assemblies/", "aid"): "assembly", ("/api/projects/", "pid"): "project", ("/api/items/", "iid"): "item",
@@ -190,6 +190,9 @@ def world(client, auth):
                                                      .ProjectVersion)).first().id,
             "offer": db.scalars(select(__import__("app.models", fromlist=["Offer"]).Offer)).first().id,
             "user": db.scalar(select(User.id).where(User.email == "tylko-firma-a@example.com")),
+            # sesja konta z firmy A (tabela globalna – właściciel C nie może jej zobaczyć ani zakończyć)
+            "session": db.scalar(select(__import__("app.models", fromlist=["UserSession"]).UserSession.id)
+                                 .order_by(__import__("app.models", fromlist=["UserSession"]).UserSession.id)),
         }
     # --- firma C: osobny właściciel, nie należy do A ---
     with SessionLocal() as db:

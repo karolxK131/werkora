@@ -160,3 +160,23 @@ def test_downloads_and_exports_audited(client, auth, db):
     assert set(rows) == {"offer_download", "export_xlsx", "export_materials"}
     assert rows["offer_download"].entity_id == oid
     assert all(a.user_agent == "Przegladarka-testowa/1.0" and a.ip for a in rows.values())
+
+
+def test_logo_content_must_match_type(client, auth):
+    """E7-01: plik podpisany jako PNG/JPG musi nim być (np. HTML z nagłówkiem image/png jest odrzucany)."""
+    fake = ("logo.png", b"<html><script>alert(1)</script></html>", "image/png")
+    r = client.post("/api/settings/company/logo", headers=auth, files={"file": fake})
+    assert r.status_code == 422
+    import base64
+
+    png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+    r = client.post("/api/settings/company/logo", headers=auth, files={"file": ("logo.png", png, "image/png")})
+    assert r.status_code == 200
+    assert client.get("/api/settings/company/logo", headers=auth).headers["x-content-type-options"] == "nosniff"
+
+
+def test_xlsx_parser_uses_defusedxml():
+    """E7-01 (ASVS 1.5.1): openpyxl bez defusedxml nie chroni przed atakami XML – musi być zainstalowany."""
+    import openpyxl.xml
+
+    assert openpyxl.xml.DEFUSEDXML

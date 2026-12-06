@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import base64
 import hashlib
 import hmac
 import secrets
@@ -27,8 +28,14 @@ from .models import AuditLog, LoginAttempt, Tenant, TenantMember, User, UserSess
 from .tenancy import set_tenant
 
 TOKEN_HOURS = settings.token_hours
-SESSION_COOKIE = "wyceny_session"
-CSRF_COOKIE = "wyceny_csrf"
+# ASVS 3.3.1/3.3.3: w produkcji (HTTPS) prefiks __Host- – przeglądarka przyjmie cookie tylko z flagą Secure,
+# ścieżką / i bez domeny, więc subdomena nie może go podmienić. Lokalnie (Windows, HTTP) nazwy bez prefiksu.
+def cookie_names() -> tuple[str, str]:
+    """(cookie sesji, cookie CSRF) – z prefiksem __Host- w produkcji."""
+    p = "__Host-" if settings.is_production else ""
+    return f"{p}wyceny_session", f"{p}wyceny_csrf"
+
+SESSION_IDLE_MINUTES = settings.session_idle_minutes
 CSRF_HEADER = "X-CSRF-Token"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
@@ -36,6 +43,7 @@ SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # wymusza jego zmianę; nie można też ustawić ich jako nowego hasła.
 KNOWN_DEFAULT_PASSWORDS = {"Admin12345"}
 MIN_PASSWORD_LEN = 12  # U-5 (etap 4a): nowe i zmieniane hasła; dotychczasowe działają do zmiany
+MAX_PASSWORD_LEN = 256  # ASVS 6.2.9: co najmniej 64 znaki dozwolone; górna granica chroni przed nadużyciem
 
 
 def _common_passwords() -> frozenset[str]:
@@ -47,6 +55,17 @@ def _common_passwords() -> frozenset[str]:
 
 
 COMMON_PASSWORDS = _common_passwords()
+
+
+def _context_words() -> frozenset[str]:
+    from pathlib import Path
+
+    f = Path(__file__).parent / "data" / "context_words.txt"
+    return frozenset(line.strip().lower() for line in f.read_text(encoding="utf-8").splitlines()
+                     if line.strip() and not line.startswith("#"))
+
+
+CONTEXT_WORDS = _context_words()
 # Ścieżki dostępne, gdy konto ma wymuszoną zmianę hasła.
 PASSWORD_CHANGE_PATHS = {"/api/auth/me", "/api/auth/change-password", "/api/auth/logout", "/api/auth/logout-all"}
 PASSWORD_CHANGE_REQUIRED = "Wymagana zmiana hasła przed dalszą pracą"
@@ -55,10 +74,14 @@ PASSWORD_CHANGE_REQUIRED = "Wymagana zmiana hasła przed dalszą pracą"
 def password_problem(pw: str, email: str | None = None) -> str | None:
     if len(pw) < MIN_PASSWORD_LEN:
         return f"Hasło musi mieć co najmniej {MIN_PASSWORD_LEN} znaków"
+    if len(pw) > MAX_PASSWORD_LEN:
+        return f"Hasło może mieć najwyżej {MAX_PASSWORD_LEN} znaków"
     if pw in KNOWN_DEFAULT_PASSWORDS:
         return "To hasło jest publicznie znane – wybierz inne"
     if pw.lower() in COMMON_PASSWORDS or len(set(pw)) < 4:
         return "To hasło jest zbyt popularne lub przewidywalne – wybierz inne"
+    if "".join(ch for ch in pw.lower() if ch.isalpha()) in CONTEXT_WORDS:
+        return "Hasło nie może składać się z nazwy aplikacji lub branży z cyframi – wybierz inne"
     if email and len(local := email.split("@")[0].lower()) >= 4 and local in pw.lower():
         return "Hasło nie może zawierać nazwy konta z adresu e-mail"
     if pw.isdigit() or pw.isalpha():
@@ -66,12 +89,24 @@ def password_problem(pw: str, email: str | None = None) -> str | None:
     return None
 
 
+# ASVS 6.2.8/6.2.9: bcrypt bierze tylko 72 bajty (bcrypt 5 zgłasza wyjątek dla dłuższych – hasło 64 znaków
+# z polskimi literami potrafi je przekroczyć). Nowe skróty: bcrypt(base64(SHA-256(hasło))) z prefiksem –
+# całe hasło ma znaczenie, bez obcinania. Dotychczasowe skróty bcrypt (≤ 72 bajty) działają dalej.
+_PREHASH = "bcrypt-sha256$"
+
+
+def _prehash(pw: str) -> bytes:
+    return base64.b64encode(hashlib.sha256(pw.encode()).digest())
+
+
 def hash_password(pw: str) -> str:
-    return bcrypt.hashpw(pw.encode(), bcrypt.gensalt()).decode()
+    return _PREHASH + bcrypt.hashpw(_prehash(pw), bcrypt.gensalt()).decode()
 
 
 def verify_password(pw: str, hashed: str) -> bool:
     try:
+        if hashed.startswith(_PREHASH):
+            return bcrypt.checkpw(_prehash(pw), hashed[len(_PREHASH):].encode())
         return bcrypt.checkpw(pw.encode(), hashed.encode())
     except ValueError:
         return False
@@ -158,14 +193,17 @@ def create_session(db: Session, user: User, tenant_id, request: Request | None =
 def set_session_cookies(response: Response, token: str, s: UserSession) -> None:
     max_age = TOKEN_HOURS * 3600
     secure = settings.is_production
+    SESSION_COOKIE, CSRF_COOKIE = cookie_names()
     response.set_cookie(SESSION_COOKIE, token, max_age=max_age, httponly=True, samesite="lax", secure=secure, path="/")
     response.set_cookie(CSRF_COOKIE, s.csrf_token, max_age=max_age, httponly=False, samesite="lax", secure=secure,
                         path="/")
 
 
 def clear_session_cookies(response: Response) -> None:
-    for name in (SESSION_COOKIE, CSRF_COOKIE):
-        response.delete_cookie(name, path="/")
+    for name in cookie_names():
+        response.delete_cookie(name, path="/", secure=settings.is_production)
+    # ASVS 14.3.1: przeglądarka czyści pamięć podręczną i cookie tej witryny (motyw w localStorage zostaje)
+    response.headers["Clear-Site-Data"] = '"cache", "cookies"'
 
 
 def end_sessions(db: Session, user_id: int, tenant_id=None, except_id: int | None = None) -> int:
@@ -183,7 +221,7 @@ def _token_from(request: Request) -> tuple[str | None, bool]:
     h = request.headers.get("authorization", "")
     if h.lower().startswith("bearer "):
         return h[7:].strip(), False
-    return request.cookies.get(SESSION_COOKIE), True
+    return request.cookies.get(cookie_names()[0]), True
 
 
 def current_session(request: Request, db: Session = Depends(get_db)) -> UserSession:
@@ -193,6 +231,11 @@ def current_session(request: Request, db: Session = Depends(get_db)) -> UserSess
     s = db.scalar(select(UserSession).where(UserSession.token_hash == _hash(token)))
     if s is None or s.expires_at <= _now():
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sesja wygasła – zaloguj się ponownie")
+    # ASVS 7.3.1: limit bezczynności (last_seen_at odświeżany co 5 min, więc dokładność ±5 min)
+    if SESSION_IDLE_MINUTES and (_now() - s.last_seen_at).total_seconds() > SESSION_IDLE_MINUTES * 60:
+        db.delete(s)
+        db.commit()
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sesja wygasła po okresie bezczynności – zaloguj się ponownie")
     if from_cookie and request.method not in SAFE_METHODS:
         sent = request.headers.get(CSRF_HEADER, "")
         if not sent or not hmac.compare_digest(sent, s.csrf_token):
@@ -243,7 +286,7 @@ def current_user(request: Request, s: UserSession = Depends(current_session), db
 TENANTLESS_PATHS = PASSWORD_CHANGE_PATHS | {"/api/session/tenant", "/api/auth/logout", "/api/auth/logout-all",
                                             "/api/auth/mfa", "/api/auth/mfa/setup", "/api/auth/mfa/enable",
                                             "/api/auth/mfa/disable", "/api/auth/mfa/recovery-codes",
-                                            "/api/auth/logins", "/api/tenant/deletions",
+                                            "/api/auth/logins", "/api/auth/sessions", "/api/tenant/deletions",
                                             "/api/tenant/deletion/cancel", "/api/auth/account/delete"}
 
 # ---------------- drugi składnik (E7-07, J-2) ----------------

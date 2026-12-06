@@ -395,3 +395,75 @@ export function TenantSecurity() {
     </Stack>
   )
 }
+
+/** Aktywne sesje własnego konta (etap 7a, ASVS 7.5.2): zakończenie wybranej po podaniu hasła. */
+export function ActiveSessions() {
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: ['sessions'], queryFn: () => api('/auth/sessions') })
+  const [ending, setEnding] = useState<number | null>(null)
+  const [password, setPassword] = useState('')
+  const end = async () => {
+    try {
+      await api(`/auth/sessions/${ending}/end`, { method: 'POST', body: JSON.stringify({ password }) })
+      notifyOk('Sesja zakończona')
+      setEnding(null)
+      setPassword('')
+      qc.invalidateQueries({ queryKey: ['sessions'] })
+    } catch (e) {
+      notifyError(e)
+    }
+  }
+  return (
+    <Paper withBorder p="md">
+      <Title order={5}>Aktywne sesje</Title>
+      <Text size="sm" c="dimmed" mb="xs">
+        Urządzenia, na których jesteś zalogowany. Sesja wygasa po 12 godzinach albo po 2 godzinach bezczynności.
+      </Text>
+      <div className="table-scroll">
+        <Table striped fz="sm">
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Od</Table.Th>
+              <Table.Th>Ostatnio aktywna</Table.Th>
+              <Table.Th>Przeglądarka</Table.Th>
+              <Table.Th />
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {(q.data ?? []).map((s: any) => (
+              <Table.Tr key={s.id}>
+                <Table.Td>{fmtDateTime(s.created_at)}</Table.Td>
+                <Table.Td>{fmtDateTime(s.last_seen_at)}</Table.Td>
+                <Table.Td>
+                  <Text size="xs" lineClamp={1} maw={320}>
+                    {s.user_agent || '–'}
+                  </Text>
+                </Table.Td>
+                <Table.Td>
+                  {s.current ? (
+                    <Badge variant="light">ta przeglądarka</Badge>
+                  ) : (
+                    <Button size="xs" variant="subtle" color="red" onClick={() => setEnding(s.id)}>
+                      Zakończ
+                    </Button>
+                  )}
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </div>
+      {ending !== null && (
+        <Group mt="sm" align="end">
+          <PasswordInput label="Potwierdź hasłem" value={password} onChange={(e) => setPassword(e.currentTarget.value)} w={260} />
+          <Button color="red" onClick={end} disabled={!password}>
+            Zakończ sesję
+          </Button>
+          <Button variant="default" onClick={() => setEnding(null)}>
+            Anuluj
+          </Button>
+        </Group>
+      )}
+    </Paper>
+  )
+}

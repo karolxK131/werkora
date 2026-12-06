@@ -46,7 +46,10 @@ def test_secret_encrypted_and_recovery_hashed():
     assert mfa.encrypt_secret(s) != enc  # losowy nonce
     codes = mfa.new_recovery_codes()
     assert len(set(codes)) == 10 and all(len(c) == 10 for c in codes)
-    assert mfa.recovery_hash(mfa.format_recovery(codes[0])) == mfa.recovery_hash(codes[0].upper())
+    h = mfa.recovery_hash(codes[0])
+    assert h.startswith("$2") and codes[0] not in h
+    assert mfa.recovery_matches(mfa.format_recovery(codes[0]), h) and mfa.recovery_matches(codes[0].upper(), h)
+    assert not mfa.recovery_matches(codes[1], h)
 
 
 # ---------------- API ----------------

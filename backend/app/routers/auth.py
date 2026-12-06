@@ -141,6 +141,37 @@ def logout_all(response: Response, user: User = Depends(current_user), db: Sessi
     return {"ok": True, "ended": n}
 
 
+class EndSessionIn(BaseModel):
+    password: str = Field(max_length=300)
+
+
+@router.get("/sessions")
+def my_sessions(s: UserSession = Depends(current_session), user: User = Depends(current_user),
+                db: Session = Depends(get_db)):
+    """ASVS 7.5.2: aktywne sesje własnego konta (urządzenia), bez tokenów."""
+    rows = db.scalars(select(UserSession).where(UserSession.user_id == user.id, UserSession.mfa_ok.is_(True))
+                      .order_by(UserSession.last_seen_at.desc())).all()
+    return [{"id": r.id, "created_at": r.created_at, "last_seen_at": r.last_seen_at, "user_agent": r.user_agent,
+             "current": r.id == s.id} for r in rows]
+
+
+@router.post("/sessions/{sid}/end")
+def end_session(sid: int, body: EndSessionIn, s: UserSession = Depends(current_session),
+                user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Zakończenie wybranej sesji własnego konta – po ponownym podaniu hasła (ASVS 7.5.2)."""
+    target = db.scalar(select(UserSession).where(UserSession.id == sid, UserSession.user_id == user.id))
+    if target is None:
+        raise HTTPException(404, "Nie znaleziono sesji")
+    if not verify_password(body.password, user.password_hash):
+        raise HTTPException(400, "Błędne hasło")
+    if target.id == s.id:
+        raise HTTPException(400, "To jest bieżąca sesja – użyj „Wyloguj”")
+    db.delete(target)
+    audit(db, user, "session_ended", "user", user.id, session=sid)
+    db.commit()
+    return {"ok": True}
+
+
 @router.get("/me")
 def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return me_out(db, user)

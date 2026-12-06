@@ -109,6 +109,31 @@ python -m app.documents check                             # kod 0 = pliki zgodne
 Programista: `docker run -p 8333:8333 chrislusf/seaweedfs:4.56 server -s3 -s3.config=...` (jak w CI).
 Zmiana magazynu wymaga przeniesienia plików (klucze zostają te same).
 
+## 2e. Bezpieczeństwo i RODO (od etapu 7a)
+
+**MFA po aktualizacji.** Właściciel i Administrator po pierwszym logowaniu muszą skonfigurować aplikację
+uwierzytelniającą (Google Authenticator, Microsoft Authenticator, Aegis…) i zapisać 10 kodów zapasowych – inaczej
+aplikacja pokazuje tylko ekran konfiguracji. W produkcji zawsze. Lokalnie (Windows) można to wyłączyć wpisem
+`MFA_ENFORCE=0` w `backend\.env` (np. instalacja testowa).
+
+Polecenia operatora (w produkcji: `docker compose ... run --rm migrate python -m ...`):
+
+| Sytuacja | Polecenie |
+|---|---|
+| Użytkownik zgubił telefon i kody (konto w kilku firmach albo brak Właściciela) – **najpierw potwierdź tożsamość** (telefon/spotkanie z Właścicielem firmy) | `python -m app.passwords mfa-reset --email ADRES` |
+| Firmy po 30 dniach karencji – podgląd | `python -m app.tenants purge-due` |
+| …i usunięcie (dane w bazie + pliki w magazynie; użytkownicy innych firm zostają) | `python -m app.tenants purge-due --yes` |
+| Usunięcie jednej firmy bez czekania (np. na pisemne żądanie) | `python -m app.tenants purge --tenant UUID --confirm "NAZWA FIRMY"` |
+| Retencja ręcznie (normalnie codziennie w kontenerze ops) – podgląd / wykonanie | `python -m app.retention --dry-run` / `python -m app.retention` |
+
+Usuwanie firmy używa roli właściciela schematu (`MIGRATION_DATABASE_URL`) i jedynej furtki w wyzwalaczach
+niezmienności (`SET LOCAL wyceny.purge = on` – rola aplikacji jej nie ma). Dane w kopiach zapasowych wygasają wraz
+z retencją kopii (BACKUP_AND_RECOVERY §5).
+
+Po wdrożeniu 7a sprawdź: `curl -sI https://DOMENA/ | grep -i content-security-policy`, brak `/docs`
+(`curl -s -o /dev/null -w "%{http_code}" https://DOMENA/docs` → 200 z interfejsem, nie ze Swaggerem), cookie
+`__Host-wyceny_session` po zalogowaniu.
+
 ## 3. Wariant B – serwer z Docker Compose (od etapu 6a)
 
 Pliki: `deploy/compose.prod.yml` (Caddy 2.10 z HTTPS, aplikacja, PostgreSQL 18 + WAL-G, kopie bazowe,

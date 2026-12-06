@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { useCanSeeCosts, useIsAdmin, useMe } from '../App'
 import { api, clearSession, download, fmtDateTime, fmtNum, notifyError, notifyOk } from '../api'
 import { SurchargeEditor } from './project/SettingsTab'
-import { MfaPanel, TenantSecurity } from '../components/Mfa'
+import { ActiveSessions, MfaPanel, TenantSecurity } from '../components/Mfa'
 import { DeleteAccount, TenantDataPanel } from '../components/TenantData'
 
 function Company({ isAdmin }: { isAdmin: boolean }) {
@@ -313,6 +313,7 @@ export function Account() {
         Wyloguj wszędzie
       </Button>
       <MfaPanel />
+      <ActiveSessions />
       <DeleteAccount />
     </Stack>
   )

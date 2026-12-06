@@ -50,7 +50,11 @@ def test_session_cookie_secure_in_production(monkeypatch):
     monkeypatch.setattr(A, "settings", dataclasses.replace(A.settings, app_env="production"))
     resp = Response()
     A.set_session_cookies(resp, "t", UserSession(csrf_token="c"))
-    assert all("Secure" in c for c in resp.headers.getlist("set-cookie"))
+    cookies = resp.headers.getlist("set-cookie")
+    assert all("Secure" in c for c in cookies)
+    # E7-01 (ASVS 3.3.3): prefiks __Host- – tylko HTTPS, ścieżka /, bez domeny
+    assert {c.split("=", 1)[0] for c in cookies} == {"__Host-wyceny_session", "__Host-wyceny_csrf"}
+    assert all("Path=/" in c and "Domain" not in c for c in cookies)
 
 
 def test_csrf_required_for_cookie_writes_not_for_bearer(account, client):
@@ -125,3 +129,44 @@ def test_role_change_by_admin_ends_sessions(client, auth):
 
 def test_no_credentials_401(client):
     assert client.get("/api/projects").status_code == 401
+
+
+def test_logout_clears_site_data(account):
+    b, _ = browser_login(account)
+    r = b.post("/api/auth/logout", headers={"X-CSRF-Token": b.cookies["wyceny_csrf"]})
+    assert r.status_code == 200 and "cookies" in r.headers["clear-site-data"]
+
+
+def test_idle_session_refused(account):
+    """E7-01 (ASVS 7.3.1): po okresie bezczynności sesja wygasa (i jest usuwana)."""
+    from app import auth as A
+
+    b, _ = browser_login(account)
+    h = hashlib.sha256(b.cookies["wyceny_session"].encode()).hexdigest()
+    with SessionLocal() as db:
+        s = db.scalar(select(UserSession).where(UserSession.token_hash == h))
+        s.last_seen_at = datetime.now(timezone.utc) - timedelta(minutes=A.SESSION_IDLE_MINUTES + 1)
+        db.commit()
+    r = b.get("/api/auth/me")
+    assert r.status_code == 401 and "bezczynności" in r.json()["detail"]
+    with SessionLocal() as db:
+        assert db.scalar(select(UserSession).where(UserSession.token_hash == h)) is None
+
+
+def test_list_and_end_own_sessions(account):
+    """E7-01 (ASVS 7.5.2): użytkownik widzi swoje sesje i kończy wybraną po podaniu hasła."""
+    b1, _ = browser_login(account)
+    b2, _ = browser_login(account)
+    h1 = {"X-CSRF-Token": b1.cookies["wyceny_csrf"]}
+    rows = b1.get("/api/auth/sessions").json()
+    assert sum(r["current"] for r in rows) == 1 and len(rows) >= 2
+    assert all("token" not in k for r in rows for k in r)
+    other = next(r for r in rows if not r["current"] and b2.get("/api/auth/me").status_code == 200)
+    mine = next(r for r in rows if r["current"])
+    assert b1.post(f"/api/auth/sessions/{mine['id']}/end", headers=h1, json={"password": PW}).status_code == 400
+    assert b1.post(f"/api/auth/sessions/{other['id']}/end", headers=h1, json={"password": "zle"}).status_code == 400
+    ids = [r["id"] for r in rows if not r["current"]]
+    for sid in ids:
+        assert b1.post(f"/api/auth/sessions/{sid}/end", headers=h1, json={"password": PW}).status_code == 200
+    assert b2.get("/api/auth/me").status_code == 401
+    assert b1.get("/api/auth/me").status_code == 200

@@ -185,3 +185,37 @@ def test_first_login_file_removed_after_change(client, tmp_path, monkeypatch):
     assert f.exists()
     A.remove_first_login_file("FIRST@example.com")
     assert not f.exists()
+
+
+# ---------------- E7-01 (ASVS 6.2.x) ----------------
+
+
+def test_long_passwords_not_truncated():
+    """bcrypt bierze 72 bajty – przed etapem 7a dłuższe hasło dawało błąd 500. Teraz liczy się całe hasło."""
+    from app.auth import hash_password, password_problem, verify_password
+
+    pw = "Zażółć-gęślą-jaźń-" * 5  # 90 znaków, > 72 bajtów
+    assert password_problem(pw) is None
+    h = hash_password(pw)
+    assert verify_password(pw, h)
+    assert not verify_password(pw[:-1] + "X", h)  # różnica po 72. bajcie ma znaczenie
+    assert password_problem("Aa1-" * 70) is not None  # > 256 znaków
+
+
+def test_legacy_bcrypt_hashes_still_work():
+    import bcrypt
+
+    from app.auth import verify_password
+
+    legacy = bcrypt.hashpw(b"Stare-Haslo-2025", bcrypt.gensalt()).decode()
+    assert verify_password("Stare-Haslo-2025", legacy) and not verify_password("Inne-Haslo-2025", legacy)
+
+
+def test_common_and_context_passwords_rejected():
+    from app.auth import COMMON_PASSWORDS, password_problem
+
+    assert len(COMMON_PASSWORDS) >= 3000
+    assert password_problem("1qaz2wsx3edc") is not None
+    assert password_problem("Elektryk2026!") is not None
+    assert password_problem("Wyceny-123456") is not None
+    assert password_problem("Elektryk-Karol-Kable-7") is None

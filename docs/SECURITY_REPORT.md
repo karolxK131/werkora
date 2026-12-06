@@ -37,11 +37,17 @@ Poprzednia wersja (MVP 0.1.0) – historia w Git.
 | L-07 | LOW | Brak skanu zależności w CI | **naprawione** (E1-09) |
 | – | MEDIUM | Ochrona gałęzi `main` niedostępna na darmowym planie GitHub dla repo prywatnego | otwarte – rekomendacja w DEPLOYMENT_GUIDE §4 (GitHub Pro) |
 | M-15 | MEDIUM | Brak logów bezpieczeństwa i alertów | otwarte (E6-04) |
-| – | MEDIUM | Brak nagłówków bezpieczeństwa, `/docs` publiczne | otwarte (E7-03) |
+| – | MEDIUM | Brak nagłówków bezpieczeństwa, `/docs` publiczne | **naprawione** (E7-03, 7a: CSP, frame-ancestors, nosniff i in.; `/docs` wyłączone w produkcji) |
 | – | MEDIUM | Brak HTTPS (wymagany poza localhost) | otwarte (E6-02) |
-| – | MEDIUM | RODO: eksport/usunięcie danych klienta, retencja dziennika; eksport JSON z danymi klientów bez szyfrowania | otwarte (E7-04) |
-| M-19 | MEDIUM | Import bez limitu rozmiaru pliku | otwarte |
+| – | MEDIUM | RODO: eksport/usunięcie danych klienta, retencja dziennika; eksport JSON z danymi klientów bez szyfrowania | **naprawione** w 7a (E7-04: eksport i anonimizacja klienta, eksport i usunięcie firmy, retencja); eksport pobiera tylko Właściciel/Administrator, przez HTTPS |
+| M-19 | MEDIUM | Import bez limitu rozmiaru pliku | **naprawione** (E7-02: 10 MB, 20 000 wierszy, kontrola XLSX przed rozpakowaniem, defusedxml) |
 | L-03 | LOW | Logo dostępne bez logowania | do decyzji |
+| C-7a-1 | **CRITICAL** | Serwowanie frontendu wydawało dowolny plik serwera (`/..%2f..%2fetc/passwd`, w kontenerze także zmienne środowiskowe z kluczami) – od 0.1.0, także instalacja Windows | **naprawione** w 7a (E7-01), test regresji + sprawdzenie w teście wdrożenia; produkcja nie była uruchomiona |
+| H-7a-2 | HIGH | Hasło > 72 bajtów → błąd 500 (bcrypt 5), wcześniejsze wersje bcrypt obcinały hasło | **naprawione** w 7a (bcrypt(SHA-256), 12–256 znaków) |
+| M-7a-3 | MEDIUM | Lista popularnych haseł tylko 54 pozycje | **naprawione** w 7a (> 10 000 + słowa kontekstowe) |
+| M-7a-4 | MEDIUM | Brak MFA dla kont z pełnymi uprawnieniami (ASVS 5.0 6.3.3) | **naprawione** w 7a (TOTP obowiązkowe Owner/Admin) |
+| L-7a-5 | LOW | Logo przyjmowane po nagłówku typu, bez sprawdzenia treści | **naprawione** w 7a |
+| – | LOW | Pozostałe częściowe wymagania ASVS (audit_log modyfikowalny przez rolę aplikacji, brak bazy wycieków haseł, SBOM, logi poza serwerem) | otwarte – SECURITY_ASVS.md §1, plan 7b |
 
 ## 3. Ocena ryzyka w obecnym użyciu
 

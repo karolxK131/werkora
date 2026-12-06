@@ -166,6 +166,10 @@ async def upload_logo(file: UploadFile = File(...), user: User = Depends(admin),
     data = await file.read()
     if len(data) > 2_000_000:
         raise HTTPException(422, "Logo może mieć maksymalnie 2 MB")
+    # E7-01 (ASVS 5.2): treść musi zgadzać się z deklarowanym typem – nagłówek przeglądarki to nie dowód
+    magic = {"image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\xff"}[file.content_type]
+    if not data.startswith(magic):
+        raise HTTPException(422, "Plik nie jest prawidłowym obrazem PNG lub JPG")
     c = company(db)
     c.logo, c.logo_mime = data, file.content_type
     audit(db, user, "update_logo", "company_settings", c.id)
