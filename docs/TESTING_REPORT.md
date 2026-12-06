@@ -282,8 +282,8 @@ i kończenie sesji) i `test_passwords.py` (długie hasła, stare skróty, lista 
 Skan OWASP ZAP – pierwszy przebieg z logowaniem znalazł: **błędy 500** (PostgreSQL odrzucał znak NUL, zbyt długie
 teksty i identyfikatory 19 cyfr – nieobsłużony DataError) → poprawione (422, test `test_malformed_input_never_500`);
 „path traversal” na `POST /api/suppliers` (niska pewność – nazwa „suppliers” odbita w odpowiedzi JSON, brak dostępu
-do plików; wyłączone dla tego adresu w `zap-rules.tsv`); „XSS trwały w JSON” (niska pewność – API zwraca JSON,
-React wyświetla tekst, CSP blokuje skrypty inline; ostrzeżenie zamiast błędu). Przegląd ręczny (nie ZAP) znalazł
+do plików; wyłączone dla tego adresu w `zap-rules.tsv`; w drugim przebiegu ten sam fałszywy alarm na `PUT /api/suppliers/{id}` – ZAP wpisał w nazwę „10” z adresu); „XSS trwały w JSON” (niska pewność – API zwraca JSON,
+React wyświetla tekst, CSP blokuje skrypty inline; ostrzeżenie zamiast błędu). Drugi przebieg po poprawkach (lokalnie, ok. 18 min): skan bazowy 0 FAIL, skan API 0 błędów poza tym fałszywym alarmem, **0 odpowiedzi 5xx** w logu aplikacji (skrypt od teraz przerywa test przy każdej 5xx). Przegląd ręczny (nie ZAP) znalazł
 błąd krytyczny path traversal w serwowaniu frontendu (SECURITY_ASVS.md §1).
 
 ## 4. Czego nie testowano
