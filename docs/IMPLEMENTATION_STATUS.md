@@ -1,6 +1,6 @@
 # IMPLEMENTATION_STATUS – stan realizacji
 
-Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-06 05:00** (etap 6a zaakceptowana i scalona jako 0.8.0; 6b czeka na konta i domenę; 4b odłożony).
+Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-06 16:30** (etap 7a zaakceptowana i scalona jako 0.9.0; 7b, 6b i 4b odłożone).
 
 ## Stan etapów
 
@@ -12,9 +12,31 @@ Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-06 05:00** (et
 | 3. Multi-tenancy | **zakończony i zaakceptowany 2026-12-05** | scalony do `main` jako 0.4.0 (PR #3) |
 | 4. System użytkowników | plan zaakceptowany z U-1…U-6; **4a zaakceptowana 2026-12-05, scalona do `main` jako 0.5.0**; 4b odłożony decyzją Karola (wrócimy po domenie i DNS dla EmailLabs) | gałąź `etap-4` |
 | 5. Historia i niezmienność | plan zaakceptowany z H-1…H-6; **5a zaakceptowana 2026-12-05, scalona do `main` jako 0.6.0**; **5b zaakceptowana 2026-12-06 (blokada we wszystkich statusach po wysłaniu), scalona do `main` jako 0.7.0** | gałąź `etap-5`; E5-06 (VAT) czeka na księgowego |
-| 6. Infrastruktura produkcyjna | plan zaakceptowany 2026-12-06 z I-1…I-6; **6a zaakceptowana 2026-12-06 08:51, scalona do `main` jako 0.8.0**; 6b czeka na konta dostawców i domenę | gałąź `etap-6` |
-| 7. Bezpieczeństwo i RODO | nie rozpoczęty | |
+| 6. Infrastruktura produkcyjna | plan zaakceptowany 2026-12-06 z I-1…I-6; **6a zaakceptowana 2026-12-06 08:51, scalona do `main` jako 0.8.0**; 6b odłożony decyzją Karola (2026-12-06 09:27) do czasu kont i domeny | gałąź `etap-6` |
+| 7. Bezpieczeństwo i RODO | plan zaakceptowany 2026-12-06 09:35 z J-1…J-7; **7a zaakceptowana 2026-12-06 17:34, scalona do `main` jako 0.9.0**; 7b czeka na staging (6b), prawnika i decyzję o teście penetracyjnym | gałąź `etap-7` |
 | 8. Płatności i administracja SaaS | nie rozpoczęty | |
+
+## Raport cząstkowy etapu 7a (2026-12-06 16:30) – zaakceptowany 17:34, scalony jako 0.9.0
+
+**Zrobione:** E7-01 przegląd ASVS 5.0 L1–L2 (253 wymagania, SECURITY_ASVS.md) z poprawkami; E7-02 limity zapytań,
+rozmiaru i importu; E7-03 nagłówki, `/docs` wyłączone w produkcji; E7-04 dziennik z IP i przeglądarką, eksport
+i anonimizacja klienta, eksport i usunięcie firmy (30 dni karencji + polecenie operatora), usunięcie konta,
+retencja; E7-05 projekty dokumentów dla prawnika (docs/legal/); E7-06a OWASP ZAP w CI; E7-07 TOTP obowiązkowe dla
+Właściciela i Administratora, kody zapasowe, lista sesji.
+
+**Błędy znalezione i poprawione:** krytyczny – odczyt dowolnego pliku serwera przez `/..%2f..%2f…` (od 0.1.0,
+także Windows); hasła > 72 bajtów → 500; brak ochrony XML w imporcie XLSX; błędy 500 na nietypowych danych
+(znalezione skanem ZAP); lista popularnych haseł 54 pozycje; logo bez sprawdzenia treści.
+
+**Testy:** SQLite 812/28, PostgreSQL 823/17, PostgreSQL+RLS+S3 825/15, Vitest 23, wdrożenie e2e z TOTP i PITR, ZAP
+(TESTING_REPORT §13).
+
+**Uwaga przy aktualizacji:** Właściciel i Administrator muszą przy pierwszym logowaniu skonfigurować aplikację
+uwierzytelniającą (lokalnie można wyłączyć `MFA_ENFORCE=0`). Sesja wygasa po 2 h bezczynności.
+
+**Otwarte (częściowe, opisane w SECURITY_ASVS.md):** baza wycieków haseł (usługa zewnętrzna – decyzja), MFA dla
+pozostałych ról (decyzja firmy), audit_log modyfikowalny przez rolę aplikacji, logi poza serwerem, SBOM, terminy
+aktualizacji zależności. 7b: staging + TLS + pełny ZAP, pentest zewnętrzny, dokumenty po prawniku.
 
 ## Raport cząstkowy etapu 6a (2026-12-06 05:00) – zaakceptowany 08:51
 

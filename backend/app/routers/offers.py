@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -143,7 +143,7 @@ def create_offer(pid: int, body: OfferIn, user: User = Depends(editor), db: Sess
 
 
 @router.get("/offers")
-def list_offers(project_id: int | None = None, limit: int = 50, _: User = Depends(current_user),
+def list_offers(project_id: int | None = None, limit: int = Query(50, ge=1, le=1000), _: User = Depends(current_user),
                 db: Session = Depends(get_db)):
     stmt = (select(Offer).options(selectinload(Offer.project), selectinload(Offer.document))
             .order_by(Offer.issued_at.desc()).limit(limit))
@@ -213,11 +213,13 @@ def offer_pdf(oid: int, reveal_breakdown: bool | None = None, include_variants: 
                "X-Document-SHA256": doc.sha256}
     if o.reconstructed:
         headers["X-Offer-Reconstructed"] = "1"
+    audit(db, user, "offer_download", "offer", o.id, number=o.number, breakdown=want_breakdown)  # E7-04a
+    db.commit()
     return StreamingResponse(io.BytesIO(pdf), media_type="application/pdf", headers=headers)
 
 
 @router.get("/projects/{pid}/export/xlsx")
-def export_xlsx(pid: int, version_id: int | None = None, _: User = Depends(current_user),
+def export_xlsx(pid: int, version_id: int | None = None, user: User = Depends(current_user),
                 db: Session = Depends(get_db)):
     p = load_project(db, pid)
     if version_id:
@@ -227,6 +229,8 @@ def export_xlsx(pid: int, version_id: int | None = None, _: User = Depends(curre
         data = project_to_dict(p)
     _, calc = calculate_data(data)
     content = build_estimate_xlsx(data, calc)
+    audit(db, user, "export_xlsx", "project", p.id, version_id=version_id)  # E7-04a
+    db.commit()
     return StreamingResponse(io.BytesIO(content),
                              media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f'attachment; filename="{_safe(p.number)}.xlsx"'})
@@ -313,15 +317,12 @@ def dashboard(_: User = Depends(current_user), db: Session = Depends(get_db)):
 # ---------- kopia zapasowa ----------
 
 
-@router.get("/admin/backup")
-def backup(user: User = Depends(admin), db: Session = Depends(get_db)):
-    """Eksport danych AKTYWNEJ FIRMY do JSON (bez haseł i logo). To NIE jest kopia zapasowa – kopie bazy
-    robi operator (python -m app.backup / PITR).
+# Kolumny nigdy nieeksportowane: hasła, sekrety MFA (E7-07), logo (osobno).
+EXPORT_EXCLUDED = ("password_hash", "logo", "totp_secret", "totp_pending_secret", "totp_last_step")
 
-    Etap 3b: wcześniej eksport czytał całe tabele zapytaniem Core (bez filtra firmy), więc administrator
-    jednej firmy dostawał dane wszystkich firm. Teraz: dane firmy przez ORM (filtr firmy + RLS), z tabel
-    globalnych tylko ta firma, jej członkostwa i konta jej członków (bez skrótów haseł).
-    """
+
+def tenant_export_json(db: Session) -> dict:
+    """Dane AKTYWNEJ FIRMY (eksport JSON – /admin/backup i pełny eksport firmy E7-04c)."""
     from ..models import Market, Tenant, TenantMember
     from ..tenancy import current_tenant
 
@@ -332,8 +333,8 @@ def backup(user: User = Depends(admin), db: Session = Depends(get_db)):
     scoped = {Tenant: Tenant.id == tid, TenantMember: TenantMember.tenant_id == tid, User: User.id.in_(member_ids)}
     mappers = {m.local_table.name: m for m in Base.registry.mappers}
     for table in Base.metadata.sorted_tables:
-        if table.name in ("user_sessions", "login_attempts"):
-            continue  # sesje i próby logowania (dane bezpieczeństwa) nigdy nie trafiają do eksportu
+        if table.name in ("user_sessions", "login_attempts", "user_recovery_codes"):
+            continue  # sesje, próby logowania, kody MFA (dane bezpieczeństwa) nigdy nie trafiają do eksportu
         cls = mappers[table.name].class_
         q = select(cls)
         if cls in scoped:
@@ -342,8 +343,21 @@ def backup(user: User = Depends(admin), db: Session = Depends(get_db)):
             raise RuntimeError(f"Eksport: tabela {table.name} nie ma reguły zakresu firmy")
         rows = db.execute(q).scalars().all()
         out["tables"][table.name] = [{c.name: jsonable(getattr(r, mappers[table.name].get_property_by_column(c).key))
-                                      for c in table.columns if c.name not in ("password_hash", "logo")}
+                                      for c in table.columns if c.name not in EXPORT_EXCLUDED}
                                      for r in rows]
+    return out
+
+
+@router.get("/admin/backup")
+def backup(user: User = Depends(admin), db: Session = Depends(get_db)):
+    """Eksport danych AKTYWNEJ FIRMY do JSON (bez haseł i logo). To NIE jest kopia zapasowa – kopie bazy
+    robi operator (python -m app.backup / PITR).
+
+    Etap 3b: wcześniej eksport czytał całe tabele zapytaniem Core (bez filtra firmy), więc administrator
+    jednej firmy dostawał dane wszystkich firm. Teraz: dane firmy przez ORM (filtr firmy + RLS), z tabel
+    globalnych tylko ta firma, jej członkostwa i konta jej członków (bez skrótów haseł).
+    """
+    out = tenant_export_json(db)
     audit(db, user, "backup_export", "system")
     db.commit()
     data = json.dumps(out, ensure_ascii=False, indent=1).encode()
@@ -353,7 +367,7 @@ def backup(user: User = Depends(admin), db: Session = Depends(get_db)):
 
 
 @router.get("/admin/audit")
-def audit_log(limit: int = 200, _: User = Depends(admin), db: Session = Depends(get_db)):
+def audit_log(limit: int = Query(200, ge=1, le=1000), _: User = Depends(admin), db: Session = Depends(get_db)):
     from ..models import AuditLog
 
     rows = db.execute(select(AuditLog, User.name).outerjoin(User, User.id == AuditLog.user_id)

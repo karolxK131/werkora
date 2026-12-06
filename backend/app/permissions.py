@@ -37,7 +37,8 @@ def allowed(role: str | None, perm: str) -> bool:
 
 PASS = "pass"  # odpowiedź bez danych kosztowych z definicji (słowniki, konto, plik PDF/logo)
 
-_CLIENT = {k: True for k in ("id", "name", "contact_person", "email", "phone", "address", "tax_id", "notes")}
+_CLIENT = {k: True for k in ("id", "name", "contact_person", "email", "phone", "address", "tax_id", "notes",
+                             "anonymized_at")}
 _PROJECT_BASE = {k: True for k in (
     "id", "number", "name", "client_id", "investment_address", "object_type", "installation_type", "area_m2",
     "floors", "country", "currency", "vat_rate", "deadline", "status", "responsible_id", "notes", "method",
@@ -93,6 +94,18 @@ EMPLOYEE_ROUTES: dict[tuple[str, str], Any] = {
     ("POST", "/api/session/tenant"): PASS,
     ("POST", "/api/auth/logout"): PASS,
     ("POST", "/api/auth/logout-all"): PASS,
+    # logowanie dwuskładnikowe i ostatnie logowania (E7-07, E7-04a) – dane konta, bez kosztów
+    ("POST", "/api/auth/mfa/verify"): PASS,
+    ("GET", "/api/auth/mfa"): PASS,
+    ("POST", "/api/auth/mfa/setup"): PASS,
+    ("POST", "/api/auth/mfa/enable"): PASS,
+    ("POST", "/api/auth/mfa/disable"): PASS,
+    ("POST", "/api/auth/mfa/recovery-codes"): PASS,
+    ("GET", "/api/auth/logins"): PASS,
+    ("GET", "/api/auth/sessions"): PASS,
+    ("POST", "/api/auth/sessions/{sid}/end"): PASS,
+    ("POST", "/api/auth/account/delete"): PASS,  # E7-04d: usunięcie własnego konta
+    ("GET", "/api/tenant/deletions"): PASS,
     # słowniki bez kwot
     ("GET", "/api/markets"): PASS,
     ("GET", "/api/app-config"): PASS,

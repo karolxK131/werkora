@@ -15,7 +15,7 @@ export type Field = {
 }
 
 /** Prosta, wielokrotnie używana strona listy z edycją w oknie (klienci, dostawcy). */
-export function CrudPage({ title, endpoint, fields, empty, intro, canDelete }: { title: string; endpoint: string; fields: Field[]; empty: any; intro?: string; canDelete?: boolean }) {
+export function CrudPage({ title, endpoint, fields, empty, intro, canDelete, extra }: { title: string; endpoint: string; fields: Field[]; empty: any; intro?: string; canDelete?: boolean; extra?: (row: any, close: () => void) => ReactNode }) {
   const qc = useQueryClient()
   const canEdit = useCanEdit()
   const [q, setQ] = useState('')
@@ -98,6 +98,7 @@ export function CrudPage({ title, endpoint, fields, empty, intro, canDelete }: {
               .map((f) => (
                 <Textarea key={f.key} label={f.label} autosize minRows={2} value={edit[f.key] || ''} onChange={(e) => setEdit({ ...edit, [f.key]: e.currentTarget.value })} disabled={!canEdit} />
               ))}
+            {edit.id && extra && extra(edit, () => setEdit(null))}
             {canEdit && (
               <Group justify="space-between">
                 {canDelete && edit.id ? (

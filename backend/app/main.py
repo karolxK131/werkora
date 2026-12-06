@@ -1,19 +1,22 @@
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError, OperationalError
+from sqlalchemy.orm.exc import ObjectDeletedError, StaleDataError
 
 from .config import settings as cfg
 from .db import engine
 from .immutability import LockedError
+from .http_security import install_limits, install_security_headers
 from .observability import capture, configure_logging, init_sentry, install_request_logging
-from .routers import auth, library, materials, offers, projects, settings
+from .routers import auth, library, materials, mfa, offers, projects, settings, tenant_data
 
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 log = logging.getLogger("wyceny")
 if cfg.app_env != "test":
     configure_logging(cfg.log_format)
@@ -70,8 +73,16 @@ def check_rls() -> None:
     log.warning(msg)
 
 
+# Dokumentacja API (/docs, /openapi.json) tylko poza produkcją (E7-03, decyzja J-7); w repozytorium:
+# docs/API_DOCUMENTATION.md.
+def api_docs_options(production: bool) -> dict:
+    return {"docs_url": None, "redoc_url": None, "openapi_url": None} if production else {}
+
+
+_api_docs = api_docs_options(cfg.is_production)
 app = FastAPI(title="Wyceny Elektryczne API", version=VERSION, lifespan=lifespan,
-              description="System wycen i ofertowania prac elektrycznych. Dokumentacja silnika: docs/SILNIK.md")
+              description="System wycen i ofertowania prac elektrycznych. Dokumentacja silnika: docs/SILNIK.md",
+              **_api_docs)
 
 app.add_middleware(CORSMiddleware, allow_origins=list(cfg.cors_origins), allow_credentials=True,
                    allow_methods=["*"],
@@ -108,6 +119,36 @@ async def integrity_error(_: Request, exc: IntegrityError):
                                                             "zmienione."})
 
 
+@app.exception_handler(DataError)
+@app.exception_handler(OverflowError)
+async def data_error(_: Request, exc: Exception):
+    """E7-06a (skan ZAP): tekst dłuższy niż kolumna, znak NUL, liczba poza zakresem bazy (np. identyfikator
+    19 cyfr w adresie) = 422 zamiast 500. Nic nie zostało zapisane (transakcja wycofana)."""
+    log.info("Dane odrzucone przez bazę: %s", type(getattr(exc, "orig", exc)).__name__)
+    return JSONResponse(status_code=422, content={"detail": "Nieprawidłowe dane: zbyt długi tekst, niedozwolony znak "
+                                                            "albo liczba poza zakresem. Dane nie zostały zmienione."})
+
+
+@app.exception_handler(StaleDataError)
+@app.exception_handler(ObjectDeletedError)
+async def concurrent_change(_: Request, exc: Exception):
+    """E7-06a (skan ZAP, równoległe żądania): rekord usunięty lub zmieniony przez inne żądanie między odczytem
+    a zapisem = 409 zamiast 500. Transakcja wycofana."""
+    log.info("Równoległa zmiana rekordu: %s", type(exc).__name__)
+    return JSONResponse(status_code=409, content={"detail": "Rekord został w międzyczasie zmieniony lub usunięty – "
+                                                            "odśwież widok. Dane nie zostały zmienione."})
+
+
+@app.exception_handler(OperationalError)
+async def operational_error(request: Request, exc: OperationalError):
+    """Zakleszczenie / konflikt serializacji w PostgreSQL = 409 (można ponowić); inne błędy bazy – jak dotąd 500."""
+    if type(getattr(exc, "orig", None)).__name__ in ("DeadlockDetected", "SerializationFailure", "LockNotAvailable"):
+        log.warning("Konflikt równoległych transakcji: %s", type(exc.orig).__name__)
+        return JSONResponse(status_code=409, content={"detail": "Konflikt z równoległą zmianą – spróbuj ponownie. "
+                                                                "Dane nie zostały zmienione."})
+    return await unhandled(request, exc)
+
+
 @app.exception_handler(Exception)
 async def unhandled(_: Request, exc: Exception):
     log.exception("Nieobsłużony błąd: %s", type(exc).__name__)
@@ -136,9 +177,11 @@ async def employee_view(request: Request, call_next):
     return JSONResponse(status_code=response.status_code, content=data, headers=headers)
 
 
+install_limits(app, cfg)
+install_security_headers(app)  # obejmuje też odpowiedzi 413/429 z limitów
 install_request_logging(app)
 
-for r in (auth.router, auth.session_router, auth.tenant_router, settings.router, materials.router, library.router, projects.router, offers.router):
+for r in (auth.router, mfa.router, mfa.tenant_router, tenant_data.tenant_router, tenant_data.account_router, auth.session_router, auth.tenant_router, settings.router, materials.router, library.router, projects.router, offers.router):
     app.include_router(r)
 
 
@@ -178,15 +221,22 @@ def ready():
 
 
 # Serwowanie zbudowanego frontendu (produkcja: jeden proces)
-DIST = cfg.frontend_dist
-if DIST.exists():
-    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+def install_spa(app: FastAPI, dist: Path) -> None:
+    app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+    root = dist.resolve()
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
-        if path.startswith("api/"):
+        if path == "api" or path.startswith("api/"):
             return JSONResponse(status_code=404, content={"detail": "Nie znaleziono"})
-        f = DIST / path
-        if path and f.is_file():
+        # E7-01: ścieżka z adresu jest odkodowana (%2e%2e, %2f) – plik musi leżeć wewnątrz dist, inaczej
+        # „/..%2f..%2fetc/passwd” czytałby dowolny plik serwera (błąd od wersji 0.1.0, znaleziony w etapie 7a).
+        f = (root / path).resolve()
+        if path and f.is_relative_to(root) and f.is_file():
             return FileResponse(f)
-        return FileResponse(DIST / "index.html")
+        return FileResponse(root / "index.html")
+
+
+DIST = cfg.frontend_dist
+if DIST.exists():
+    install_spa(app, DIST)

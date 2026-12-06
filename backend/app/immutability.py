@@ -40,6 +40,12 @@ def allow_reopen(session: Session) -> None:
     session.info["allow_reopen"] = True
 
 
+def allow_anonymize(session: Session) -> None:
+    """Anonimizacja klienta na wniosek z RODO (E7-04b): w tej transakcji wolno usunąć dane osobowe z treści
+    zablokowanego projektu. Zatwierdzone wersje, oferty i dokumenty nadal są chronione (zatrzymane – J-3)."""
+    session.info["allow_anonymize"] = True
+
+
 def _changed(obj) -> set[str]:
     st = inspect(obj)
     return {a.key for a in st.attrs if a.history.has_changes()}
@@ -123,6 +129,8 @@ def _guard(session: Session, _ctx, _instances) -> None:
                 changed = _changed(obj)
                 if changed - OFFER_ARCHIVE_FIELDS or any(_old(obj, k) not in (None, False) for k in changed):
                     raise LockedError("Wystawiona oferta jest niezmienna – wystaw nową ofertę.")
+        if session.info.get("allow_anonymize"):
+            touched.clear()
         for pid in touched:
             p = session.get(Project, pid)
             if p is None or p in session.new:
@@ -136,6 +144,7 @@ def _guard(session: Session, _ctx, _instances) -> None:
 @event.listens_for(Session, "after_rollback")
 def _reset(session: Session) -> None:
     session.info.pop("allow_reopen", None)
+    session.info.pop("allow_anonymize", None)
 
 
 # ---------------- druga warstwa: wyzwalacze w bazie ----------------
@@ -144,7 +153,14 @@ _PG_FN = """
 CREATE OR REPLACE FUNCTION wyceny_immutable() RETURNS trigger AS $$
 BEGIN
   -- warunki (np. tylko zatwierdzone wersje) są w klauzuli WHEN wyzwalacza; funkcja nie czyta kolumn,
-  -- bo jest wspólna dla tabel o różnych kolumnach
+  -- bo jest wspólna dla tabel o różnych kolumnach.
+  -- Wyjątek (etap 7a): usuwanie firmy i retencja – tylko właściciel tabeli z wyceny.purge = 'on' w transakcji.
+  IF current_setting('wyceny.purge', true) = 'on'
+     AND (SELECT c.relowner FROM pg_class c WHERE c.oid = TG_RELID)
+         = (SELECT r.oid FROM pg_roles r WHERE r.rolname = current_user) THEN
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+  END IF;
   RAISE EXCEPTION 'wyceny: % w tabeli % jest niedozwolone (dane niezmienne)', TG_OP, TG_TABLE_NAME
     USING ERRCODE = 'restrict_violation';
 END $$ LANGUAGE plpgsql

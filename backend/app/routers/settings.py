@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -125,6 +125,7 @@ class CompanyIn(BaseModel):
     bank_account: str = ""
     offer_color: str = Field(default="#1f4e79", pattern="^#[0-9a-fA-F]{6}$")
     offer_validity_days: int = Field(default=30, ge=1, le=365)
+    offer_retention_years: int = Field(default=6, ge=1, le=30)  # E7-04b (J-3): zatrzymanie ofert zanonimizowanego klienta
     payment_terms: str = ""
     warranty_terms: str = ""
     exclusions: str = ""
@@ -132,7 +133,7 @@ class CompanyIn(BaseModel):
     signature_name: str = ""
     project_number_prefix: str = "W"
     default_surcharges: list[SurchargeIn] = []
-    crew_size: int = Field(default=2, ge=1)
+    crew_size: int = Field(default=2, ge=1, le=100)
     hours_per_day: Decimal = Field(default=Decimal("8"), gt=0, le=24)
 
 
@@ -165,6 +166,10 @@ async def upload_logo(file: UploadFile = File(...), user: User = Depends(admin),
     data = await file.read()
     if len(data) > 2_000_000:
         raise HTTPException(422, "Logo może mieć maksymalnie 2 MB")
+    # E7-01 (ASVS 5.2): treść musi zgadzać się z deklarowanym typem – nagłówek przeglądarki to nie dowód
+    magic = {"image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\xff"}[file.content_type]
+    if not data.startswith(magic):
+        raise HTTPException(422, "Plik nie jest prawidłowym obrazem PNG lub JPG")
     c = company(db)
     c.logo, c.logo_mime = data, file.content_type
     audit(db, user, "update_logo", "company_settings", c.id)
@@ -186,7 +191,7 @@ HISTORY_ENTITIES = ("labor_trade", "difficulty_factor", "company_settings")
 
 
 @router.get("/settings/history")
-def settings_history(entity: str | None = None, entity_key: str | None = None, limit: int = 200,
+def settings_history(entity: str | None = None, entity_key: str | None = None, limit: int = Query(200, ge=1, le=1000),
                      _: User = Depends(costs), db: Session = Depends(get_db)):
     """Kto, kiedy i z jakiej wartości na jaką zmienił stawki, współczynniki i ustawienia firmy.
     Tylko role widzące koszty (stawki robocizny są kosztem – D-03)."""
@@ -226,7 +231,7 @@ class FactorIn(BaseModel):
     name: str
     kind: str = Field(pattern="^(level|condition)$")
     multiplier: Decimal = Field(gt=0, le=10)
-    sort: int = 0
+    sort: int = Field(default=0, ge=-1_000_000, le=1_000_000)
 
 
 @router.get("/difficulty-factors")
@@ -334,6 +339,8 @@ def create_client(body: ClientIn, user: User = Depends(editor), db: Session = De
 @router.put("/clients/{cid}")
 def update_client(cid: int, body: ClientIn, user: User = Depends(editor), db: Session = Depends(get_db)):
     c = get_or_404(db, Client, cid)
+    if c.anonymized_at is not None:
+        raise HTTPException(409, "Klient został zanonimizowany na wniosek – jego danych nie uzupełnia się ponownie")
     for k, v in body.model_dump().items():
         setattr(c, k, v)
     audit(db, user, "update", "client", c.id)
@@ -350,6 +357,42 @@ def delete_client(cid: int, user: User = Depends(editor), db: Session = Depends(
     audit(db, user, "delete", "client", cid)
     db.commit()
     return {"ok": True}
+
+
+@router.get("/clients/{cid}/export")
+def export_client_data(cid: int, user: User = Depends(admin), db: Session = Depends(get_db)):
+    """Wszystkie dane klienta – ZIP z JSON i wysłanymi ofertami (prawo dostępu z RODO, E7-04b)."""
+    from fastapi.responses import StreamingResponse
+    import io
+
+    from ..gdpr import export_client
+
+    c = get_or_404(db, Client, cid)
+    data = export_client(db, c)
+    audit(db, user, "gdpr_export", "client", c.id)
+    db.commit()
+    return StreamingResponse(io.BytesIO(data), media_type="application/zip",
+                             headers={"Content-Disposition": f'attachment; filename="dane-klienta-{c.id}.zip"'})
+
+
+class AnonymizeIn(BaseModel):
+    confirm_name: str
+
+
+@router.post("/clients/{cid}/anonymize")
+def anonymize_client_data(cid: int, body: AnonymizeIn, user: User = Depends(admin), db: Session = Depends(get_db)):
+    """Anonimizacja na wniosek klienta (RODO, E7-04b, J-3) – nieodwracalna. Wymaga przepisania nazwy klienta."""
+    from ..gdpr import anonymize_client
+
+    c = get_or_404(db, Client, cid)
+    if c.anonymized_at is not None:
+        raise HTTPException(409, "Klient jest już zanonimizowany")
+    if body.confirm_name.strip() != c.name.strip():
+        raise HTTPException(400, "Wpisz dokładną nazwę klienta, aby potwierdzić")
+    summary = anonymize_client(db, c)
+    audit(db, user, "gdpr_anonymize", "client", c.id, **summary)
+    db.commit()
+    return {"ok": True, **summary}
 
 
 # ---------- dostawcy ----------

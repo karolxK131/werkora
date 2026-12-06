@@ -1,0 +1,24 @@
+# Słowa związane z aplikacją i branżą (ASVS 6.1.2 / 6.2.11). Hasło odrzucane, gdy po usunięciu cyfr i znaków
+# specjalnych zostaje samo takie słowo (np. „Elektryk2026!”, „wyceny123456”). Porównanie bez wielkości liter.
+wyceny
+wycena
+wyceniacz
+elektryk
+elektryka
+elektryczne
+elektryczny
+instalacje
+instalacja
+instalator
+kosztorys
+kosztorysant
+oferta
+oferty
+admin
+administrator
+wlasciciel
+właściciel
+haslo
+hasło
+password
+firma

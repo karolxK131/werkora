@@ -5,6 +5,8 @@ import { useNavigate } from 'react-router-dom'
 import { useCanSeeCosts, useIsAdmin, useMe } from '../App'
 import { api, clearSession, download, fmtDateTime, fmtNum, notifyError, notifyOk } from '../api'
 import { SurchargeEditor } from './project/SettingsTab'
+import { ActiveSessions, MfaPanel, TenantSecurity } from '../components/Mfa'
+import { DeleteAccount, TenantDataPanel } from '../components/TenantData'
 
 function Company({ isAdmin }: { isAdmin: boolean }) {
   const costs = useCanSeeCosts()
@@ -89,6 +91,7 @@ function Company({ isAdmin }: { isAdmin: boolean }) {
         </Text>
         <SimpleGrid cols={{ base: 1, sm: 3 }}>
           <NumberInput label="Ważność oferty [dni]" min={1} value={f.offer_validity_days} disabled={!isAdmin} onChange={(v) => set('offer_validity_days', Number(v))} />
+          <NumberInput label="Przechowywanie ofert po anonimizacji klienta [lata]" description="Potem oferty są usuwane automatycznie (RODO)" min={1} max={30} value={f.offer_retention_years ?? 6} disabled={!isAdmin} onChange={(v) => set('offer_retention_years', Number(v))} />
           <TextInput label="Prefiks numeru projektu" value={f.project_number_prefix} disabled={!isAdmin} onChange={(e) => set('project_number_prefix', e.currentTarget.value)} />
         </SimpleGrid>
         <Textarea mt="sm" label="Warunki płatności" autosize value={f.payment_terms} disabled={!isAdmin} onChange={(e) => set('payment_terms', e.currentTarget.value)} />
@@ -309,6 +312,9 @@ export function Account() {
       >
         Wyloguj wszędzie
       </Button>
+      <MfaPanel />
+      <ActiveSessions />
+      <DeleteAccount />
     </Stack>
   )
 }
@@ -355,7 +361,7 @@ const ACTION_LABEL: Record<string, string> = { create: 'dodanie', update: 'zmian
 const FIELD_LABEL: Record<string, string> = {
   hourly_rate: 'stawka godzinowa', name: 'nazwa', market: 'rynek', currency: 'waluta', multiplier: 'mnożnik', kind: 'rodzaj',
   sort: 'kolejność', default_surcharges: 'narzuty domyślne', payment_terms: 'warunki płatności', warranty_terms: 'gwarancja',
-  exclusions: 'wyłączenia', offer_footer: 'stopka oferty', offer_validity_days: 'ważność oferty (dni)', crew_size: 'liczba osób w ekipie',
+  exclusions: 'wyłączenia', offer_footer: 'stopka oferty', offer_validity_days: 'ważność oferty (dni)', offer_retention_years: 'przechowywanie ofert po anonimizacji (lata)', crew_size: 'liczba osób w ekipie',
   hours_per_day: 'godziny pracy dziennie', address: 'adres', tax_id: 'NIP', email: 'e-mail', phone: 'telefon', website: 'strona www',
   bank_account: 'konto bankowe', offer_color: 'kolor oferty', signature_name: 'podpis', project_number_prefix: 'prefiks numeru', logo: 'logo',
 }
@@ -434,6 +440,8 @@ export function SettingsHistory() {
 export default function Settings() {
   const isAdmin = useIsAdmin()
   const costs = useCanSeeCosts()
+  const me = useMe()
+  const isOwner = me.data?.tenant_role === 'owner'
   return (
     <Stack>
       <Title order={2}>Ustawienia</Title>
@@ -445,6 +453,7 @@ export default function Settings() {
             {costs && <Tabs.Tab value="history">Historia zmian</Tabs.Tab>}
             <Tabs.Tab value="account">Moje konto</Tabs.Tab>
             {isAdmin && <Tabs.Tab value="backup">Kopie zapasowe i dziennik</Tabs.Tab>}
+            {isOwner && <Tabs.Tab value="security">Bezpieczeństwo i dane firmy</Tabs.Tab>}
           </Tabs.List>
           <Tabs.Panel value="company">
             <Company isAdmin={isAdmin} />
@@ -465,6 +474,12 @@ export default function Settings() {
           {isAdmin && (
             <Tabs.Panel value="backup">
               <Backup />
+            </Tabs.Panel>
+          )}
+          {isOwner && (
+            <Tabs.Panel value="security">
+              <TenantSecurity />
+              <TenantDataPanel tenantName={me.data?.tenants?.find((t: any) => t.id === me.data?.tenant_id)?.name ?? ''} />
             </Tabs.Panel>
           )}
         </Tabs>

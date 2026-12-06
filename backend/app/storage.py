@@ -77,6 +77,10 @@ class LocalStorage:
     def exists(self, key: str) -> bool:
         return self._path(key).is_file()
 
+    def delete(self, key: str) -> None:
+        """Tylko usuwanie firmy i retencja (E7-04c/e) – zwykła praca aplikacji nigdy nie usuwa dokumentów."""
+        self._path(key).unlink(missing_ok=True)
+
     def ping(self) -> bool:
         """Katalog istnieje (lub da się go utworzyć) i można w nim pisać."""
         self.root.mkdir(parents=True, exist_ok=True)
@@ -151,6 +155,11 @@ class S3Storage:
     def ping(self) -> bool:
         self.client.head_bucket(Bucket=self.bucket)
         return True
+
+    def delete(self, key: str) -> None:
+        """Tylko usuwanie firmy i retencja (E7-04c/e). Przy włączonym wersjonowaniu/blokadzie w magazynie
+        poprzednie wersje wygasają zgodnie z jego zasadami retencji."""
+        self.client.delete_object(Bucket=self.bucket, Key=self._key(key))
 
     def keys(self, prefix: str = "") -> list[str]:
         out, token = [], None

@@ -141,6 +141,17 @@ def run_mirror() -> list[str]:
     return [f"kopia pliku: {e.split(':', 1)[0]}" for e in r["errors"]]
 
 
+def run_retention() -> list[str]:
+    """Codzienne usuwanie danych po okresie przechowywania (E7-04e, app/retention.py)."""
+    from .retention import run
+
+    try:
+        run()
+    except Exception as e:  # noqa: BLE001
+        return [f"retencja danych nie powiodła się ({type(e).__name__})"]
+    return []
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m app.ops", description="Strażnik kopii i kopia plików ofert")
     ap.add_argument("cmd", choices=["check", "loop"])
@@ -156,11 +167,15 @@ def main(argv: list[str] | None = None) -> int:
     interval = int(os.environ.get("OPS_INTERVAL", "300"))
     mirror_every = int(os.environ.get("MIRROR_INTERVAL", "3600"))
     url = os.environ.get("OPS_HEARTBEAT_URL", "")
+    retention_every = int(os.environ.get("RETENTION_INTERVAL", "86400"))
     last_mirror, mirror_problems = 0.0, []
+    last_retention, retention_problems = 0.0, []
     while True:
         if time.monotonic() - last_mirror >= mirror_every:
             mirror_problems, last_mirror = run_mirror(), time.monotonic()
-        problems = w.check() + mirror_problems
+        if retention_every > 0 and time.monotonic() - last_retention >= retention_every:
+            retention_problems, last_retention = run_retention(), time.monotonic()
+        problems = w.check() + mirror_problems + retention_problems
         _report(problems)
         if not problems:
             heartbeat(url)

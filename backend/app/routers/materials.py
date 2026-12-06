@@ -6,7 +6,7 @@ import csv
 import io
 from decimal import Decimal, InvalidOperation
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook, load_workbook
 from pydantic import BaseModel, Field
@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .. import limits as L
 from ..auth import audit, current_user, editor
+from ..config import settings as cfg
 from .. import markets as M
 from ..db import get_db
 from ..exports.safe import csv_safe_row, csv_unescape, xlsx_append
@@ -83,8 +84,8 @@ def manufacturers(_: User = Depends(current_user), db: Session = Depends(get_db)
 
 
 @router.get("/materials")
-def list_materials(q: str = "", category_id: int | None = None, archived: bool = False, limit: int = 200,
-                   offset: int = 0, _: User = Depends(current_user), db: Session = Depends(get_db)):
+def list_materials(q: str = "", category_id: int | None = None, archived: bool = False, limit: int = Query(200, ge=1, le=1000),
+                   offset: int = Query(0, ge=0, le=10_000_000), _: User = Depends(current_user), db: Session = Depends(get_db)):
     stmt = select(Material).options(selectinload(Material.category), selectinload(Material.manufacturer))
     stmt = stmt.where(Material.archived.is_(archived))
     if q:
@@ -244,17 +245,52 @@ def _dec(v) -> Decimal | None:
         raise ValueError(f"niepoprawna liczba '{v}'")
 
 
-def _rows_from_upload(name: str, content: bytes) -> list[dict]:
+class ImportTooLarge(Exception):
+    pass
+
+
+XLSX_MAX_UNPACKED = 200 * 1024 * 1024  # ochrona przed „bombą ZIP” (E7-02)
+
+
+def _check_xlsx_archive(content: bytes) -> None:
+    """XLSX to archiwum ZIP: sprawdzamy rozmiar po rozpakowaniu i stopień kompresji, zanim otworzy je openpyxl."""
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as z:
+            infos = z.infolist()
+    except zipfile.BadZipFile as e:
+        raise ValueError("plik nie jest poprawnym XLSX") from e
+    total = sum(i.file_size for i in infos)
+    if len(infos) > 1000 or total > XLSX_MAX_UNPACKED or (content and total / len(content) > 200):
+        raise ImportTooLarge("Plik XLSX po rozpakowaniu jest za duży.")
+
+
+def _rows_from_upload(name: str, content: bytes, max_rows: int | None = None) -> list[dict]:
+    max_rows = max_rows or cfg.import_max_rows
+    rows: list[dict] = []
+
+    def add(row: dict) -> None:
+        if len(rows) >= max_rows:
+            raise ImportTooLarge(f"Plik ma więcej niż {max_rows} wierszy – podziel go na części.")
+        rows.append(row)
+
     if name.lower().endswith((".xlsx", ".xlsm")):
+        _check_xlsx_archive(content)
         wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
         ws = wb.active
         it = ws.iter_rows(values_only=True)
         header = [str(h or "").strip().lower() for h in next(it)]
-        return [dict(zip(header, r)) for r in it if any(c is not None and str(c).strip() for c in r)]
+        for r in it:
+            if any(c is not None and str(c).strip() for c in r):
+                add(dict(zip(header, r)))
+        return rows
     text = content.decode("utf-8-sig", errors="replace")
     dialect = csv.Sniffer().sniff(text.splitlines()[0], delimiters=";,\t")
     rdr = csv.DictReader(io.StringIO(text), dialect=dialect)
-    return [{(k or "").strip().lower(): csv_unescape(v) for k, v in r.items()} for r in rdr]
+    for r in rdr:
+        add({(k or "").strip().lower(): csv_unescape(v) for k, v in r.items()})
+    return rows
 
 
 def _category(db: Session, path: str) -> int | None:
@@ -277,9 +313,14 @@ def _category(db: Session, path: str) -> int | None:
 async def import_materials(file: UploadFile = File(...), dry_run: bool = False, user: User = Depends(editor),
                            db: Session = Depends(get_db)):
     """Import materiałów i cennika z CSV/XLSX. Kolumny: patrz /api/materials/import-template."""
-    content = await file.read()
+    limit = cfg.import_max_mb * 1024 * 1024
+    content = await file.read(limit + 1)
+    if len(content) > limit:
+        raise HTTPException(413, f"Plik jest za duży (limit {cfg.import_max_mb} MB).")
     try:
         rows = _rows_from_upload(file.filename or "", content)
+    except ImportTooLarge as e:
+        raise HTTPException(413, str(e))
     except Exception as e:  # noqa: BLE001
         raise HTTPException(422, f"Nie udało się odczytać pliku: {e}")
     created = updated = prices = 0
@@ -361,8 +402,11 @@ def _export_rows(db: Session) -> list[list]:
 
 
 @router.get("/materials/export/{fmt}")
-def export_materials(fmt: str, _: User = Depends(current_user), db: Session = Depends(get_db)):
+def export_materials(fmt: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     rows = _export_rows(db)
+    if fmt in ("csv", "xlsx"):
+        audit(db, user, "export_materials", "material", None, format=fmt, rows=len(rows))  # E7-04a
+        db.commit()
     if fmt == "csv":
         buf = io.StringIO()
         w = csv.writer(buf, delimiter=";")

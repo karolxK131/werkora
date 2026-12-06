@@ -1,6 +1,6 @@
 # SECURITY_PLAN – plan bezpieczeństwa i RODO
 
-Stan: **plan** (2026-12-05). Obecny stan zabezpieczeń i podatności: SECURITY_REPORT.md. Punkt odniesienia: OWASP ASVS 4.0, poziom 2 (aplikacja biznesowa z danymi osobowymi). Zasada: techniczne zabezpieczenia wspierają obowiązki RODO, ale **nie oznaczają pełnej zgodności prawnej** – ta wymaga dokumentów i procedur przygotowanych z prawnikiem.
+Stan: plan z 2026-12-05, **zaktualizowany po etapie 7a (2026-12-06)**. Obecny stan zabezpieczeń i podatności: SECURITY_REPORT.md; pełna ocena wymagań: **SECURITY_ASVS.md**. Punkt odniesienia: **OWASP ASVS 5.0** (od etapu 7, decyzja J-1; wcześniej 4.0), poziom 2 (aplikacja biznesowa z danymi osobowymi). Zasada: techniczne zabezpieczenia wspierają obowiązki RODO, ale **nie oznaczają pełnej zgodności prawnej** – ta wymaga dokumentów i procedur przygotowanych z prawnikiem.
 
 ## 1. Model zagrożeń (skrót)
 
@@ -45,7 +45,9 @@ Stan: **plan** (2026-12-05). Obecny stan zabezpieczeń i podatności: SECURITY_R
 | Naruszenia (art. 33) | procedura incydentu: wykrycie (monitoring) → ocena → powiadomienie klientów i UODO w 72 h (decyzja administratora) → działania naprawcze; szablony powiadomień | 7 |
 | Lokalizacja danych | hosting, storage, kopie, e-mail i monitoring w UE | 6 |
 
-## 4. Procedura incydentu (do rozwinięcia w etapie 7)
+## 4. Procedura incydentu
+
+Rozwinięta w etapie 7a: **docs/legal/PROCEDURA_INCYDENTU.md** (72 h, szablony powiadomień, rejestr naruszeń). Skrót:
 1. Wykrycie: alert monitoringu, zgłoszenie użytkownika.
 2. Ograniczenie: blokada konta / sesji, wyłączenie funkcji, rotacja sekretów.
 3. Ocena: zakres danych i firm (dziennik zdarzeń z `tenant_id`).
@@ -54,5 +56,20 @@ Stan: **plan** (2026-12-05). Obecny stan zabezpieczeń i podatności: SECURITY_R
 
 ## 5. Testy bezpieczeństwa (nie pomijamy – zasada 9)
 - automatyczne: izolacja firm (wszystkie trasy), uprawnienia (wszystkie trasy × role), limity logowania, CSRF, nagłówki, neutralizacja formuł, upload;
-- skany: zależności w każdym CI, skan DAST (np. OWASP ZAP) na stagingu przed pilotażem;
+- skany: zależności w każdym CI; OWASP ZAP w każdym CI na stosie z testu wdrożenia (od 7a, `deploy/ci/zap.sh`); pełny skan i skan TLS na stagingu (7b);
 - zewnętrzny test penetracyjny przed komercjalizacją.
+
+## 6. Mechanizmy obrony – parametry (od etapu 7a, ASVS 6.1.1 / 2.1.3 / 7.1.1)
+
+| Mechanizm | Wartość | Zmienna | Uwagi |
+|---|---|---|---|
+| Próby logowania | 5/min na konto, 20/min na IP | – | ta sama odpowiedź dla istniejącego i nieistniejącego konta |
+| Próby kodu MFA | jak logowanie (klucz „mfa:”+e-mail) | – | kod TOTP jednorazowy (ten sam krok odrzucany) |
+| Zapytania API | 600/min użytkownik, 120/min bez sesji, 20/min operacje ciężkie | `RATE_LIMIT_USER/ANON/HEAVY` | licznik w pamięci procesu (2 procesy uvicorn → faktycznie do 2×); przy kilku serwerach – wspólny licznik (Redis) |
+| Rozmiar żądania | 25 MB | `MAX_REQUEST_MB` | 413 |
+| Import cennika | 10 MB, 20 000 wierszy; XLSX ≤ 1000 plików, ≤ 200 MB po rozpakowaniu, kompresja ≤ 200× | `IMPORT_MAX_MB`, `IMPORT_MAX_ROWS` | |
+| Sesja | maks. 12 h, bezczynność 120 min, sesja po haśle czeka na kod MFA 10 min | `TOKEN_HOURS`, `SESSION_IDLE_MINUTES` | dowolna liczba sesji równoległych; lista i kończenie w „Moje konto” |
+| Hasło | 12–256 znaków, lista > 10 000 popularnych haseł, słowa kontekstowe, bez e-maila | – | bcrypt(SHA-256), koszt 12 |
+| MFA | obowiązkowe Owner/Admin (zawsze w produkcji), opcjonalnie cała firma | `MFA_ENFORCE` (tylko poza produkcją) | 10 kodów zapasowych (bcrypt) |
+| Retencja | sesje 30 dni, próby logowania 1 dzień, dziennik 24 mies., oferty zanonimizowanych klientów po `offer_retention_years` (domyślnie 6) | `RETENTION_INTERVAL` (ops) | kosz bez automatycznego czyszczenia |
+| Usunięcie firmy | 30 dni karencji, potem `python -m app.tenants purge-due` | – | kontrolowane obejście niezmienności tylko rolą właściciela schematu |

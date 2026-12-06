@@ -24,6 +24,7 @@ from ..auth import (
     set_session_cookies,
     default_tenant,
     memberships,
+    mfa_required_for,
     hash_password,
     password_problem,
     verify_password,
@@ -37,8 +38,12 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 session_router = APIRouter(prefix="/api/session", tags=["auth"])
 
 
+SECRET_FIELDS = ("password_hash", "token_version", "role", "totp_secret", "totp_pending_secret", "totp_last_step")
+
+
 def user_out(u: User, member: TenantMember | None = None) -> dict:
-    d = to_dict(u, exclude=("password_hash", "token_version", "role"))
+    d = to_dict(u, exclude=SECRET_FIELDS)
+    d["mfa_enabled"] = bool(u.totp_secret)
     role = member.role if member else getattr(u, "tenant_role", None)
     d["tenant_role"] = role
     d["role"] = LEGACY_ROLE.get(role) if role else None  # poziom uprawnień używany przez interfejs
@@ -51,6 +56,8 @@ def me_out(db: Session, u: User) -> dict:
     d = user_out(u)
     d["tenant_id"] = str(u.tenant_id) if getattr(u, "tenant_id", None) else None
     d["tenants"] = [{"id": str(m.tenant_id), "name": m.tenant.name, "role": m.role} for m in memberships(db, u)]
+    d["mfa_required"] = bool(getattr(u, "mfa_required", False))
+    d["mfa_setup_required"] = d["mfa_required"] and not u.totp_secret
     return d
 
 
@@ -77,6 +84,7 @@ def _session_response(db: Session, u: User, tenant_id, request: Request, respons
     u.tenant_id = tenant_id
     m = next((m for m in memberships(db, u) if m.tenant_id == tenant_id), None)
     u.tenant_role = m.role if m else None
+    u.mfa_required = mfa_required_for(m.role, m.tenant.require_mfa) if m else False
     out = {"user": me_out(db, u), "csrf_token": session.csrf_token}
     if token and settings.app_env == "test":
         out.update(access_token=token, token_type="bearer")
@@ -90,12 +98,25 @@ def login(request: Request, response: Response, form: OAuth2PasswordRequestForm 
     if login_blocked(db, email, ip):
         raise HTTPException(429, TOO_MANY, headers={"Retry-After": str(LOGIN_WINDOW_S)})
     u = db.scalar(select(User).where(User.email == email))
-    if not u or not u.active or not verify_password(form.password, u.password_hash):
+    if not u or not u.active or u.deleted_at or not verify_password(form.password, u.password_hash):
         record_failed_login(db, email, ip)
+        if u is not None:  # E7-04a: nieudana próba widoczna dla właściciela konta („Ostatnie logowania”)
+            audit(db, u, "login_failed", "user", u.id)
+            db.commit()
         raise HTTPException(401, "Nieprawidłowy e-mail lub hasło")
     if form.password in KNOWN_DEFAULT_PASSWORDS and not u.must_change_password:
         u.must_change_password = True
         audit(db, u, "force_password_change", "user", u.id, reason="known_default_password")
+    if u.totp_secret:
+        # E7-07: hasło poprawne, ale dostęp dopiero po kodzie – krótka sesja bez dostępu do danych
+        token, s = create_session(db, u, None, request, mfa_ok=False)
+        set_session_cookies(response, token, s)
+        audit(db, u, "login_password_ok", "user", u.id)
+        db.commit()
+        out = {"mfa_required": True, "csrf_token": s.csrf_token}
+        if settings.app_env == "test":
+            out.update(access_token=token, token_type="bearer")
+        return out
     audit(db, u, "login", "user", u.id)
     db.commit()
     return _session_response(db, u, default_tenant(db, u), request, response)
@@ -118,6 +139,37 @@ def logout_all(response: Response, user: User = Depends(current_user), db: Sessi
     db.commit()
     clear_session_cookies(response)
     return {"ok": True, "ended": n}
+
+
+class EndSessionIn(BaseModel):
+    password: str = Field(max_length=300)
+
+
+@router.get("/sessions")
+def my_sessions(s: UserSession = Depends(current_session), user: User = Depends(current_user),
+                db: Session = Depends(get_db)):
+    """ASVS 7.5.2: aktywne sesje własnego konta (urządzenia), bez tokenów."""
+    rows = db.scalars(select(UserSession).where(UserSession.user_id == user.id, UserSession.mfa_ok.is_(True))
+                      .order_by(UserSession.last_seen_at.desc())).all()
+    return [{"id": r.id, "created_at": r.created_at, "last_seen_at": r.last_seen_at, "user_agent": r.user_agent,
+             "current": r.id == s.id} for r in rows]
+
+
+@router.post("/sessions/{sid}/end")
+def end_session(sid: int, body: EndSessionIn, s: UserSession = Depends(current_session),
+                user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Zakończenie wybranej sesji własnego konta – po ponownym podaniu hasła (ASVS 7.5.2)."""
+    target = db.scalar(select(UserSession).where(UserSession.id == sid, UserSession.user_id == user.id))
+    if target is None:
+        raise HTTPException(404, "Nie znaleziono sesji")
+    if not verify_password(body.password, user.password_hash):
+        raise HTTPException(400, "Błędne hasło")
+    if target.id == s.id:
+        raise HTTPException(400, "To jest bieżąca sesja – użyj „Wyloguj”")
+    db.delete(target)
+    audit(db, user, "session_ended", "user", user.id, session=sid)
+    db.commit()
+    return {"ok": True}
 
 
 @router.get("/me")

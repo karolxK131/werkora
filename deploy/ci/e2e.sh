@@ -13,6 +13,8 @@ C=(docker compose --env-file "$ENV_FILE" -f compose.prod.yml -f ci/compose.ci.ym
 BASE="http://localhost:8080"
 REPORT="${E2E_REPORT:-/tmp/wyceny-e2e-report.txt}"
 : > "$REPORT"
+export SMOKE_MFA_FILE="${SMOKE_MFA_FILE:-/tmp/wyceny-e2e-mfa.json}"
+rm -f "$SMOKE_MFA_FILE"
 say() { echo "$(date -u +%FT%TZ) e2e: $*" | tee -a "$REPORT"; }
 psql_db() { "${C[@]}" exec -T db psql -U wyceny -d wyceny -tAc "$1"; }
 cleanup() { [ "${E2E_KEEP:-0}" = 1 ] || "${C[@]}" down -v --remove-orphans >/dev/null 2>&1 || true; }
@@ -44,6 +46,10 @@ NEWPW="Ci-Nowe-Haslo-$(date +%s)"
 for i in $(seq 1 30); do curl -sf "$BASE/api/health" >/dev/null && break; sleep 2; done
 A="$(python3 ci/smoke.py "$BASE" wlasciciel@wyceny-ci.pl "$PW" "Przed awarią" "$NEWPW")"
 say "test dymny przez Caddy OK: $A"
+# E7-01: frontend nie wydaje plików spoza swojego katalogu (błąd z 0.1.0 znaleziony w etapie 7a)
+if curl -s --path-as-is "$BASE/..%2f..%2f..%2f..%2fetc%2fpasswd" | grep -q "root:"; then
+  say "BŁĄD: odczyt pliku serwera przez ścieżkę z ../"; exit 1
+fi
 
 say "2. PITR – kopia pełna, punkt T, dane po T"
 "${C[@]}" exec -T pgbackup wyceny-backup.sh now >/dev/null
@@ -110,4 +116,9 @@ grep -q '^WYCENY_VERSION=ci2$' "$ENV_FILE" || { say "BŁĄD: po wycofaniu wersja
 for i in $(seq 1 20); do curl -sf "$BASE/api/ready" >/dev/null && break; sleep 2; done
 curl -sf "$BASE/api/ready" >/dev/null || { say "BŁĄD: po wycofaniu aplikacja nie działa"; exit 1; }
 say "wycofanie OK: wadliwa wersja odrzucona, działa ci2"
+if [ "${E2E_ZAP:-0}" = 1 ]; then
+  say "4. skan bezpieczeństwa OWASP ZAP (ci/zap.sh)"
+  ZAP_OUT="${ZAP_OUT:-/tmp/zap}" bash ci/zap.sh wlasciciel@wyceny-ci.pl "$NEWPW" | tee -a "$REPORT"
+  say "skan ZAP OK: brak alertów oznaczonych FAIL (raporty w ${ZAP_OUT:-/tmp/zap})"
+fi
 say "WYNIK: wszystkie kroki zaliczone"

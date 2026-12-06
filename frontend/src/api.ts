@@ -2,11 +2,15 @@ import { notifications } from '@mantine/notifications'
 
 // Etap 4a (E4-01): sesja w cookie HttpOnly ustawianym przez serwer – skrypty strony nie widzą tokenu.
 // Cookie „wyceny_csrf” (czytelne) służy jako znacznik zalogowania i token CSRF dla zapisów.
-const CSRF_COOKIE = 'wyceny_csrf'
+// W produkcji (HTTPS) ma prefiks „__Host-” (etap 7a, ASVS 3.3.3) – przeglądarka przyjmuje je tylko z Secure.
+const CSRF_COOKIES = ['__Host-wyceny_csrf', 'wyceny_csrf']
 
 export function csrfToken(): string | null {
-  const m = document.cookie.split('; ').find((c) => c.startsWith(`${CSRF_COOKIE}=`))
-  return m ? decodeURIComponent(m.slice(CSRF_COOKIE.length + 1)) : null
+  for (const name of CSRF_COOKIES) {
+    const m = document.cookie.split('; ').find((c) => c.startsWith(`${name}=`))
+    if (m) return decodeURIComponent(m.slice(name.length + 1))
+  }
+  return null
 }
 
 /** Czy przeglądarka ma (prawdopodobnie) aktywną sesję. Ostatecznie decyduje serwer (401 → logowanie). */
@@ -16,7 +20,8 @@ export function isLoggedIn(): boolean {
 
 /** Czyści znacznik sesji po stronie przeglądarki (cookie sesji usuwa serwer przy wylogowaniu). */
 export function clearSession() {
-  document.cookie = `${CSRF_COOKIE}=; Max-Age=0; path=/`
+  document.cookie = 'wyceny_csrf=; Max-Age=0; path=/'
+  if (location.protocol === 'https:') document.cookie = '__Host-wyceny_csrf=; Max-Age=0; path=/; Secure'
 }
 
 /** Wylogowanie: sesja usuwana na serwerze, potem w przeglądarce. */
@@ -60,7 +65,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   const headers = authHeaders(method)
   if (opts.body !== undefined && !opts.form) headers['Content-Type'] = 'application/json'
   const r = await fetch(`/api${path}`, { method, headers, body, credentials: 'same-origin' })
-  if (r.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/logout')) {
+  if (r.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/logout') && !path.startsWith('/auth/mfa/verify')) {
     clearSession()
     window.location.href = '/login'
     throw new ApiError(401, 'Sesja wygasła')

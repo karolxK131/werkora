@@ -30,6 +30,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { api, isLoggedIn, logout, notifyError } from './api'
 import ForcePasswordChange from './components/ForcePasswordChange'
+import { ForceMfaSetup } from './components/Mfa'
+import { NoTenant } from './components/TenantData'
 import Assemblies from './pages/Assemblies'
 import Clients from './pages/Clients'
 import Dashboard from './pages/Dashboard'
@@ -122,6 +124,8 @@ function Shell() {
   const costs = useCanSeeCosts()
 
   if (me.data?.must_change_password) return <ForcePasswordChange email={me.data.email} />
+  if (me.data?.mfa_setup_required) return <ForceMfaSetup />
+  if (me.data && !me.data.tenant_id) return <NoTenant />
 
   return (
     <AppShell header={{ height: 56 }} navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="md">
