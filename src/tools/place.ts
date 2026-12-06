@@ -11,6 +11,7 @@ export function placeSymbolAt(symbolId: string, x: number, y: number, rotation =
   const s = st()
   if (!s.currentPage) return null
   const el = createSymbol(symbolId, s.currentPage, { x, y }, rotation)
+  el.scale = s.project.settings.symbolScale
   const name = getSymbol(symbolId)?.name ?? symbolId
   s.exec(`Wstaw: ${name}`, (d) => addElements(d, [el]))
   return el.id

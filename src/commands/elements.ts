@@ -1,9 +1,12 @@
 import type { Draft } from 'immer'
 import { apply, compose, rotate as rotM, translate, type Point } from '../geometry/matrix'
-import { MM_TO_PT, getSymbol, symbolPort } from '../symbols/library'
+import { getSymbol, symbolPort } from '../symbols/library'
+import { symbolMatrix } from '../geometry/symbolGeom'
+export { symbolMatrix } from '../geometry/symbolGeom'
 import { newId } from '../model/factory'
 import { isPointElement, type Element, type Id, type LineElement, type PageKey, type Project, type SymbolElement } from '../model/types'
 import { nextNumber, renumber } from '../numbering/numbering'
+import { pruneRooms, reassignAfterChange, reassignRooms } from './rooms'
 
 type D = Draft<Project>
 
@@ -47,10 +50,20 @@ export function addElements(d: D, els: Element[]) {
       if (n) (d.elements[el.id] as SymbolElement).number = n
     }
   }
+  reassignAfterChange(d, els.map((e) => d.elements[e.id] as Element))
 }
 
 export function deleteElements(d: D, ids: Id[]) {
   const set = new Set(ids)
+  const roomPages = new Set<PageKey>()
+  const roomIds: Id[] = []
+  for (const id of ids) {
+    const el = d.elements[id]
+    if (el?.type === 'room') {
+      roomPages.add(el.page)
+      roomIds.push(el.roomId)
+    }
+  }
   for (const id of ids) delete d.elements[id]
   d.order = d.order.filter((id) => !set.has(id))
   // połączenia tracą powiązanie z usuniętymi punktami, ale zachowują geometrię
@@ -59,7 +72,13 @@ export function deleteElements(d: D, ids: Id[]) {
     if (el.fromElementId && set.has(el.fromElementId)) delete el.fromElementId
     if (el.toElementId && set.has(el.toElementId)) delete el.toElementId
   }
+  if (roomPages.size) {
+    reassignRooms(d, { pages: roomPages, alsoManaged: roomIds })
+    pruneRooms(d, roomIds)
+  }
 }
+
+const touched = (d: D, ids: Id[]) => reassignAfterChange(d, ids.map((id) => d.elements[id] as Element | undefined))
 
 /** Punkt przyłączenia symbolu w przestrzeni strony. */
 export function symbolPortPoint(el: SymbolElement): Point {
@@ -68,11 +87,6 @@ export function symbolPortPoint(el: SymbolElement): Point {
   return apply(symbolMatrix(el), { x: px, y: py })
 }
 
-/** Macierz lokalne mm symbolu -> przestrzeń strony. */
-export function symbolMatrix(el: Pick<SymbolElement, 'x' | 'y' | 'rotation' | 'scale'>) {
-  const s = el.scale * MM_TO_PT
-  return compose(translate(el.x, el.y), rotM(el.rotation), [s, 0, 0, s, 0, 0])
-}
 
 /** Aktualizuje końce połączeń przyklejonych do podanych symboli. */
 export function syncConnections(d: D, symbolIds: Iterable<Id>) {
@@ -111,6 +125,7 @@ export function moveElements(d: D, ids: Id[], dx: number, dy: number) {
     }
   }
   syncConnections(d, ids)
+  touched(d, ids)
 }
 
 export function elementCenter(el: Element): Point {
@@ -146,6 +161,7 @@ export function rotateElements(d: D, ids: Id[], delta: number, pivot?: Point) {
     }
   }
   syncConnections(d, ids)
+  touched(d, ids)
 }
 
 export function setRotation(d: D, ids: Id[], angle: number) {
@@ -154,6 +170,7 @@ export function setRotation(d: D, ids: Id[], angle: number) {
     if (el && (el.type === 'symbol' || el.type === 'text') && !el.locked) el.rotation = normAngle(angle)
   }
   syncConnections(d, ids)
+  touched(d, ids)
 }
 
 export function setScale(d: D, ids: Id[], scale: number) {
@@ -163,6 +180,7 @@ export function setScale(d: D, ids: Id[], scale: number) {
     if (el?.type === 'symbol' && !el.locked) el.scale = s
   }
   syncConnections(d, ids)
+  touched(d, ids)
 }
 
 export function setPosition(d: D, id: Id, p: Point) {
@@ -238,4 +256,27 @@ export function updateElement<T extends Element>(d: D, id: Id, patch: Partial<T>
     if (v === undefined) delete el[k]
     else el[k] = v
   }
+  if (el.type === 'room' && 'points' in patch) touched(d, [id])
+}
+
+/**
+ * Przesuwa wierzchołek linii, pomiaru lub obrysu pomieszczenia.
+ * Koniec trasy / połączenia upuszczony na port symbolu zostaje do niego przyklejony; przeniesiony gdzie indziej – odklejony.
+ */
+export function moveVertex(d: D, id: Id, index: number, p: Point, symbolId?: Id) {
+  const el = d.elements[id]
+  if (!el || el.locked || !(el.type === 'line' || el.type === 'measure' || el.type === 'room')) return
+  if (index < 0 || index >= el.points.length) return
+  const cur = el.points[index]!
+  if (cur.x === p.x && cur.y === p.y && el.type !== 'line') return
+  el.points[index] = { x: p.x, y: p.y }
+  if (el.type === 'line' && el.kind !== 'auxiliary') {
+    const key = index === 0 ? 'fromElementId' : index === el.points.length - 1 ? 'toElementId' : null
+    if (key) {
+      if (symbolId && d.elements[symbolId]?.type === 'symbol') {
+        if (el[key] !== symbolId) el[key] = symbolId
+      } else if (el[key]) delete el[key]
+    }
+  }
+  if (el.type === 'room') touched(d, [id])
 }

@@ -12,6 +12,8 @@ export interface SelectionGeometry {
   scale?: Point
   /** środek obrotu/skali w przestrzeni strony */
   pivot?: Point
+  /** wierzchołki pojedynczej linii / pomiaru / obrysu (px ekranu) – do edycji kształtu */
+  vertices?: Point[]
 }
 
 export const HANDLE_OFFSET_PX = 26
@@ -48,6 +50,10 @@ export function selectionGeometry(s: EditorState, project: Project = s.project):
     // przy bardzo małym symbolu na ekranie uchwyt skali zasłaniałby symbol
     if (Math.hypot(o[2]!.x - o[0]!.x, o[2]!.y - o[0]!.y) > 24) geo.scale = o[2]
     geo.pivot = pivot
+  }
+  const one = els[0]
+  if (els.length === 1 && one && (one.type === 'line' || one.type === 'measure' || one.type === 'room') && !one.locked && !lockedLayers.has(one.layerId)) {
+    geo.vertices = one.points.map((p) => apply(m, p))
   }
   return geo
 }

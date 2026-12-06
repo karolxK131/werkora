@@ -15,8 +15,9 @@ npm run build      # wersja do dystrybucji w dist/ (statyczne pliki)
 3. Wybierz symbol w **Bibliotece** i klikaj na planie (R obraca wstawiany symbol, Esc kończy) albo przeciągnij symbol na plan.
 4. Zaznacz punkt i uzupełnij **właściwości**: numer, wysokość, obwód (np. O3), pomieszczenie, uwagi.
 5. Rysuj **trasy** (T) od punktu do punktu, **połączenia** (C) między dwoma symbolami, **linie pomocnicze** (L), **opisy** (O), **pomiary** (M, P).
-6. Wstaw **legendę**, sprawdź **Zestawienie** (prawy panel), wyeksportuj CSV/PDF.
-7. **Zapisz** (Ctrl+S) projekt `.planer`, zapisuj **wersje**, a na koniec **Eksport PDF** (Ctrl+Shift+E).
+6. Narysuj **obrysy pomieszczeń** (U): punkty w środku dostaną pomieszczenie automatycznie, a zestawienie pokaże powierzchnie. W ustawieniach projektu (Właściwości, nic nie zaznaczone) ustaw wysokość prowadzenia tras, zapas i naddatek – długości przewodów obejmą piony do puszek. Kształt linii i obrysu zmienisz, przeciągając wierzchołki.
+7. Wstaw **legendę**, sprawdź **Zestawienie** (prawy panel), wyeksportuj CSV/PDF.
+8. **Zapisz** (Ctrl+S) projekt `.planer`, zapisuj **wersje**, a na koniec **Eksport PDF** (Ctrl+Shift+E).
 
 Pełna lista skrótów: F1 w programie.
 

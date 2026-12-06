@@ -9,7 +9,8 @@ import { getSymbol, MM_TO_PT } from '../symbols/library'
 import { DEFAULT_STROKE_MM } from '../ui/SymbolGlyph'
 import { LEGEND, legendEntries, legendSize } from '../reports/legend'
 import { formatArea, formatLength, pageScale } from '../ui/units'
-import type { Element, Id, LegendElement, LineElement, MeasureElement, PageData, Project, SymbolElement, TextElement } from '../model/types'
+import type { Element, Id, LegendElement, LineElement, MeasureElement, PageData, Project, RoomElement, SymbolElement, TextElement } from '../model/types'
+import { roomLabel } from '../ui/roomStyle'
 import type { Report } from '../reports/summary'
 import { drawReportPages } from './reportPdf'
 import { PLANER_ATTACHMENT_NAME } from './planerFormat'
@@ -149,6 +150,14 @@ function drawMeasure(c: PageCanvas, el: MeasureElement, project: Project) {
   c.text(label, translate(at.x + 3, at.y - 3), { size: 7, color: COLOR, bold: true, halo: true })
 }
 
+function drawRoom(c: PageCanvas, el: RoomElement, project: Project) {
+  if (el.points.length < 3) return
+  const { name, area, at, color } = roomLabel(project, el)
+  c.path(polyD(el.points, true), [1, 0, 0, 1, 0, 0], { stroke: color, width: 0.8, dash: [5, 2] })
+  c.text(name, translate(at.x, at.y - 1), { size: 8, color, bold: true, anchor: 'middle', halo: true })
+  c.text(area, translate(at.x, at.y + 7), { size: 6, color, anchor: 'middle', halo: true })
+}
+
 function drawLegend(c: PageCanvas, el: LegendElement, project: Project) {
   const entries = legendEntries(project, el)
   const size = legendSize(entries, 1)
@@ -183,13 +192,16 @@ function drawLegend(c: PageCanvas, el: LegendElement, project: Project) {
 export function drawElements(pdfPage: PDFPage, page: PageData, project: Project, fonts: Fonts) {
   const c = new PageCanvas(pdfPage, pageToPdfUserMatrix(page.box, page.rotate), fonts)
   const visible = new Set(project.layers.filter((l) => l.visible).map((l) => l.id))
-  for (const id of project.order) {
+  // obrysy pomieszczeń pod pozostałymi elementami
+  const ids = [...project.order.filter((id) => project.elements[id]?.type === 'room'), ...project.order.filter((id) => project.elements[id]?.type !== 'room')]
+  for (const id of ids) {
     const el: Element | undefined = project.elements[id]
     if (!el || el.page !== page.key || !visible.has(el.layerId)) continue
     if (el.type === 'symbol') drawSymbol(c, el, project)
     else if (el.type === 'line') drawLine(c, el, project)
     else if (el.type === 'text') drawTextEl(c, el)
     else if (el.type === 'measure') drawMeasure(c, el, project)
+    else if (el.type === 'room') drawRoom(c, el, project)
     else drawLegend(c, el, project)
   }
 }

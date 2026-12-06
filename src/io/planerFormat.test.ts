@@ -5,6 +5,8 @@ import { packPlaner, unpackPlaner } from './planerFormat'
 import { sampleProject } from '../test/fixtures'
 import { sha256Hex } from './hash'
 import { migrateProject } from '../model/migrate'
+import { SCHEMA_VERSION } from '../model/types'
+import { DEFAULT_SETTINGS } from '../model/factory'
 
 async function contents() {
   const project = structuredClone(sampleProject())
@@ -49,9 +51,21 @@ describe('plik .planer', () => {
     delete raw.rooms
     raw.order = raw.order.slice(1).concat(['nie-istnieje'])
     const m = migrateProject(raw)
-    expect(m.schemaVersion).toBe(1)
+    expect(m.schemaVersion).toBe(SCHEMA_VERSION)
     expect(m.rooms).toEqual([])
     expect(new Set(m.order)).toEqual(new Set(Object.keys(p.elements)))
     expect(() => migrateProject({ ...raw, schemaVersion: 42 })).toThrow(/nowszej/)
+  })
+
+  it('migracja v1 -> v2: ustawienia projektu i warstwa pomieszczeń', () => {
+    const raw = JSON.parse(JSON.stringify(sampleProject()))
+    raw.schemaVersion = 1
+    delete raw.settings
+    raw.layers = raw.layers.filter((l: { id: string }) => l.id !== 'L-pomieszczenia')
+    const m = migrateProject(raw)
+    expect(m.settings).toEqual(DEFAULT_SETTINGS)
+    expect(m.layers.map((l) => l.id)).toContain('L-pomieszczenia')
+    const partial = migrateProject({ ...raw, settings: { routeHeightCm: 0 } })
+    expect(partial.settings).toMatchObject({ routeHeightCm: 0, endReserveCm: DEFAULT_SETTINGS.endReserveCm })
   })
 })

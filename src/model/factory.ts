@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION, type Layer, type NumberingSettings, type Project } from './types'
+import { SCHEMA_VERSION, type Layer, type NumberingSettings, type Project, type ProjectSettings } from './types'
 
 let counter = 0
 export function newId(prefix = 'e'): string {
@@ -14,7 +14,15 @@ export const DEFAULT_LAYERS: Layer[] = [
   { id: 'L-trasy', name: 'Trasy i połączenia', visible: true, locked: false },
   { id: 'L-pomocnicze', name: 'Pomocnicze', visible: true, locked: false },
   { id: 'L-opisy', name: 'Opisy i pomiary', visible: true, locked: false },
+  { id: 'L-pomieszczenia', name: 'Pomieszczenia', visible: true, locked: false },
 ]
+
+export const DEFAULT_SETTINGS: ProjectSettings = {
+  routeHeightCm: 250,
+  endReserveCm: 20,
+  cableWastePercent: 5,
+  symbolScale: 1,
+}
 
 export const DEFAULT_NUMBERING: NumberingSettings = {
   scope: 'project',
@@ -48,6 +56,7 @@ export function createProject(name = 'Nowy projekt'): Project {
     rooms: [],
     parameterSets: [],
     numbering: structuredClone(DEFAULT_NUMBERING),
+    settings: { ...DEFAULT_SETTINGS },
     versions: [],
   }
 }

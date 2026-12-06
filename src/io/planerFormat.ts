@@ -5,7 +5,7 @@ import { sha256Hex } from './hash'
 
 export const PLANER_FORMAT = 'planer-instalacji'
 export const PLANER_FORMAT_VERSION = 1
-export const APP_VERSION = '0.1.0'
+export const APP_VERSION = '0.2.0'
 /** nazwa załącznika z projektem w wyeksportowanym PDF */
 export const PLANER_ATTACHMENT_NAME = 'projekt.planer'
 

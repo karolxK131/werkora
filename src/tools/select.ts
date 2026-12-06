@@ -2,7 +2,8 @@ import { produce } from 'immer'
 import type { Point } from '../geometry/matrix'
 import { MM, snapToGrid } from '../geometry/snap'
 import { elementBounds, hitElement, normRect, rectContains, rectIntersects } from '../geometry/hit'
-import { moveElements, rotateElements, setScale } from '../commands/elements'
+import { moveVertex, moveElements, rotateElements, setScale } from '../commands/elements'
+import { snap } from './snapping'
 import { getEditorStore } from '../store/editor'
 import { transient } from '../store/transient'
 import { isPointElement, type Id, type Project } from '../model/types'
@@ -20,6 +21,7 @@ type Mode =
   | { kind: 'marquee'; start: Point; screenStart: Point; add: boolean }
   | { kind: 'rotate'; pivot: Point; startAngle: number; ids: Id[]; delta: number; base: number }
   | { kind: 'scale'; pivot: Point; startDist: number; ids: Id[]; base: number; scale: number }
+  | { kind: 'vertex'; id: Id; index: number; p: Point | null; symbolId?: Id; screen: Point }
 
 let mode: Mode = { kind: 'idle' }
 const st = () => getEditorStore().getState()
@@ -61,6 +63,11 @@ export const selectTool: Tool = {
     if (geo.scale && geo.pivot && Math.hypot(e.screen.x - geo.scale.x, e.screen.y - geo.scale.y) <= HANDLE_HIT_PX) {
       const el = s.project.elements[s.selection[0]!]
       mode = { kind: 'scale', pivot: geo.pivot, startDist: Math.hypot(e.page.x - geo.pivot.x, e.page.y - geo.pivot.y), ids: editableSelection(), base: el?.type === 'symbol' ? el.scale : 1, scale: 1 }
+      return
+    }
+    const vi = geo.vertices?.findIndex((v) => Math.hypot(e.screen.x - v.x, e.screen.y - v.y) <= HANDLE_HIT_PX) ?? -1
+    if (vi >= 0) {
+      mode = { kind: 'vertex', id: s.selection[0]!, index: vi, p: null, screen: e.screen }
       return
     }
     const hit = hitTest(e.page, e.view.zoom)
@@ -106,6 +113,16 @@ export const selectTool: Tool = {
         preview((d) => moveElements(d, ids, dx, dy))
         return
       }
+      case 'vertex': {
+        if (!mode.p && Math.hypot(e.screen.x - mode.screen.x, e.screen.y - mode.screen.y) < DRAG_THRESHOLD_PX) return
+        const r = snap(e.page, e.view.zoom, s.currentPage!, e.alt, new Set([mode.id]))
+        mode.p = r.p
+        mode.symbolId = r.symbolId
+        transient().set({ snapPoint: r.snapped === 'point' ? r.p : null })
+        const m = mode
+        preview((d) => moveVertex(d, m.id, m.index, r.p, r.symbolId))
+        return
+      }
       case 'marquee': {
         const r = normRect(mode.start, e.page)
         transient().set({ marquee: { ...r, crossing: e.screen.x < mode.screenStart.x } })
@@ -148,6 +165,18 @@ export const selectTool: Tool = {
       case 'scale':
         if (m.scale !== m.base) s.exec('Zmień rozmiar', (d) => setScale(d, m.ids, m.scale))
         return
+      case 'vertex': {
+        transient().set({ snapPoint: null })
+        if (m.p) {
+          const p = m.p
+          s.exec('Zmień kształt (wierzchołek)', (d) => moveVertex(d, m.id, m.index, p, m.symbolId))
+          return
+        }
+        // samo kliknięcie w uchwyt (bez przeciągania) działa jak zwykłe kliknięcie – np. w symbol pod końcem trasy
+        const hit = hitTest(e.page, e.view.zoom)
+        if (hit && hit !== m.id) s.select([hit], e.shift || e.ctrl ? 'toggle' : 'replace')
+        return
+      }
       case 'marquee': {
         if (Math.hypot(e.screen.x - m.screenStart.x, e.screen.y - m.screenStart.y) < DRAG_THRESHOLD_PX) return
         // od lewej do prawej: tylko elementy w całości w ramce; od prawej do lewej: przecinane (konwencja CAD)

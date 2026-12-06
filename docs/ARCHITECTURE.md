@@ -163,3 +163,11 @@ Zrealizowane zgodnie z architekturą powyżej. Odstępstwa i doprecyzowania:
 - **Ponowna edycja z PDF**: wyeksportowany PDF zawiera załącznik `projekt.planer`; otwarcie takiego PDF proponuje otwarcie projektu.
 - **Czcionka eksportu**: Liberation Sans (SIL OFL 1.1, metryki zgodne z Arial, którego używa edytor), osadzana w całości (patrz TECHNICAL_DEBT TD-01).
 - Moduły: `src/model` (typy, migracje), `geometry` (macierze, widok, przestrzeń PDF, trafienia, przyciąganie, pomiary), `commands`, `store` (edytor, historia, stan przejściowy), `pdf`, `symbols`, `numbering`, `reports` (zestawienia, CSV, legenda), `io` (format .planer, autozapis, eksport PDF), `tools` (zaznaczanie, wstawianie, linie, pomiary, kalibracja, opisy), `ui`.
+
+## 8. Etap 12 (v0.2.0) – pomieszczenia, piony, materiały
+
+- `model/types.ts`: `RoomElement` (obrys), `Room.heightCm`, `SymbolProps.roomManual`, `LineElement.routeHeightCm`, `ProjectSettings` (`routeHeightCm`, `endReserveCm`, `cableWastePercent`, `symbolScale`). Schemat v2, migracja w `model/migrate.ts`.
+- `commands/rooms.ts`: pomieszczenie dla symbolu (środek obrysu symbolu → punkt wstawienia → najbliższy obrys w tolerancji 12 pt; przy zagnieżdżeniu najmniejszy). `reassignRooms` wywoływane z `addElements`, `deleteElements`, `moveElements`, `rotateElements`, `setRotation`, `setScale`, `updateElement` (punkty obrysu) i `moveVertex`. Automat zarządza tylko pomieszczeniami, które mają obrys.
+- `geometry/symbolGeom.ts`: `symbolMatrix` wydzielone z komend (unika cyklu importów).
+- `reports/summary.ts`: `RouteRow.verticalM`, zapas = końce + ręczny, `RoomRow.areaM2`, `MaterialRow[]`.
+- Narzędzie `room` (`tools/room.ts`), widok `ui/RoomView.tsx` (obrysy pod pozostałymi elementami), panel `ui/RoomProps.tsx` (pomieszczenie + ustawienia projektu), uchwyty wierzchołków w `tools/handles.ts` / `tools/select.ts`.

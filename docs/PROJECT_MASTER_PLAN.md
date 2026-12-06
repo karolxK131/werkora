@@ -49,7 +49,7 @@ Wniosek: projekt startuje od zera, bez długu technicznego do spłacenia.
 
 ## 4. Etapy i harmonogram
 
-**Stan 2026-12-06:** etapy 1–11 zrealizowane w wersji MVP w jednym ciągu pracy (szybciej niż szacunek). Kolejny krok: test ręczny Karola na prawdziwych rzutach, poprawki, potem v1.x (desktop Tauri, piony przewodów, pomieszczenia z obrysem).
+**Stan 2026-12-06:** etapy 1–11 zrealizowane w wersji MVP (0.1.0). Etap 12 (0.2.0): pomieszczenia z obrysem i automatycznym przypisaniem, piony przewodów, zestawienie materiałów, skala symboli projektu, edycja wierzchołków. Kolejny krok: test ręczny Karola na prawdziwych rzutach, poprawki, potem v1.x (desktop Tauri, piony przewodów, pomieszczenia z obrysem).
 
 Szacunki w dniach pracy agenta, przy założeniu pracy ciągłej; każdy etap kończy się raportem i PR do przeglądu.
 

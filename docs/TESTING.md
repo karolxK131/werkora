@@ -21,6 +21,15 @@ npm run e2e:perf    # testy wydajności
 PW_CHROME_PATH=/usr/bin/google-chrome npm run e2e   # z lokalnie zainstalowanym Chrome
 ```
 
+## Wyniki (2026-12-06, v0.2.0 – etap 12)
+| Zestaw | Wynik |
+|---|---|
+| Vitest | 74/74 ✔ (nowe: `commands/rooms.test.ts`, piony/materiały w `summary.test.ts`, obrys w eksporcie PDF, migracja v1→v2) |
+| Playwright e2e | 32/32 ✔ (nowe: `e2e/rooms.spec.ts` – obrys i zestawienie, edycja wierzchołka z cofaniem, ustawienia projektu i skala symboli) |
+| Wydajność | 2/2 ✔ – pierwsza strona 50×A1 ~0,4 s; 2000 symboli: przesuwanie ~60 FPS, cofnięcie ~30 ms |
+
+Uwaga: test F1 czeka na atrybut `html[data-ready]` (skróty rejestrowane w efekcie Reacta) – wcześniej mógł nacisnąć klawisz przed rejestracją.
+
 ## Wyniki (2026-12-06, v0.1.0)
 | Zestaw | Wynik |
 |---|---|

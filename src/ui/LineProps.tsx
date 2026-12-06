@@ -21,6 +21,7 @@ export function LinePropsSection({ el }: { el: LineElement }) {
   const to = el.toElementId ? project.elements[el.toElementId] : undefined
   const scale = pageScale(project, el.page)
   const len = polylineLength(el.points)
+  const projectRouteHeight = project.settings.routeHeightCm
   return (
     <div className="props" data-testid="props-line">
       <div className="prop-head">{KINDS.find((k) => k.id === el.kind)?.label}</div>
@@ -46,7 +47,10 @@ export function LinePropsSection({ el }: { el: LineElement }) {
           <Row label="Przewód">
             <TextField value={el.cableType} list="dl-cables" placeholder="np. YDYp 3×2,5" testId="prop-line-cable" onCommit={(v) => up('Typ przewodu', { cableType: v || undefined })} />
           </Row>
-          <Row label="Zapas" hint="Zapas przewodu doliczany w zestawieniu (np. na podejścia do puszek)">
+          <Row label="Wys. trasy" hint="Wysokość prowadzenia tej trasy; puste = ustawienie projektu. Piony do punktów na końcach liczone są z różnicy wysokości.">
+            <NumField value={el.routeHeightCm} step={10} min={0} suffix="cm" placeholder={`${projectRouteHeight} (projekt)`} testId="prop-line-height" onCommit={(v) => up('Wysokość trasy', { routeHeightCm: v })} />
+          </Row>
+          <Row label="Zapas" hint="Dodatkowy zapas tej trasy, ponad zapas na końcach z ustawień projektu">
             <NumField value={el.reserveMm !== undefined ? el.reserveMm / 1000 : undefined} step={0.5} min={0} suffix="m" testId="prop-line-reserve" onCommit={(v) => up('Zapas przewodu', { reserveMm: v === undefined ? undefined : v * 1000 })} />
           </Row>
         </>

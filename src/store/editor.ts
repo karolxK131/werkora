@@ -9,7 +9,7 @@ import type { Id, PageKey, Project } from '../model/types'
 import { emptyHistory, execute, redo, undo, type History } from './history'
 import { sha256Hex } from '../io/hash'
 
-export type ToolId = 'select' | 'pan' | 'place' | 'line' | 'connection' | 'route' | 'text' | 'measure' | 'area' | 'calibrate'
+export type ToolId = 'select' | 'pan' | 'place' | 'line' | 'connection' | 'route' | 'text' | 'measure' | 'area' | 'calibrate' | 'room'
 
 export interface LoadedSource {
   bytes: Uint8Array

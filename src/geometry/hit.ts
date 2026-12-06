@@ -1,6 +1,8 @@
 import { apply, invert, type Point } from './matrix'
 import { getSymbol } from '../symbols/library'
-import { symbolMatrix } from '../commands/elements'
+import { symbolMatrix } from './symbolGeom'
+import { distToSegment, pointInPolygon, polygonCentroid } from './measure'
+export { distToSegment, pointInPolygon } from './measure'
 import type { Element, Project, SymbolElement } from '../model/types'
 import { legendEntries, legendSize } from '../reports/legend'
 
@@ -9,14 +11,6 @@ export interface Rect {
   y: number
   width: number
   height: number
-}
-
-export function distToSegment(p: Point, a: Point, b: Point): number {
-  const dx = b.x - a.x
-  const dy = b.y - a.y
-  const len2 = dx * dx + dy * dy
-  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2))
-  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
 }
 
 /** Narożniki prostokąta granic symbolu w przestrzeni strony. */
@@ -69,18 +63,13 @@ export function hitElement(el: Element, p: Point, tol: number, project?: Project
   }
   const pts = el.points
   for (let i = 0; i < pts.length - 1; i++) if (distToSegment(p, pts[i]!, pts[i + 1]!) <= tol + (el.type === 'line' ? el.style.width / 2 : 0)) return true
+  if (el.type === 'room' && pts.length > 2) {
+    // brzeg obrysu albo etykieta w środku (nazwa pomieszczenia)
+    const c = polygonCentroid(pts)
+    return distToSegment(p, pts[pts.length - 1]!, pts[0]!) <= tol || (Math.abs(p.x - c.x) <= 24 && Math.abs(p.y - c.y) <= 8)
+  }
   if (el.type === 'measure' && el.kind === 'area' && pts.length > 2) return distToSegment(p, pts[pts.length - 1]!, pts[0]!) <= tol || pointInPolygon(p, pts)
   return false
-}
-
-export function pointInPolygon(p: Point, poly: Point[]): boolean {
-  let inside = false
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i]!
-    const b = poly[j]!
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside
-  }
-  return inside
 }
 
 export function rectContains(outer: Rect, inner: Rect): boolean {

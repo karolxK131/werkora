@@ -1,6 +1,6 @@
 import type { Point } from '../geometry/matrix'
 
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 2
 
 export type Id = string
 /** `${sourceId}:${pageIndex}` */
@@ -65,6 +65,8 @@ export interface SymbolProps {
   supply?: string
   circuitId?: Id
   roomId?: Id
+  /** pomieszczenie wybrane ręcznie – automatyczne przypisanie z obrysów go nie zmienia */
+  roomManual?: boolean
   notes?: string
   parameterSetId?: Id
   custom: Record<string, string | number | boolean>
@@ -95,8 +97,10 @@ export interface LineElement extends ElementBase {
   circuitId?: Id
   cableType?: string
   label?: string
-  /** zapas przewodu w mm (do przyszłych zestawień) */
+  /** dodatkowy zapas przewodu w mm (ponad zapas na końcach z ustawień projektu) */
   reserveMm?: number
+  /** wysokość prowadzenia trasy w cm (pusta = z ustawień projektu) */
+  routeHeightCm?: number
 }
 
 export interface TextElement extends ElementBase {
@@ -128,7 +132,14 @@ export interface LegendElement extends ElementBase {
   scope: 'page' | 'project'
 }
 
-export type Element = SymbolElement | LineElement | TextElement | MeasureElement | LegendElement
+/** Obrys pomieszczenia na rzucie; dane pomieszczenia (nazwa, wysokość) w Project.rooms. */
+export interface RoomElement extends ElementBase {
+  type: 'room'
+  roomId: Id
+  points: Point[]
+}
+
+export type Element = SymbolElement | LineElement | TextElement | MeasureElement | LegendElement | RoomElement
 export type PointElement = SymbolElement | TextElement | LegendElement
 
 export function isPointElement(el: Element): el is PointElement {
@@ -146,6 +157,20 @@ export interface Circuit {
 export interface Room {
   id: Id
   name: string
+  /** wysokość pomieszczenia w cm (informacyjnie) */
+  heightCm?: number
+}
+
+/** Ustawienia projektu wpływające na zestawienia i nowe elementy. */
+export interface ProjectSettings {
+  /** domyślna wysokość prowadzenia tras w cm (np. 250 = pod stropem, 0 = w posadzce) */
+  routeHeightCm: number
+  /** zapas przewodu na każdym podłączonym końcu trasy, w cm */
+  endReserveCm: number
+  /** naddatek na odpad przy zamawianiu przewodów, w % */
+  cableWastePercent: number
+  /** skala nowych symboli (1 = rozmiar z biblioteki) */
+  symbolScale: number
 }
 
 export interface ParameterField {
@@ -198,5 +223,6 @@ export interface Project {
   rooms: Room[]
   parameterSets: ParameterSet[]
   numbering: NumberingSettings
+  settings: ProjectSettings
   versions: VersionMeta[]
 }
