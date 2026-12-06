@@ -124,13 +124,13 @@ Ostatnia aktualizacja: 2026-12-05 16:30 (przegląd końcowy etapu 1, czeka na te
 
 | ID | Zadanie | Status |
 |---|---|---|
-| E7-01 | Przegląd ASVS L2 | TESTING – 7a: SECURITY_ASVS.md (253 wymagania), poprawki z testami (path traversal – krytyczny, hasła > 72 B, cookie __Host-, bezczynność, sesje, defusedxml); otwarte częściowe opisane |
-| E7-02 | Rate limiting, limity rozmiaru, upload | TESTING – 7a (test_security.py) |
-| E7-03 | Nagłówki, `/docs` na produkcji | TESTING – 7a (test_security.py, skan ZAP) |
-| E7-04 | Funkcje RODO | TESTING – 7a: dziennik (a), klient (b), firma (c), konto (d), retencja (e); test_gdpr, test_tenant_deletion, test_retention |
+| E7-01 | Przegląd ASVS L2 | DONE – 7a: SECURITY_ASVS.md (253 wymagania), poprawki z testami (path traversal – krytyczny, hasła > 72 B, cookie __Host-, bezczynność, sesje, defusedxml); otwarte częściowe opisane |
+| E7-02 | Rate limiting, limity rozmiaru, upload | DONE – 7a (test_security.py) |
+| E7-03 | Nagłówki, `/docs` na produkcji | DONE – 7a (test_security.py, skan ZAP) |
+| E7-04 | Funkcje RODO | DONE – 7a: dziennik (a), klient (b), firma (c), konto (d), retencja (e); test_gdpr, test_tenant_deletion, test_retention |
 | E7-05 | Procedura incydentów, rejestr przetwarzania | TESTING – projekty w docs/legal/ do przeglądu prawnika; E7-05b (regulamin, polityka, akceptacja umowy) w 7b |
 | E7-06 | DAST i test penetracyjny | 7a: ZAP w CI (E7-06a) TESTING; 7b: staging + TLS (E7-06b), zewnętrzny pentest (E7-06c) TODO |
-| E7-07 | MFA (TOTP) dla wymaganych ról (ASVS 5.0 L2, 6.3.3) | TESTING – 7a (test_mfa.py, test wdrożenia z TOTP) |
+| E7-07 | MFA (TOTP) dla wymaganych ról (ASVS 5.0 L2, 6.3.3) | DONE – 7a (test_mfa.py, test wdrożenia z TOTP) |
 
 ## Etap 8 – Płatności i administracja SaaS
 
@@ -181,3 +181,4 @@ Raporty per piętro/pomieszczenie, edytor tekstów oferty, import wsadowy (M-19)
 | 2026-12-06 | etap 7 | plan STAGE_7_PLAN.md do akceptacji (J-1…J-7, podział 7a/7b); dodano E7-07 | decyzja Karola |
 | 2026-12-06 | etap 7 | plan zaakceptowany z J-1…J-7; start 7a | decyzja Karola |
 | 2026-12-06 | E7-01, E7-02, E7-03, E7-04, E7-05, E7-06a, E7-07 | → TESTING (7a); raport cząstkowy 7a; błąd krytyczny path traversal (od 0.1.0) poprawiony | testy SQLite/PG/PG+RLS+S3, e2e wdrożenia z TOTP, ZAP, CI |
+| 2026-12-06 | etap 7a | zaakceptowana, scalona do `main` (0.9.0); E7-01/02/03/04/05(projekty)/06a/07 → DONE w zakresie 7a | decyzja Karola |

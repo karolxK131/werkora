@@ -15,7 +15,7 @@ from .http_security import install_limits, install_security_headers
 from .observability import capture, configure_logging, init_sentry, install_request_logging
 from .routers import auth, library, materials, mfa, offers, projects, settings, tenant_data
 
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 log = logging.getLogger("wyceny")
 if cfg.app_env != "test":
     configure_logging(cfg.log_format)
