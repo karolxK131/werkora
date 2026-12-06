@@ -1,6 +1,6 @@
 # IMPLEMENTATION_STATUS – stan realizacji
 
-Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-06 00:50** (etap 5 zaakceptowany i scalony jako 0.7.0; 4b odłożony).
+Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-06 05:00** (etap 6a zaakceptowana i scalona jako 0.8.0; 6b czeka na konta i domenę; 4b odłożony).
 
 ## Stan etapów
 
@@ -12,9 +12,44 @@ Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-06 00:50** (et
 | 3. Multi-tenancy | **zakończony i zaakceptowany 2026-12-05** | scalony do `main` jako 0.4.0 (PR #3) |
 | 4. System użytkowników | plan zaakceptowany z U-1…U-6; **4a zaakceptowana 2026-12-05, scalona do `main` jako 0.5.0**; 4b odłożony decyzją Karola (wrócimy po domenie i DNS dla EmailLabs) | gałąź `etap-4` |
 | 5. Historia i niezmienność | plan zaakceptowany z H-1…H-6; **5a zaakceptowana 2026-12-05, scalona do `main` jako 0.6.0**; **5b zaakceptowana 2026-12-06 (blokada we wszystkich statusach po wysłaniu), scalona do `main` jako 0.7.0** | gałąź `etap-5`; E5-06 (VAT) czeka na księgowego |
-| 6. Infrastruktura produkcyjna | nie rozpoczęty | |
+| 6. Infrastruktura produkcyjna | plan zaakceptowany 2026-12-06 z I-1…I-6; **6a zaakceptowana 2026-12-06 08:51, scalona do `main` jako 0.8.0**; 6b czeka na konta dostawców i domenę | gałąź `etap-6` |
 | 7. Bezpieczeństwo i RODO | nie rozpoczęty | |
 | 8. Płatności i administracja SaaS | nie rozpoczęty | |
+
+## Raport cząstkowy etapu 6a (2026-12-06 05:00) – zaakceptowany 08:51
+
+**1. Co zrobiono (bez kont dostawców):**
+- **E6-01 Docker:** obraz aplikacji (frontend zbudowany w obrazie, użytkownik bez root, ok. 380 MB) i obraz
+  PostgreSQL 18 z WAL-G 3.0.10 (suma kontrolna sprawdzana przy budowie). `deploy/compose.prod.yml`: Caddy
+  (HTTPS Let's Encrypt, HSTS, nagłówki bezpieczeństwa, limit 25 MB), aplikacja, baza, kopie, strażnik kopii,
+  zadania migracji i odtworzenia. Konfiguracja tylko przez `.env` na serwerze (wzór bez sekretów); aplikacja
+  nie dostaje hasła właściciela schematu.
+- **E6-03a PITR:** archiwizacja WAL co ≤ 60 s, dzienna kopia pełna, retencja 14, szyfrowanie kopii (klucz
+  tylko u Ciebie i na serwerze), baza bez skonfigurowanej archiwizacji odmawia startu. Odtworzenie do punktu
+  w czasie wyłącznie do pustego katalogu (nie nadpisze żywej bazy). Kopia plików ofert do drugiego magazynu
+  bez nadpisywania. Procedura: BACKUP_AND_RECOVERY §4.
+- **E6-04a:** `/api/ready` (baza, schemat, magazyn), logi JSON z identyfikatorem żądania i bez parametrów
+  zapytań, Sentry włączane `SENTRY_DSN` – przed wysłaniem usuwane dane osobowe, treść żądań, SQL i zmienne.
+  Strażnik kopii alarmuje (sygnał „żyję” do zewnętrznego monitora), gdy WAL opóźnia się > 5 min albo kopia
+  pełna ma > 26 h.
+- **E6-05a:** `deploy/deploy.sh` – kopia przed migracją → migracja → nowa wersja → test gotowości i dymny →
+  przy błędzie automatyczny powrót. CI: job `deploy-e2e` (pełne wdrożenie, PITR, aktualizacja, wycofanie
+  zepsutego obrazu) i publikacja obrazów w prywatnym GHCR z `main`.
+
+**2. Testy:** SQLite 695/27 pominiętych, PostgreSQL 706/16, PostgreSQL+RLS+S3 707/15, frontend 23;
+wdrożenie end-to-end zielone lokalnie i w CI (commit `bf6c363`, wszystkie joby zielone). Odtworzenie do
+punktu w czasie: ok. 20 s na danych testowych, dane sprzed punktu kompletne, PDF identyczny co do bajtu.
+Silnik obliczeń i testy złote bez zmian (M-01 nietknięty).
+
+**3. Odstępstwa od planu:** Caddy sprawdza `/api/health` (proces i baza), a `/api/ready` (także magazyn)
+sprawdza skrypt wdrożenia – żeby chwilowa niedostępność magazynu nie odcinała całej aplikacji. Próg alarmu
+WAL 5 min (plan: alarm przed przekroczeniem RPO 15 min). Kryterium „błąd testowy trafia do Sentry” jest
+sprawdzone filtrem w testach; wysyłka do prawdziwego Sentry UE – w 6b po założeniu organizacji.
+
+**4. Co zostaje (6b, potrzebne od Ciebie):** konto OVHcloud (VPS w Polsce) i Hetzner (magazyn kopii),
+domena z dostępem do DNS, organizacja Sentry w regionie UE, adres/telefon do alertów. Potem: utwardzenie
+serwera i ocena TLS A (E6-02), staging (E6-05b), ćwiczenie odtworzenia na nowym serwerze z pomiarem RTO
+(E6-03b), alerty (E6-04b), procedury (E6-06). Bez zmian: E5-06 (VAT), 4b, E1-10b, E2-05.
 
 ## Raport z etapu 5 (2026-12-06 00:50) – część 5b, zaakceptowana 00:52
 

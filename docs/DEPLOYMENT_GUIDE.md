@@ -1,14 +1,16 @@
 # DEPLOYMENT_GUIDE – instalacja, aktualizacja, migracje, wycofanie
 
-Stan: etap 1 (gałąź `etap-1`), 2026-12-05. Opisuje to, co działa dziś, i wyraźnie oznacza, czego
-jeszcze brakuje. Wdrożenie produkcyjne (serwer, HTTPS, PITR) to etap 6.
+Stan: etap 6a (gałąź `etap-6`), 2026-12-06. Opisuje to, co działa dziś, i wyraźnie oznacza, czego
+jeszcze brakuje. Obrazy, compose produkcyjny, PITR i skrypt wdrożenia są gotowe i przetestowane w CI;
+serwer, domena, staging i alerty to etap 6b.
 
 ## 1. Zasada: migracje to osobny krok wdrożenia
 
 - Aplikacja (`uvicorn app.main:app`) **nigdy nie zmienia schematu bazy**. Przy starcie tylko sprawdza
   zgodność schematu z kodem (`SCHEMA_CHECK`): `strict` (domyślnie w produkcji) – odmowa startu przy
   niezgodności; `warn` (lokalnie) – ostrzeżenie w logu. `/api/health` zwraca 503, gdy baza jest
-  niedostępna albo schemat nieaktualny.
+  niedostępna albo schemat nieaktualny. `/api/ready` (od 6a) dodatkowo sprawdza magazyn plików ofert
+  i zwraca listę wyników (`db`, `schema`, `storage`) – używa go skrypt wdrożenia.
 - Schemat zmienia wyłącznie `python -m app.migrate`:
   - `--status` / `--check` (kod 3 = są migracje do wykonania) – bez zmian w bazie,
   - bez opcji: kopia (SQLite) → blokada → `alembic upgrade head` → sprawdzenie, że nic nie zostało.
@@ -107,20 +109,41 @@ python -m app.documents check                             # kod 0 = pliki zgodne
 Programista: `docker run -p 8333:8333 chrislusf/seaweedfs:4.56 server -s3 -s3.config=...` (jak w CI).
 Zmiana magazynu wymaga przeniesienia plików (klucze zostają te same).
 
-## 3. Wariant B – serwer z PostgreSQL (procedura docelowa, etap 6)
+## 3. Wariant B – serwer z Docker Compose (od etapu 6a)
 
-1. Kopia/punkt odtworzenia: potwierdź, że archiwizacja WAL działa i ostatnia kopia bazowa przeszła
-   weryfikację (BACKUP_AND_RECOVERY.md §3).
-2. `python -m app.migrate --check` na nowej wersji (kod 3 = migracje do wykonania).
-3. Zadanie migracji (jednorazowy kontener/job z nowym obrazem): `python -m app.migrate`.
-4. Wdrożenie nowej wersji aplikacji (z `SCHEMA_CHECK=strict` stara wersja nie wystartuje na
-   niezgodnym schemacie, nowa – nie wystartuje przed migracją).
-5. `/api/health` = 200, test dymny (logowanie, projekt, PDF).
-6. Wycofanie: poprzedni obraz aplikacji (migracje są wstecznie zgodne, §1). Gdy migracja uszkodziła
-   dane: PITR do chwili sprzed kroku 3.
+Pliki: `deploy/compose.prod.yml` (Caddy 2.10 z HTTPS, aplikacja, PostgreSQL 18 + WAL-G, kopie bazowe,
+strażnik kopii `ops`; zadania jednorazowe `migrate` i `restore` w profilu `tools`), `deploy/Caddyfile`,
+`deploy/env.example`, `deploy/deploy.sh`. Obrazy: `ghcr.io/karolxk131/wyceny` i `.../wyceny-db`,
+publikowane przez CI z `main` z tagami `X.Y.Z` i `sha-xxxxxxx`.
+
+**Pierwsza instalacja (6b, na serwerze z Dockerem):**
+1. `cd deploy && cp env.example .env && chmod 600 .env`, uzupełnij wartości (sekrety generowane na
+   serwerze; `WALG_LIBSODIUM_KEY` zapisz też poza serwerem – bez niego kopii nie da się odtworzyć).
+2. `docker login ghcr.io` (token tylko do odczytu pakietów).
+3. `WYCENY_VERSION=0.8.0 ./deploy.sh` – skrypt wykonuje kroki z „Aktualizacji” poniżej.
+4. Pierwszy właściciel i firma (pusta baza, D-07):
+   `docker compose -f compose.prod.yml --env-file .env run --rm migrate python -m app.seed --generate-password`
+   (hasło startowe wypisane raz; zmiana przy pierwszym logowaniu). Kolejne firmy: `python -m app.tenants`.
+
+**Aktualizacja (`./deploy.sh` z nową wersją):**
+1. Pobranie obrazów (`DEPLOY_SKIP_PULL=1` dla obrazów zbudowanych lokalnie).
+2. `python -m app.migrate --check` nowym obrazem; gdy są migracje (kod 3): **kopia bazowa WAL-G teraz**
+   (`pgbackup now`), potem `python -m app.migrate`.
+3. Nowa wersja aplikacji (`SCHEMA_ALLOW_NEWER=0`), oczekiwanie na `/api/ready` = 200 (`READY_TIMEOUT`),
+   test dymny, sprawdzenie, że wszystkie usługi działają.
+4. Przy błędzie: automatyczny powrót do poprzedniego obrazu. Jeśli migracja już się wykonała, stara
+   wersja startuje z `SCHEMA_ALLOW_NEWER=1` (migracje są wstecznie zgodne, §1). Gdy migracja uszkodziła
+   dane: PITR do chwili sprzed kroku 2 (BACKUP_AND_RECOVERY §4).
+
+Sprawdzone w CI (job `deploy-e2e`, `deploy/ci/e2e.sh`): pierwsze wdrożenie, test dymny przez Caddy,
+odtworzenie do punktu w czasie, aktualizacja do nowej wersji i automatyczne wycofanie celowo
+zepsutego obrazu.
 
 Produkcja startuje z **pustą** bazą PostgreSQL (D-07 b, MIGRATION_PLAN §0). `app.seed` w produkcji
 odmawia `--demo`, adresów `example.com` i stałego hasła.
+
+**Środowisko programisty:** zależności testowe w `backend/requirements-dev.txt`
+(`pip install -r requirements-dev.txt`); obraz produkcyjny instaluje tylko `requirements.txt`.
 
 ## 4. GitHub i wydania
 
@@ -158,9 +181,10 @@ albo kolejna sesja z odpowiednimi uprawnieniami. Stan 0.1.0 = commit `47f0388` n
 
 | Element | Zadanie |
 |---|---|
-| Obraz Docker aplikacji, Caddy z HTTPS | E6-01, E6-02 |
-| PostgreSQL z PITR (WAL), test odtworzenia | E6-03 (wymagania: BACKUP_AND_RECOVERY §3) |
-| Logi, monitoring, alerty | E6-04 |
+| Obraz Docker aplikacji, Caddy z HTTPS | gotowe w 6a (E6-01); serwer, domena, ocena TLS – E6-02 (6b) |
+| PostgreSQL z PITR (WAL), test odtworzenia | gotowe i przetestowane w CI (E6-03a); ćwiczenie na prawdziwych kopiach – E6-03b |
+| Logi, monitoring, alerty | logi JSON, `/api/ready`, Sentry (opcjonalnie) w 6a; alerty i Sentry UE – E6-04b |
+| Staging | E6-05b |
 | Limit prób logowania, sesje po stronie serwera | zrobione w 4a (E4-01, E4-03a) |
 | Wysyłka e-maili (EmailLabs), domena z SPF/DKIM/DMARC | E4-08 (4b) |
 | Wdrażanie firm (onboarding) | E3, E4-02 |

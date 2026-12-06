@@ -227,6 +227,38 @@ narzuty i warunki firmy z autorem i starą wartością, brak wpisu przy zapisie 
 niezmienność; `test_immutability.py` (3) – zmiana wszystkich ustawień i „zepsuty” silnik nie zmieniają
 wersji, sum ani PDF; powrót do wyceny + przywrócenie wersji odtwarza sumy oferty.
 
+## 12. Etap 6a – infrastruktura (2026-12-06, gałąź `etap-6`)
+
+| Wariant | Wynik |
+|---|---|
+| SQLite | 695 passed, 27 skipped (lokalnie i CI) |
+| PostgreSQL 18 (schemat z `create_all`) | 706 passed, 16 skipped |
+| PostgreSQL 18 + RLS + magazyn S3 (SeaweedFS, schemat z migracji) | 707 passed, 15 skipped |
+| Frontend (Vitest) | 23 passed (bez zmian w 6a) |
+| Wdrożenie end-to-end (`deploy/ci/e2e.sh`, lokalnie i job CI `deploy-e2e`, commit `bf6c363`) | zielone |
+
+Nowe: `test_observability.py` (11) – `/api/ready` 200 i 503 przy niedostępnym magazynie, identyfikator
+żądania (tylko bezpieczne znaki), log dostępu bez parametrów zapytania, filtr Sentry (brak e-maili, treści
+żądań, SQL, zmiennych lokalnych, okruszków), konfiguracja Sentry z wyłączonym zbieraniem danych, schemat
+nowszy niż kod (odmowa / `SCHEMA_ALLOW_NEWER`), kopia plików ofert (bez nadpisywania, weryfikacja SHA-256),
+ocena strażnika kopii, formaty logów.
+
+Wdrożenie end-to-end (obrazy zbudowane w CI, compose z Caddy, bazą z WAL-G i magazynem S3):
+1. pierwsze wdrożenie i założenie właściciela przez `app.seed --generate-password`;
+2. test dymny przez Caddy: logowanie, zmiana hasła, projekt, pozycja, oferta, ponowne pobranie PDF –
+   identyczne bajty;
+3. PITR: dane przed chwilą T → kopia bazowa → dane po T → „awaria” (usunięcie bazy) → odtworzenie do T
+   w ok. **20 s** (lokalnie): oba projekty sprzed T są, SHA-256 oferty zgodny, projektu spod T nie ma;
+   `app.documents check` zgłasza tylko pliki ofert wystawionych po T (oczekiwane – pliki są w magazynie,
+   rekordów już nie);
+4. aktualizacja do nowej wersji obrazu;
+5. celowo zepsuty obraz → test gotowości nie przechodzi → automatyczny powrót do poprzedniej wersji,
+   aplikacja odpowiada.
+
+Nie testowano w 6a (czeka na 6b): prawdziwy serwer i certyfikat Let's Encrypt (ocena TLS), wysyłka
+zdarzenia do prawdziwego Sentry UE, kopie w Hetzner z blokadą obiektów, odtworzenie na nowej maszynie
+z pomiarem RTO, alerty.
+
 ## 4. Czego nie testowano
 
 - Uruchomienia nowego `start.bat` na Windows – czeka na test Karola (paczka `wyceny-etap1-aktualizacja.zip`; uwaga: paczka sprzed przeglądu końcowego, nowa paczka po akceptacji zmian).

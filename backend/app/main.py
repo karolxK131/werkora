@@ -10,16 +10,25 @@ from sqlalchemy.exc import IntegrityError
 from .config import settings as cfg
 from .db import engine
 from .immutability import LockedError
+from .observability import capture, configure_logging, init_sentry, install_request_logging
 from .routers import auth, library, materials, offers, projects, settings
 
+VERSION = "0.8.0"
 log = logging.getLogger("wyceny")
+if cfg.app_env != "test":
+    configure_logging(cfg.log_format)
+if init_sentry(cfg.sentry_dsn, cfg.sentry_environment, f"wyceny@{VERSION}"):
+    log.info("Monitoring błędów włączony (Sentry, środowisko %s)", cfg.sentry_environment)
 
 def check_schema() -> str:
     """Zgodność schematu bazy z kodem. Aplikacja nie migruje – robi to `python -m app.migrate`."""
-    from .migrate import status
+    from .migrate import NewerSchemaError, status
 
     try:
         st = status()
+    except NewerSchemaError as e:
+        log.warning("%s", e)
+        return "newer"
     except Exception as e:  # noqa: BLE001
         log.error("Nie można sprawdzić schematu bazy: %s", e)
         return "error"
@@ -32,7 +41,10 @@ def check_schema() -> str:
 async def lifespan(_: FastAPI):
     if cfg.schema_check != "off":
         state = check_schema()
-        if state in ("outdated", "error"):
+        if state == "newer" and cfg.schema_allow_newer:
+            log.warning("Schemat bazy jest NOWSZY niż ta wersja programu – start dozwolony (SCHEMA_ALLOW_NEWER=1, "
+                        "wycofanie wdrożenia). Wróć do właściwej wersji jak najszybciej.")
+        elif state in ("outdated", "error", "newer"):
             msg = ("Schemat bazy nie odpowiada wersji programu. Uruchom: python -m app.migrate "
                    "(lokalnie robi to start.bat).")
             if cfg.schema_check == "strict":
@@ -58,7 +70,7 @@ def check_rls() -> None:
     log.warning(msg)
 
 
-app = FastAPI(title="Wyceny Elektryczne API", version="0.7.0", lifespan=lifespan,
+app = FastAPI(title="Wyceny Elektryczne API", version=VERSION, lifespan=lifespan,
               description="System wycen i ofertowania prac elektrycznych. Dokumentacja silnika: docs/SILNIK.md")
 
 app.add_middleware(CORSMiddleware, allow_origins=list(cfg.cors_origins), allow_credentials=True,
@@ -98,7 +110,8 @@ async def integrity_error(_: Request, exc: IntegrityError):
 
 @app.exception_handler(Exception)
 async def unhandled(_: Request, exc: Exception):
-    log.exception("Nieobsłużony błąd: %s", exc)
+    log.exception("Nieobsłużony błąd: %s", type(exc).__name__)
+    capture(exc)
     return JSONResponse(status_code=500, content={"detail": "Błąd serwera – szczegóły w logach. Dane nie zostały "
                                                             "zmienione."})
 
@@ -123,13 +136,13 @@ async def employee_view(request: Request, call_next):
     return JSONResponse(status_code=response.status_code, content=data, headers=headers)
 
 
+install_request_logging(app)
+
 for r in (auth.router, auth.session_router, auth.tenant_router, settings.router, materials.router, library.router, projects.router, offers.router):
     app.include_router(r)
 
 
-@app.get("/api/health")
-def health():
-    """Dostępność aplikacji i bazy (bez szczegółów wersji – endpoint bez logowania)."""
+def _db_and_schema() -> tuple[bool, str, bool]:
     try:
         with engine.connect() as conn:
             conn.exec_driver_sql("SELECT 1")
@@ -137,8 +150,31 @@ def health():
     except Exception:  # noqa: BLE001
         db_ok = False
     schema = check_schema() if db_ok else "error"
-    ok = db_ok and schema in ("current", "unmanaged")
+    schema_ok = schema in ("current", "unmanaged") or (schema == "newer" and cfg.schema_allow_newer)
+    return db_ok, schema, db_ok and schema_ok
+
+
+@app.get("/api/health")
+def health():
+    """Dostępność aplikacji i bazy (bez szczegółów wersji – endpoint bez logowania)."""
+    db_ok, schema, ok = _db_and_schema()
     return JSONResponse(status_code=200 if ok else 503, content={"ok": ok, "db": db_ok, "schema": schema})
+
+
+@app.get("/api/ready")
+def ready():
+    """Gotowość do obsługi ruchu (E6-04a): baza, schemat i magazyn dokumentów. Używane przez Caddy i wdrożenie."""
+    from .storage import get_storage
+
+    db_ok, schema, ok = _db_and_schema()
+    try:
+        storage_ok = get_storage().ping()
+    except Exception as e:  # noqa: BLE001
+        log.error("Magazyn dokumentów niedostępny: %s", type(e).__name__)
+        storage_ok = False
+    ok = ok and storage_ok
+    return JSONResponse(status_code=200 if ok else 503,
+                        content={"ok": ok, "db": db_ok, "schema": schema, "storage": storage_ok})
 
 
 # Serwowanie zbudowanego frontendu (produkcja: jeden proces)
