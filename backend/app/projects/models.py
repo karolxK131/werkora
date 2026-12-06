@@ -1,4 +1,4 @@
-"""Projekty – minimum dla czasu projektowego (DATABASE_SCHEMA.md §7). Zadania i koszty – etapy 6 i 7.
+"""Projekty – minimum dla czasu projektowego (DATABASE_SCHEMA.md §7). Zadania – etap 6a, koszty – etap 7.
 
 Czas rzeczywisty projektu jest wyliczany z `time_allocations` (podział dnia karty), nie przechowywany.
 """
@@ -62,3 +62,40 @@ class ProjectMember(CompanyMixin, Base):
     project: Mapped[Project] = relationship(back_populates="members")
 
     __table_args__ = (UniqueConstraint("project_id", "employee_id", name="uq_project_members"),)
+
+
+TASK_STATUSES = ("todo", "in_progress", "review", "done", "cancelled")
+OPEN_TASK_STATUSES = ("todo", "in_progress", "review")
+TASK_PRIORITIES = ("low", "normal", "high", "urgent")
+
+
+class Task(CompanyMixin, TimestampMixin, Base):
+    """Zadanie w projekcie (etap 6a). Historia zmian – w audit_log (entity='task')."""
+
+    __tablename__ = "tasks"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    project_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(Text)
+    due_date: Mapped[date | None] = mapped_column(Date)
+    priority: Mapped[str] = mapped_column(String(8), default="normal")
+    status: Mapped[str] = mapped_column(String(12), default="todo")
+    assignee_employee_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("employees.id", ondelete="SET NULL"), index=True)
+    created_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+    completed_at: Mapped[datetime | None] = mapped_column(TS)
+
+    __table_args__ = (
+        CheckConstraint("status IN ('todo', 'in_progress', 'review', 'done', 'cancelled')", name="ck_tasks_status"),
+        CheckConstraint("priority IN ('low', 'normal', 'high', 'urgent')", name="ck_tasks_priority"),
+    )
+
+
+class TaskComment(CompanyMixin, Base):
+    __tablename__ = "task_comments"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    task_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("tasks.id", ondelete="CASCADE"), index=True)
+    author_user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"))
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(TS, default=now)
+    edited_at: Mapped[datetime | None] = mapped_column(TS)
