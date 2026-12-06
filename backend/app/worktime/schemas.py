@@ -72,6 +72,7 @@ class DayOut(BaseModel):
     night_minutes: int
     overtime_minutes: int = 0
     comment: str | None
+    leave_request_id: int | None = None
 
 
 class CalendarDay(BaseModel):
