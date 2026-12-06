@@ -146,6 +146,12 @@ export default function Month() {
             )}
           </Card>
 
+          {!s.locked && (s.missing_rates ?? []).length > 0 && (
+            <Alert color="red" variant="light">
+              Brak kursu waluty: {s.missing_rates!.join(', ')}. Pobierz kursy NBP albo wpisz kurs ręczny (Koszty
+              pracy), potem zablokuj miesiąc.
+            </Alert>
+          )}
           {!s.locked && s.blockers.length > 0 && (
             <Card withBorder>
               <Text fw={600} mb="xs">

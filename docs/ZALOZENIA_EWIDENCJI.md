@@ -66,3 +66,19 @@ Reguły ewidencji są w `backend/app/worktime/records.py` (wersja `2026.1`), blo
 | B3 | Blokada tworzy ewidencję każdego pracownika z umową w tym miesiącu. Ewidencję potwierdzają kadry (szef, administrator, księgowość). Pracownik widzi i pobiera tylko swoje potwierdzone ewidencje. | | |
 | B4 | Odblokowanie wymaga powodu, który zostaje w historii miesiąca. Ewidencje stają się nieaktualne, a ponowna blokada tworzy ich nową wersję. | | |
 | R1 | Przypomnienia są w aplikacji, na ekranie startowym, bez e-maili (D-04). Pracownik dostaje przypomnienie o niewysłanej lub zwróconej karcie za ostatnie 4 tygodnie. Przełożony: karty czekające na zatwierdzenie ponad 2 dni i wnioski urlopowe. Administrator i szef: niezablokowany poprzedni miesiąc. Kadry: ewidencje do potwierdzenia. | | |
+
+## Waluty i koszty pracy (etap 7)
+
+Sprawdza: **szef** (tylko on widzi stawki i kwoty, D-06). Obliczenia są w `backend/app/costs/calc.py` (wersja `2026.1`), kursy w `backend/app/currency/rates.py`.
+
+| Nr | Założenie | Przykład | Decyzja |
+|---|---|---|---|
+| K1 | Pensja miesięczna: koszt godziny = stawka kosztu ustawiona przez pracodawcę (D-05). Gdy jej brak: pensja / wymiar godzin miesiąca przy pełnym etacie („stawka domyślna”, oznaczona w raporcie). Różnica między pensją a sumą godzin × stawka to „koszt nieprzypisany” (może być ujemna). | 8000 zł, listopad 160 h → 50 zł/h; 150 h w projektach → 7500 zł w projektach, 500 zł nieprzypisane | |
+| K2 | Zmiana pensji w trakcie miesiąca: kwota proporcjonalnie do dni kalendarzowych obowiązywania. | | |
+| K3 | Stawka dzienna: za każdy dzień z godzinami pracy, w dniu dzielona proporcjonalnie do minut projektów. | | |
+| K4 | Czas pracy nierozdzielony na projekty liczymy po tej samej stawce jako „bez projektu”. | | |
+| K5 | Składnik stały: proporcjonalnie do dni obowiązywania. Jednorazowy: w miesiącu daty obowiązywania. Oba bez przypisania do projektu. | | |
+| K6 | Kurs: średni NBP (tabela A, a gdy waluty tam nie ma, tabela B) z ostatniego dnia z tabelą do końca miesiąca włącznie. Gdy NBP nie ma kursu, używamy kursu ręcznego firmy. Dla bieżącego miesiąca raport jest szacunkiem po dzisiejszym kursie. | listopad 2026 → tabela z 30.11 | |
+| K7 | Kursy NBP pobieramy na żądanie (przy raporcie albo przyciskiem), bez zadań w tle. Gdy brak kursu przy blokadzie miesiąca, blokada się nie uda, aż ktoś pobierze kurs albo wpisze go ręcznie. | | |
+| K8 | Przy blokadzie miesiąca koszty są zamrażane razem z kursem. Zmiana stawek lub kursów potem ich nie zmienia. Odblokowanie oznacza je jako nieaktualne, a ponowna blokada liczy je od nowa. | | |
+| K9 | Koszt pracodawcy (narzut z warunków zatrudnienia) liczymy w PLN od kwoty po przeliczeniu. System nie liczy listy płac ani składek. | 7480 zł × 1,20 = 8976 zł | |

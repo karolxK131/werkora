@@ -20,6 +20,7 @@ import {
   IconClipboardCheck,
   IconChecklist,
   IconClockHour4,
+  IconCoin,
   IconHome,
   IconId,
   IconLogout,
@@ -52,6 +53,7 @@ const TimesheetReview = lazy(() => import('./pages/TimesheetReview'))
 const Leave = lazy(() => import('./pages/Leave'))
 const LeaveManage = lazy(() => import('./pages/LeaveManage'))
 const Projects = lazy(() => import('./pages/Projects'))
+const Costs = lazy(() => import('./pages/Costs'))
 const Month = lazy(() => import('./pages/Month'))
 const RecordView = lazy(() => import('./pages/Month').then((m) => ({ default: m.RecordView })))
 const ProjectDetail = lazy(() => import('./pages/Projects').then((m) => ({ default: m.ProjectDetail })))
@@ -66,6 +68,7 @@ const NAV: NavItem[] = [
   { to: '/urlopy-kadry', label: 'Urlopy – decyzje', icon: IconClipboardCheck, perm: ['leave.approve', 'leave.record'] },
   { to: '/projekty', label: 'Projekty', icon: IconBriefcase },
   { to: '/miesiac', label: 'Miesiąc i ewidencja', icon: IconCalendarStats, perm: 'records.confirm' },
+  { to: '/koszty', label: 'Koszty pracy', icon: IconCoin, perm: 'cost.view' },
   { to: '/pracownicy', label: 'Pracownicy', icon: IconId },
   { to: '/organizacja', label: 'Organizacja', icon: IconSitemap, perm: 'employee.manage' },
   { to: '/uzytkownicy', label: 'Użytkownicy', icon: IconUsers, perm: 'user.manage' },
@@ -159,6 +162,8 @@ function Shell() {
           {can(me, 'records.confirm') && <Route path="/miesiac" element={<Month />} />}
           {can(me, 'records.confirm') && <Route path="/miesiac/:month" element={<Month />} />}
           {can(me, 'records.confirm') && <Route path="/ewidencja/:id" element={<RecordView />} />}
+          {can(me, 'cost.view') && <Route path="/koszty" element={<Costs />} />}
+          {can(me, 'cost.view') && <Route path="/koszty/:month" element={<Costs />} />}
           <Route path="/pracownicy" element={<Employees />} />
           <Route path="/pracownicy/:id" element={<EmployeeDetail />} />
           {can(me, 'employee.manage') && <Route path="/organizacja" element={<Organization />} />}

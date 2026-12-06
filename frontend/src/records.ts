@@ -72,6 +72,7 @@ export type MonthStatus = {
   locked: boolean
   past: boolean
   can_lock: boolean
+  missing_rates?: string[]
   lock: { locked_at: string; locked_by: string | null } | null
   history: {
     locked_at: string
