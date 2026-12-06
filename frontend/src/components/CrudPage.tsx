@@ -1,9 +1,10 @@
-import { Button, Card, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { Button, Card, Group, Modal, NumberInput, Select, Stack, Switch, Table, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { IconPlus } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useState } from 'react'
 import { useCanEdit } from '../App'
 import { api, notifyError, notifyOk } from '../api'
+import { MoreOptions } from './MoreOptions'
 
 export type Field = {
   key: string
@@ -12,6 +13,8 @@ export type Field = {
   options?: string[]
   list?: boolean
   render?: (row: any) => ReactNode
+  /** rzadziej używane pole – w formularzu pod „Więcej” */
+  more?: boolean
 }
 
 /** Prosta, wielokrotnie używana strona listy z edycją w oknie (klienci, dostawcy). */
@@ -22,6 +25,16 @@ export function CrudPage({ title, endpoint, fields, empty, intro, canDelete, ext
   const { data = [] } = useQuery({ queryKey: [endpoint.slice(1)], queryFn: () => api(endpoint) })
   const [edit, setEdit] = useState<any | null>(null)
   const rows = data.filter((r: any) => !q || JSON.stringify(r).toLowerCase().includes(q.toLowerCase()))
+
+  // Formularz w jednej kolumnie; pola oznaczone `more` są pod „Więcej”
+  const input = (f: Field) => {
+    const set = (v: any) => setEdit({ ...edit, [f.key]: v })
+    if (f.type === 'select') return <Select key={f.key} label={f.label} data={f.options || []} value={edit[f.key]} onChange={set} disabled={!canEdit} />
+    if (f.type === 'number') return <NumberInput key={f.key} label={f.label} decimalSeparator="," value={Number(edit[f.key] || 0)} onChange={set} disabled={!canEdit} />
+    if (f.type === 'switch') return <Switch key={f.key} label={f.label} checked={!!edit[f.key]} onChange={(e) => set(e.currentTarget.checked)} disabled={!canEdit} />
+    if (f.type === 'textarea') return <Textarea key={f.key} label={f.label} autosize minRows={2} value={edit[f.key] || ''} onChange={(e) => set(e.currentTarget.value)} disabled={!canEdit} />
+    return <TextInput key={f.key} label={f.label} value={edit[f.key] || ''} onChange={(e) => set(e.currentTarget.value)} disabled={!canEdit} />
+  }
 
   async function save() {
     try {
@@ -55,7 +68,7 @@ export function CrudPage({ title, endpoint, fields, empty, intro, canDelete, ext
       <Card withBorder>
         <TextInput placeholder="Szukaj" mb="sm" value={q} onChange={(e) => setQ(e.currentTarget.value)} />
         <div className="table-scroll">
-          <Table highlightOnHover striped>
+          <Table highlightOnHover>
             <Table.Thead>
               <Table.Tr>
                 {fields
@@ -79,25 +92,11 @@ export function CrudPage({ title, endpoint, fields, empty, intro, canDelete, ext
           </Table>
         </div>
       </Card>
-      <Modal opened={!!edit} onClose={() => setEdit(null)} title={edit?.id ? 'Edycja' : 'Nowy wpis'} size="lg">
+      <Modal opened={!!edit} onClose={() => setEdit(null)} title={edit?.id ? 'Edycja' : 'Nowy wpis'} size="md">
         {edit && (
           <Stack>
-            <SimpleGrid cols={{ base: 1, sm: 2 }}>
-              {fields
-                .filter((f) => f.type !== 'textarea')
-                .map((f) => {
-                  const set = (v: any) => setEdit({ ...edit, [f.key]: v })
-                  if (f.type === 'select') return <Select key={f.key} label={f.label} data={f.options || []} value={edit[f.key]} onChange={set} disabled={!canEdit} />
-                  if (f.type === 'number') return <NumberInput key={f.key} label={f.label} decimalSeparator="," value={Number(edit[f.key] || 0)} onChange={set} disabled={!canEdit} />
-                  if (f.type === 'switch') return <Switch key={f.key} label={f.label} checked={!!edit[f.key]} onChange={(e) => set(e.currentTarget.checked)} disabled={!canEdit} mt="lg" />
-                  return <TextInput key={f.key} label={f.label} value={edit[f.key] || ''} onChange={(e) => set(e.currentTarget.value)} disabled={!canEdit} />
-                })}
-            </SimpleGrid>
-            {fields
-              .filter((f) => f.type === 'textarea')
-              .map((f) => (
-                <Textarea key={f.key} label={f.label} autosize minRows={2} value={edit[f.key] || ''} onChange={(e) => setEdit({ ...edit, [f.key]: e.currentTarget.value })} disabled={!canEdit} />
-              ))}
+            {fields.filter((f) => !f.more).map(input)}
+            {fields.some((f) => f.more) && <MoreOptions>{fields.filter((f) => f.more).map(input)}</MoreOptions>}
             {edit.id && extra && extra(edit, () => setEdit(null))}
             {canEdit && (
               <Group justify="space-between">

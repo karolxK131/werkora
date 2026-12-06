@@ -1,8 +1,9 @@
-import { Alert, Badge, Button, Card, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Table, Tabs, Text, TextInput, Title } from '@mantine/core'
+import { Alert, Badge, Button, Card, Group, Modal, NumberInput, Select, Stack, Table, Tabs, Text, TextInput, Title } from '@mantine/core'
 import { IconPlus } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useCanEdit, useCanSeeCosts } from '../App'
+import { MoreOptions } from '../components/MoreOptions'
 import { api, notifyError, notifyOk } from '../api'
 import { EditableText } from '../components/Editable'
 import { useAppConfig } from '../appConfig'
@@ -44,7 +45,7 @@ function Norms() {
         )}
       </Group>
       <div className="table-scroll">
-        <Table striped>
+        <Table>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Kod</Table.Th>
@@ -96,12 +97,12 @@ function Norms() {
         <Stack>
           <TextInput label="Kod" value={f.code} onChange={(e) => setF({ ...f, code: e.currentTarget.value })} />
           <TextInput label="Nazwa" value={f.name} onChange={(e) => setF({ ...f, name: e.currentTarget.value })} />
-          <SimpleGrid cols={2}>
+          <Select label="Jednostka" data={['szt', 'm', 'm²', 'kpl', 'h', 'pkt', 'pomieszczenie']} value={f.unit} onChange={(v) => setF({ ...f, unit: v })} searchable />
+          <NumberInput label="Czas standardowy [h]" decimalSeparator="," step={0.05} value={f.norm_hours} onChange={(v) => setF({ ...f, norm_hours: v })} />
+          <Select label="Rodzaj pracy" data={tradeNames} value={f.trade_name} onChange={(v) => setF({ ...f, trade_name: v })} />
+          <MoreOptions>
             <TextInput label="Kategoria" value={f.category} onChange={(e) => setF({ ...f, category: e.currentTarget.value })} />
-            <Select label="Jednostka" data={['szt', 'm', 'm²', 'kpl', 'h', 'pkt', 'pomieszczenie']} value={f.unit} onChange={(v) => setF({ ...f, unit: v })} searchable />
-            <NumberInput label="Czas standardowy [h]" decimalSeparator="," step={0.05} value={f.norm_hours} onChange={(v) => setF({ ...f, norm_hours: v })} />
-            <Select label="Rodzaj pracy" data={tradeNames} value={f.trade_name} onChange={(v) => setF({ ...f, trade_name: v })} />
-          </SimpleGrid>
+          </MoreOptions>
           <Button
             disabled={!f.code || !f.name}
             onClick={async () => {
@@ -134,7 +135,7 @@ function Trades() {
       <Text size="sm" c="dimmed">
         Stawki godzinowe są osobne dla każdego rynku i nie są przenoszone między krajami. Zmiana stawki dotyczy nowych pozycji (lub „Aktualizuj ceny z bazy” w projekcie).
       </Text>
-      <Table striped w="auto">
+      <Table w="auto">
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Rodzaj pracy</Table.Th>
@@ -226,7 +227,7 @@ function Factors() {
       <Text size="sm" c="dimmed">
         Poziom trudności (jeden na pozycję) i warunki wykonania (można łączyć – mnożą się). Nowe projekty kopiują te wartości; zmiana tutaj nie zmienia istniejących wycen.
       </Text>
-      <Table striped w="auto">
+      <Table w="auto">
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Kod</Table.Th>

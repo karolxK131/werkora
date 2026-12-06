@@ -166,7 +166,7 @@ function MaterialDrawer({ id, opened, onClose }: { id: number | null; opened: bo
               </Card>
             )}
             <Title order={5}>Historia cen</Title>
-            <Table striped>
+            <Table>
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>Data</Table.Th>
@@ -307,7 +307,7 @@ export default function Materials() {
           {data?.total ?? 0} pozycji.{costs && ' Ceny są przypisane do produktu, dostawcy i waluty; każda zmiana ceny trafia do historii.'}
         </Text>
         <div className="table-scroll">
-          <Table highlightOnHover striped>
+          <Table highlightOnHover>
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>Kod</Table.Th>

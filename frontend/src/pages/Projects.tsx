@@ -7,7 +7,6 @@ import {
   NumberInput,
   SegmentedControl,
   Select,
-  SimpleGrid,
   Stack,
   Switch,
   Table,
@@ -22,6 +21,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useCanEdit, useCanSeeCosts } from '../App'
 import { STATUS, api, fmtDate, fmtMoney, notifyError } from '../api'
+import { MoreOptions } from '../components/MoreOptions'
 
 export function NewProjectModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const nav = useNavigate()
@@ -61,10 +61,10 @@ export function NewProjectModal({ opened, onClose }: { opened: boolean; onClose:
   }
 
   return (
-    <Modal opened={opened} onClose={onClose} title="Nowa wycena" size="lg">
+    <Modal opened={opened} onClose={onClose} title="Nowa wycena" size="md">
       <Stack>
         <TextInput label="Nazwa projektu" required value={f.name} onChange={(e) => set('name', e.currentTarget.value)} />
-        <Group grow align="flex-end">
+        <Stack gap={6}>
           {!newClient ? (
             <Select
               label="Klient"
@@ -77,24 +77,14 @@ export function NewProjectModal({ opened, onClose }: { opened: boolean; onClose:
           ) : (
             <TextInput label="Nazwa nowego klienta" required value={client.name} onChange={(e) => setClient({ ...client, name: e.currentTarget.value })} />
           )}
-          <Switch label="Nowy klient" checked={newClient} onChange={(e) => setNewClient(e.currentTarget.checked)} mb={8} />
-        </Group>
+          <Switch label="Nowy klient" size="sm" checked={newClient} onChange={(e) => setNewClient(e.currentTarget.checked)} />
+        </Stack>
         {newClient && (
-          <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <TextInput label="Osoba kontaktowa" value={client.contact_person} onChange={(e) => setClient({ ...client, contact_person: e.currentTarget.value })} />
+          <>
             <TextInput label="Telefon" value={client.phone} onChange={(e) => setClient({ ...client, phone: e.currentTarget.value })} />
             <TextInput label="E-mail" value={client.email} onChange={(e) => setClient({ ...client, email: e.currentTarget.value })} />
-            <TextInput label="Adres" value={client.address} onChange={(e) => setClient({ ...client, address: e.currentTarget.value })} />
-          </SimpleGrid>
+          </>
         )}
-        <SimpleGrid cols={{ base: 1, sm: 3 }}>
-          <Select
-            label="Kraj realizacji"
-            data={(markets.data || []).map((m: any) => ({ value: m.code, label: `${m.name} (${m.currency})` }))}
-            value={f.country}
-            onChange={(v) => set('country', v || 'PL')}
-            allowDeselect={false}
-          />
           <Select
             label="Rodzaj obiektu"
             data={['Mieszkanie', 'Dom jednorodzinny', 'Budynek wielorodzinny', 'Biuro', 'Lokal usługowy', 'Hala przemysłowa', 'Obiekt przemysłowy', 'Inny']}
@@ -103,14 +93,12 @@ export function NewProjectModal({ opened, onClose }: { opened: boolean; onClose:
             searchable
           />
           <NumberInput label="Powierzchnia [m²]" min={0} value={f.area_m2 ?? ''} onChange={(v) => set('area_m2', v)} />
-        </SimpleGrid>
         <TextInput
           label="Rodzaj instalacji / zakres"
           placeholder="np. instalacja elektryczna + LAN + CCTV"
           value={f.installation_type}
           onChange={(e) => set('installation_type', e.currentTarget.value)}
         />
-        <TextInput label="Adres inwestycji" value={f.investment_address || ''} onChange={(e) => set('investment_address', e.currentTarget.value)} />
         <Text size="sm" fw={500}>
           Jak zacząć?
         </Text>
@@ -151,7 +139,23 @@ export function NewProjectModal({ opened, onClose }: { opened: boolean; onClose:
             onChange={(v) => set('source_project_id', v)}
           />
         )}
-        <Textarea label="Notatki" value={f.notes || ''} onChange={(e) => set('notes', e.currentTarget.value)} autosize minRows={2} />
+        <MoreOptions>
+          <TextInput label="Adres inwestycji" value={f.investment_address || ''} onChange={(e) => set('investment_address', e.currentTarget.value)} />
+          {newClient && (
+            <>
+              <TextInput label="Osoba kontaktowa klienta" value={client.contact_person} onChange={(e) => setClient({ ...client, contact_person: e.currentTarget.value })} />
+              <TextInput label="Adres klienta" value={client.address} onChange={(e) => setClient({ ...client, address: e.currentTarget.value })} />
+            </>
+          )}
+          <Select
+            label="Kraj realizacji"
+            data={(markets.data || []).map((m: any) => ({ value: m.code, label: `${m.name} (${m.currency})` }))}
+            value={f.country}
+            onChange={(v) => set('country', v || 'PL')}
+            allowDeselect={false}
+          />
+          <Textarea label="Notatki" value={f.notes || ''} onChange={(e) => set('notes', e.currentTarget.value)} autosize minRows={2} />
+        </MoreOptions>
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
             Anuluj
@@ -225,7 +229,7 @@ export default function Projects() {
           <Switch label="Kosz" checked={trash} onChange={(e) => setTrash(e.currentTarget.checked)} />
         </Group>
         <div className="table-scroll">
-          <Table highlightOnHover striped>
+          <Table highlightOnHover>
             <Table.Thead>
               <Table.Tr>
                 {th('number', 'Numer')}

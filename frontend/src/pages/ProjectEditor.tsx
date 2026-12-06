@@ -32,7 +32,7 @@ import {
   IconTrash,
 } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Fragment, useMemo, useState } from 'react'
+import { type CSSProperties, Fragment, useCallback, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useCanEdit, useCanSeeCosts, useMe } from '../App'
 import { COST_LABELS, METHODS, STATUS, api, download, fmtMoney, fmtNum, notifyError, notifyOk } from '../api'
@@ -43,6 +43,20 @@ import { LOCKED_STATUSES, LockBanner } from './project/LockBanner'
 import { DataTab, HistoryTab, OfferTab } from './project/OfferTab'
 import { SettingsTab } from './project/SettingsTab'
 import { VariantsTab, VersionsTab } from './project/VersionsTab'
+
+/** Wysokość elementu razem z odstępami i obramowaniem (ref zwrotny – element może pojawić się później). */
+function useBorderBoxHeight(): [number, (el: HTMLElement | null) => void] {
+  const [h, setH] = useState(0)
+  const ro = useRef<ResizeObserver | null>(null)
+  const ref = useCallback((el: HTMLElement | null) => {
+    ro.current?.disconnect()
+    if (!el || typeof ResizeObserver === 'undefined') return
+    ro.current = new ResizeObserver(() => setH(el.offsetHeight))
+    ro.current.observe(el)
+    setH(el.offsetHeight)
+  }, [])
+  return [h, ref]
+}
 
 export type Mut = (path: string, opts?: { method?: string; body?: any }) => Promise<any>
 
@@ -90,9 +104,16 @@ function Summary({ p }: { p: any }) {
         {Number(c.rounding_diff) !== 0 && row('Zaokrąglenia cen jedn.', fmtMoney(c.rounding_diff))}
         {Number(c.lump_sum_adjustment) !== 0 && row('Korekta do ryczałtu', fmtMoney(c.lump_sum_adjustment))}
         <Divider my={4} />
-        {row('Cena netto', fmtMoney(c.net, cur), true)}
-        {row(`VAT ${fmtNum(c.vat_rate)}%`, fmtMoney(c.vat, cur))}
-        {row('Cena brutto', fmtMoney(c.gross, cur), true, 'blue')}
+        <Stack gap={4} className="summary-total" pt="xs" mt={4}>
+          {row('Cena netto', fmtMoney(c.net, cur), true)}
+          {row(`VAT ${fmtNum(c.vat_rate)}%`, fmtMoney(c.vat, cur))}
+          <Group justify="space-between" gap="xs" wrap="nowrap">
+            <Text fw={700}>Cena brutto</Text>
+            <Text fw={700} size="lg" className="num" c="var(--mantine-primary-color-filled)" data-testid="summary-gross">
+              {fmtMoney(c.gross, cur)}
+            </Text>
+          </Group>
+        </Stack>
         <Divider my={4} />
         {row('Koszt całkowity', fmtMoney(c.cost_total))}
         {row(`Marża (${fmtNum(c.margin_pct)}% ceny)`, fmtMoney(c.margin), true, Number(c.margin) < 0 ? 'red' : 'teal')}
@@ -113,6 +134,28 @@ function Summary({ p }: { p: any }) {
         </Alert>
       )}
     </Card>
+  )
+}
+
+/** Netto / VAT / brutto przyklejone do dołu ekranu, gdy panel podsumowania jest pod tabelą. */
+function TotalsBar({ p }: { p: any }) {
+  const c = p.calculation
+  const cell = (label: string, v: string, strong = false) => (
+    <div>
+      <Text size="xs" c="dimmed">
+        {label}
+      </Text>
+      <Text size={strong ? 'md' : 'sm'} fw={strong ? 700 : 500} className="num" c={strong ? 'var(--mantine-primary-color-filled)' : undefined}>
+        {v}
+      </Text>
+    </div>
+  )
+  return (
+    <Group className="totals-bar" hiddenFrom="lg" justify="flex-end" gap="xl" wrap="nowrap">
+      {cell('Netto', fmtMoney(c.net, p.currency))}
+      {cell(`VAT ${fmtNum(c.vat_rate)}%`, fmtMoney(c.vat, p.currency))}
+      {cell('Brutto', fmtMoney(c.gross, p.currency), true)}
+    </Group>
   )
 }
 
@@ -459,7 +502,7 @@ function EstimateTab({ p, mut, canEdit }: { p: any; mut: Mut; canEdit: boolean }
         .map((s: any, si: number) => {
           const sr = secRes[String(s.id)]
           return (
-            <Card withBorder key={s.id} p="sm">
+            <Card withBorder key={s.id} p="sm" className="sticky-card">
               <Group justify="space-between" mb={s.items.length ? 'xs' : 0}>
                 <Group gap="xs">
                   <Text fw={700}>{si + 1}.</Text>
@@ -493,8 +536,8 @@ function EstimateTab({ p, mut, canEdit }: { p: any; mut: Mut; canEdit: boolean }
                 </Group>
               </Group>
               {s.items.length > 0 && (
-                <div className="table-scroll">
-                  <Table verticalSpacing={4}>
+                <div className="table-scroll sticky-ok">
+                  <Table verticalSpacing={4} stickyHeader stickyHeaderOffset="calc(var(--app-shell-header-offset, 56px) + var(--page-head-h, 0px))">
                     <Table.Thead>
                       <Table.Tr>
                         <Table.Th w={30} />
@@ -540,12 +583,12 @@ function EstimateTab({ p, mut, canEdit }: { p: any; mut: Mut; canEdit: boolean }
                                     </Badge>
                                   )}
                                   {(it.conditions || []).map((c: string) => (
-                                    <Badge key={c} size="xs" variant="outline" color="grape">
+                                    <Badge key={c} size="xs" variant="outline">
                                       {c}
                                     </Badge>
                                   ))}
                                   {it.pricing_mode === 'fixed_unit_price' && (
-                                    <Badge size="xs" color="cyan">
+                                    <Badge size="xs" variant="outline" color="amber">
                                       cena ręczna
                                     </Badge>
                                   )}
@@ -565,7 +608,7 @@ function EstimateTab({ p, mut, canEdit }: { p: any; mut: Mut; canEdit: boolean }
                                 <Tooltip label={it.quantity_formula ? `Przedmiar: ${it.quantity_formula}` : 'Wpisz liczbę lub wyrażenie, np. 2*3,5+4'}>
                                   <div>
                                     <EditableText
-                                      w={100}
+                                      w={84}
                                       align="right"
                                       value={it.quantity_formula || String(Number(it.quantity)).replace('.', ',')}
                                       disabled={!canEdit}
@@ -647,6 +690,7 @@ export default function ProjectEditor() {
   const [tab, setTab] = useState<string | null>('estimate')
   const [dupOpen, setDupOpen] = useState(false)
   const [variantName, setVariantName] = useState('')
+  const [headH, headRef] = useBorderBoxHeight()
 
   if (isLoading) return <Loader />
   if (error || !p) return <Alert color="red">Nie udało się wczytać projektu</Alert>
@@ -668,123 +712,125 @@ export default function ProjectEditor() {
   }
 
   return (
-    <Stack>
-      <Group justify="space-between" wrap="wrap">
-        <Group gap="xs">
-          <ActionIcon variant="subtle" onClick={() => nav('/projekty')} aria-label="Wróć">
-            <IconArrowLeft />
-          </ActionIcon>
-          <div>
-            <Group gap="xs">
-              <Title order={3}>{p.name}</Title>
-              {p.is_demo && (
-                <Badge color="orange" className="demo-badge">
-                  DEMO – dane fikcyjne
-                </Badge>
-              )}
-              {p.variant_name && <Badge variant="outline">Wariant: {p.variant_name}</Badge>}
-              {p.deleted_at && <Badge color="red">W koszu</Badge>}
-              {p.locked && <Badge color="indigo">Zablokowany – oferta wysłana</Badge>}
-            </Group>
-            <Text size="sm" c="dimmed">
-              {p.number} · {p.client?.name || 'bez klienta'} · {p.country}/{p.currency} · {METHODS[p.method]}
-            </Text>
-          </div>
-        </Group>
-        <Group gap="xs">
-          <Select
-            w={210}
-            data={Object.entries(STATUS).map(([k, v]) => ({
-              value: k,
-              label: v.label,
-              // z zablokowanego projektu do statusu „przed wysłaniem” tylko przez „Wróć do wyceny” (z powodem)
-              disabled: !!p.locked && !LOCKED_STATUSES.includes(k),
-            }))}
-            value={p.status}
-            disabled={readOnly}
-            allowDeselect={false}
-            onChange={(v) => v && mut(`/projects/${p.id}/status`, { body: { status: v } })}
-          />
-          {p.deleted_at ? (
-            canEdit && (
-              <Button
-                onClick={async () => {
-                  await api(`/projects/${p.id}/restore`, { method: 'POST' })
-                  qc.invalidateQueries({ queryKey: ['project', id] })
-                }}
-              >
-                Przywróć z kosza
-              </Button>
-            )
-          ) : (
-            <>
-              <Menu>
-                <Menu.Target>
-                  <Button leftSection={<IconFileTypePdf size={16} />} disabled={readOnly}>
-                    Oferta PDF
-                  </Button>
-                </Menu.Target>
-                <Menu.Dropdown>
-                  <Menu.Item onClick={() => offer('detailed')}>Szczegółowa (pozycje i ceny)</Menu.Item>
-                  <Menu.Item onClick={() => offer('simple')}>Uproszczona (zakres i cena końcowa)</Menu.Item>
-                  <Menu.Item onClick={() => setTab('offer')}>Więcej opcji…</Menu.Item>
-                </Menu.Dropdown>
-              </Menu>
-              <Tooltip label="Kosztorys wewnętrzny do Excela">
-                <Button variant="default" leftSection={<IconFileSpreadsheet size={16} />} onClick={() => download(`/projects/${p.id}/export/xlsx`).catch(notifyError)}>
-                  Excel
+    <Stack style={{ '--page-head-h': `${headH}px` } as CSSProperties}>
+      <div className="page-head" ref={headRef}>
+        <Group justify="space-between" wrap="wrap" gap="sm">
+          <Group gap="xs" wrap="nowrap" style={{ flex: '1 1 340px', minWidth: 0 }}>
+            <ActionIcon variant="subtle" color="gray" onClick={() => nav('/projekty')} aria-label="Wróć">
+              <IconArrowLeft />
+            </ActionIcon>
+            <div style={{ minWidth: 0 }}>
+              <Group gap="xs">
+                <Title order={3} lineClamp={1}>
+                  {p.name}
+                </Title>
+                {p.is_demo && (
+                  <Badge color="orange" className="demo-badge">
+                    DEMO – dane fikcyjne
+                  </Badge>
+                )}
+                {p.variant_name && <Badge variant="outline">Wariant: {p.variant_name}</Badge>}
+                {p.deleted_at && <Badge color="red">W koszu</Badge>}
+                {p.locked && <Badge color="yellow">Zablokowany – oferta wysłana</Badge>}
+              </Group>
+              <Text size="sm" c="dimmed" lineClamp={1}>
+                {p.number} · {p.client?.name || 'bez klienta'} · {p.country}/{p.currency} · {METHODS[p.method]}
+              </Text>
+            </div>
+          </Group>
+          <Group gap="xs" style={{ flexShrink: 0 }}>
+            <Select
+              w={190}
+              aria-label="Status projektu"
+              data={Object.entries(STATUS).map(([k, v]) => ({
+                value: k,
+                label: v.label,
+                // z zablokowanego projektu do statusu „przed wysłaniem” tylko przez „Wróć do wyceny” (z powodem)
+                disabled: !!p.locked && !LOCKED_STATUSES.includes(k),
+              }))}
+              value={p.status}
+              disabled={readOnly}
+              allowDeselect={false}
+              onChange={(v) => v && mut(`/projects/${p.id}/status`, { body: { status: v } })}
+            />
+            {p.deleted_at ? (
+              canEdit && (
+                <Button
+                  onClick={async () => {
+                    await api(`/projects/${p.id}/restore`, { method: 'POST' })
+                    qc.invalidateQueries({ queryKey: ['project', id] })
+                  }}
+                >
+                  Przywróć z kosza
                 </Button>
-              </Tooltip>
-              {!readOnly && (
-                <Tooltip label="Zapisz bieżący stan jako wersję">
-                  <Button
-                    variant="default"
-                    leftSection={<IconDeviceFloppy size={16} />}
-                    onClick={async () => {
-                      await mut(`/projects/${p.id}/versions`, { body: { label: '' } })
-                      notifyOk('Zapisano wersję')
-                    }}
-                  >
-                    Wersja
+              )
+            ) : (
+              <>
+                <Tooltip label="Kosztorys wewnętrzny do Excela">
+                  <Button variant="default" leftSection={<IconFileSpreadsheet size={16} />} onClick={() => download(`/projects/${p.id}/export/xlsx`).catch(notifyError)}>
+                    Excel
                   </Button>
                 </Tooltip>
-              )}
-              {!readOnly && (
-                <Menu>
+                {!readOnly && (
+                  <Menu position="bottom-end">
+                    <Menu.Target>
+                      <Button variant="default" rightSection={<IconChevronDown size={14} />} aria-label="Więcej">
+                        Więcej
+                      </Button>
+                    </Menu.Target>
+                    <Menu.Dropdown>
+                      <Menu.Item
+                        leftSection={<IconDeviceFloppy size={14} />}
+                        onClick={async () => {
+                          await mut(`/projects/${p.id}/versions`, { body: { label: '' } })
+                          notifyOk('Zapisano wersję')
+                        }}
+                      >
+                        Zapisz wersję
+                      </Menu.Item>
+                      <Menu.Item
+                        leftSection={<IconCopy size={14} />}
+                        onClick={async () => {
+                          const r = await mut(`/projects/${p.id}/duplicate`, { body: {} })
+                          nav(`/projekty/${r.id}`)
+                        }}
+                      >
+                        Duplikuj projekt
+                      </Menu.Item>
+                      <Menu.Item onClick={() => setDupOpen(true)}>Utwórz wariant cenowy…</Menu.Item>
+                      <Menu.Divider />
+                      <Menu.Item
+                        color="red"
+                        leftSection={<IconTrash size={14} />}
+                        onClick={async () => {
+                          if (!window.confirm('Przenieść projekt do kosza? Można go przywrócić.')) return
+                          await api(`/projects/${p.id}`, { method: 'DELETE' })
+                          qc.invalidateQueries({ queryKey: ['projects'] })
+                          nav('/projekty')
+                        }}
+                      >
+                        Przenieś do kosza
+                      </Menu.Item>
+                    </Menu.Dropdown>
+                  </Menu>
+                )}
+                <Menu position="bottom-end">
                   <Menu.Target>
-                    <ActionIcon variant="default" size="lg" aria-label="Więcej">
-                      <IconCopy size={16} />
-                    </ActionIcon>
+                    <Button leftSection={<IconFileTypePdf size={16} />} rightSection={<IconChevronDown size={14} />} disabled={readOnly}>
+                      Wystaw ofertę
+                    </Button>
                   </Menu.Target>
                   <Menu.Dropdown>
-                    <Menu.Item
-                      onClick={async () => {
-                        const r = await mut(`/projects/${p.id}/duplicate`, { body: {} })
-                        nav(`/projekty/${r.id}`)
-                      }}
-                    >
-                      Duplikuj projekt
-                    </Menu.Item>
-                    <Menu.Item onClick={() => setDupOpen(true)}>Utwórz wariant cenowy…</Menu.Item>
-                    <Menu.Divider />
-                    <Menu.Item
-                      color="red"
-                      onClick={async () => {
-                        if (!window.confirm('Przenieść projekt do kosza? Można go przywrócić.')) return
-                        await api(`/projects/${p.id}`, { method: 'DELETE' })
-                        qc.invalidateQueries({ queryKey: ['projects'] })
-                        nav('/projekty')
-                      }}
-                    >
-                      Przenieś do kosza
-                    </Menu.Item>
+                    <Menu.Item onClick={() => offer('detailed')}>Szczegółowa (pozycje i ceny)</Menu.Item>
+                    <Menu.Item onClick={() => offer('simple')}>Uproszczona (zakres i cena końcowa)</Menu.Item>
+                    <Menu.Item onClick={() => setTab('offer')}>Więcej opcji…</Menu.Item>
                   </Menu.Dropdown>
                 </Menu>
-              )}
-            </>
-          )}
+              </>
+            )}
+          </Group>
         </Group>
-      </Group>
+      </div>
       {p.locked && !p.deleted_at && <LockBanner p={p} canReopen={!readOnly} />}
       <Grid>
         <Grid.Col span={{ base: 12, lg: 9 }}>
@@ -829,6 +875,7 @@ export default function ProjectEditor() {
           <Summary p={p} />
         </Grid.Col>
       </Grid>
+      <TotalsBar p={p} />
       <Modal opened={dupOpen} onClose={() => setDupOpen(false)} title="Nowy wariant cenowy">
         <Stack>
           <Text size="sm" c="dimmed">

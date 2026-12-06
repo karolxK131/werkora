@@ -1,10 +1,37 @@
 body {
   margin: 0;
+  background: var(--app-bg);
+  -webkit-font-smoothing: antialiased;
 }
 
+/* Nagłówki w kolorze grafitu (#374151), tekst #1F2937 */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+.mantine-Title-root {
+  color: var(--app-heading);
+  letter-spacing: -0.01em;
+}
+
+/* Liczby: wyrównane do prawej, cyfry o stałej szerokości */
 .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mantine-Table-table {
+  font-variant-numeric: tabular-nums;
+  --table-hover-color: var(--app-row-hover);
+}
+
+.mantine-Table-th {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mantine-color-dimmed);
   white-space: nowrap;
 }
 
@@ -13,12 +40,7 @@ body {
 }
 
 .item-row:hover {
-  background: var(--mantine-color-default-hover);
-}
-
-.sticky-summary {
-  position: sticky;
-  top: 72px;
+  background: var(--app-row-hover);
 }
 
 .demo-badge {
@@ -27,6 +49,124 @@ body {
 
 .table-scroll {
   overflow-x: auto;
+}
+
+/* Tabela kosztorysu przewija się w poziomie tylko, gdy nie mieści się w karcie. Gdy się mieści, nie jest
+   kontenerem przewijania – wtedy jej nagłówek przykleja się do górnej krawędzi okna przy przewijaniu strony. */
+.sticky-card {
+  container-type: inline-size;
+}
+
+@container (min-width: 840px) {
+  .table-scroll.sticky-ok {
+    overflow-x: visible;
+  }
+}
+
+.mantine-Card-root {
+  overflow: visible;
+}
+
+/* ---------- Powłoka aplikacji ---------- */
+
+.app-main {
+  background: var(--app-bg);
+}
+
+.app-header {
+  background: var(--mantine-color-body);
+  border-bottom: 1px solid var(--app-border);
+}
+
+.app-navbar {
+  background: var(--app-nav-bg);
+  border-right: none;
+  color: #d1d5db;
+}
+
+.app-brand {
+  color: #f9fafb;
+}
+
+.nav-link {
+  border-radius: var(--mantine-radius-md);
+  color: #d1d5db;
+  border-left: 3px solid transparent;
+}
+
+.nav-link:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #f9fafb;
+}
+
+.nav-link[data-active] {
+  background: rgba(217, 119, 6, 0.16);
+  color: #fbbf24;
+  border-left-color: #d97706;
+}
+
+.nav-link[data-active]:hover {
+  background: rgba(217, 119, 6, 0.22);
+}
+
+.nav-link .mantine-NavLink-label {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.nav-link .mantine-NavLink-chevron {
+  color: #9ca3af;
+}
+
+.nav-section-label {
+  color: #9ca3af;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.nav-collapse-btn {
+  color: #9ca3af;
+}
+
+.nav-collapse-btn:hover {
+  color: #f9fafb;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* ---------- Edytor wyceny ---------- */
+
+/* Pasek z tytułem projektu i główną akcją przyklejony pod nagłówkiem aplikacji */
+.page-head {
+  position: sticky;
+  top: var(--app-shell-header-offset, 56px);
+  z-index: 50;
+  background: var(--app-bg);
+  margin: calc(var(--mantine-spacing-md) * -1) calc(var(--mantine-spacing-md) * -1) 0;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--app-border);
+}
+
+.sticky-summary {
+  position: sticky;
+  top: calc(var(--app-shell-header-offset, 56px) + var(--page-head-h, 0px) + 12px);
+}
+
+.summary-total {
+  border-top: 1px solid var(--app-border);
+}
+
+/* Sumy na dole ekranu, gdy panel boczny jest pod tabelą (węższe ekrany) */
+.totals-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 40;
+  margin: 0 calc(var(--mantine-spacing-md) * -1) calc(var(--mantine-spacing-md) * -1);
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  background: var(--mantine-color-body);
+  border-top: 1px solid var(--app-border);
+  box-shadow: 0 -4px 12px rgba(31, 41, 55, 0.06);
 }
 
 @media (max-width: 768px) {

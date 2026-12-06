@@ -81,7 +81,7 @@ export function VersionsTab({ p, mut, canEdit, locked = false }: { p: any; mut: 
                   <Table.Td>{fmtDateTime(v.created_at)}</Table.Td>
                   <Table.Td>
                     {v.status === 'approved' ? (
-                      <Badge color="indigo" variant="light" title={v.approved_at ? `zatwierdzona ${fmtDateTime(v.approved_at)}` : undefined}>
+                      <Badge color="green" variant="light" title={v.approved_at ? `zatwierdzona ${fmtDateTime(v.approved_at)}` : undefined}>
                         zatwierdzona
                       </Badge>
                     ) : (
@@ -166,7 +166,7 @@ export function VersionsTab({ p, mut, canEdit, locked = false }: { p: any; mut: 
                 </Table>
               </div>
               <div className="table-scroll">
-                <Table striped>
+                <Table>
                   <Table.Thead>
                     <Table.Tr>
                       <Table.Th>Sekcja</Table.Th>

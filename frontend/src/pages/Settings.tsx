@@ -172,7 +172,7 @@ export function Users() {
 
   return (
     <Stack>
-      <Table striped>
+      <Table>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Imię i nazwisko</Table.Th>
@@ -334,7 +334,7 @@ function Backup() {
       </Button>
       <Title order={5}>Dziennik operacji (ostatnie 100)</Title>
       <div className="table-scroll">
-        <Table striped>
+        <Table>
           <Table.Tbody>
             {(log.data || []).map((a: any, i: number) => (
               <Table.Tr key={i}>

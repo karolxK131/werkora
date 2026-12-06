@@ -224,7 +224,7 @@ export function MfaPanel() {
       <Title order={5} mt="lg">
         Logowanie dwuskładnikowe{' '}
         {s && (s.enabled ? <Badge color="teal">włączone</Badge> : <Badge color="gray">wyłączone</Badge>)}{' '}
-        {s?.required && <Badge color="blue">wymagane dla Twojej roli</Badge>}
+        {s?.required && <Badge color="amber">wymagane dla Twojej roli</Badge>}
       </Title>
       {s && !s.enabled && !wizard && (
         <>
@@ -299,7 +299,7 @@ export function MfaPanel() {
         Jeśli widzisz logowanie, którego nie rozpoznajesz – zmień hasło i użyj „Wyloguj wszędzie”.
       </Text>
       <div className="table-scroll">
-        <Table striped fz="sm">
+        <Table fz="sm">
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Kiedy</Table.Th>
@@ -420,7 +420,7 @@ export function ActiveSessions() {
         Urządzenia, na których jesteś zalogowany. Sesja wygasa po 12 godzinach albo po 2 godzinach bezczynności.
       </Text>
       <div className="table-scroll">
-        <Table striped fz="sm">
+        <Table fz="sm">
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Od</Table.Th>

@@ -31,14 +31,14 @@ export function LockBanner({ p, canReopen }: { p: any; canReopen: boolean }) {
 
   return (
     <>
-      <Alert color="indigo" title="Wycena wysłana do klienta – tylko do odczytu" data-testid="lock-banner">
+      <Alert color="yellow" title="Wycena wysłana do klienta – tylko do odczytu" data-testid="lock-banner">
         <Group justify="space-between" align="flex-end" wrap="wrap">
           <Text size="sm">
             Pozycji, ilości, cen i narzutów nie można zmieniać, dopóki projekt ma status po wysłaniu oferty. Wysłana oferta i
             zatwierdzona wersja są zachowane bez zmian.
           </Text>
           {canReopen && (
-            <Button size="xs" variant="white" color="indigo" onClick={() => setOpen(true)}>
+            <Button size="xs" variant="white" color="dark" onClick={() => setOpen(true)}>
               Wróć do wyceny
             </Button>
           )}

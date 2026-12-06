@@ -256,7 +256,7 @@ function AssemblyDrawer({ id, opened, onClose }: { id: number | null; opened: bo
               </div>
               <div>
                 <Text size="xs" c="dimmed">Cena sprzedaży netto</Text>
-                <Text fw={700} c="blue">
+                <Text fw={700} c="var(--mantine-primary-color-filled)">
                   {fmtMoney(preview.data.unit_price, preview.data.currency)}
                 </Text>
               </div>

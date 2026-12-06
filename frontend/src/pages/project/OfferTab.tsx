@@ -242,7 +242,7 @@ export function HistoryTab({ p }: { p: any }) {
   return (
     <Card withBorder>
       <div className="table-scroll">
-        <Table striped>
+        <Table>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Data</Table.Th>

@@ -48,7 +48,7 @@ export default function Login() {
         {mfaStep ? (
           <Stack>
             <Stack gap={4} align="center">
-              <IconBolt size={36} color="var(--mantine-color-yellow-6)" />
+              <IconBolt size={36} color="var(--mantine-color-amber-6)" />
               <Title order={3}>Logowanie dwuskładnikowe</Title>
             </Stack>
             <MfaLoginStep
@@ -68,7 +68,7 @@ export default function Login() {
         <form onSubmit={submit}>
           <Stack>
             <Stack gap={4} align="center">
-              <IconBolt size={36} color="var(--mantine-color-yellow-6)" />
+              <IconBolt size={36} color="var(--mantine-color-amber-6)" />
               <Title order={3}>Wyceny Elektryczne</Title>
               <Text c="dimmed" size="sm">
                 Zaloguj się, aby kontynuować

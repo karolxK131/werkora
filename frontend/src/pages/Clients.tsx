@@ -73,9 +73,9 @@ export default function Clients() {
         { key: 'contact_person', label: 'Osoba kontaktowa', list: true },
         { key: 'phone', label: 'Telefon', list: true },
         { key: 'email', label: 'E-mail', list: true },
-        { key: 'tax_id', label: 'NIP' },
+        { key: 'tax_id', label: 'NIP', more: true },
         { key: 'address', label: 'Adres', type: 'textarea' },
-        { key: 'notes', label: 'Notatki', type: 'textarea' },
+        { key: 'notes', label: 'Notatki', type: 'textarea', more: true },
       ]}
     />
   )

@@ -70,7 +70,7 @@ export function EmployeeProjectView({ p }: { p: any }) {
                   </Text>
                 </Group>
                 <div className="table-scroll">
-                  <Table striped>
+                  <Table>
                     <Table.Thead>
                       <Table.Tr>
                         <Table.Th>Pozycja</Table.Th>

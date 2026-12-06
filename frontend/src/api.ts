@@ -137,17 +137,19 @@ export const fmtNum = (v: string | number | null | undefined, max = 2) =>
 export const fmtDate = (v?: string | null) => (v ? new Date(v).toLocaleDateString('pl-PL') : '')
 export const fmtDateTime = (v?: string | null) => (v ? new Date(v).toLocaleString('pl-PL') : '')
 
-export const STATUS: Record<string, { label: string; color: string }> = {
-  new: { label: 'Nowy', color: 'gray' },
-  in_progress: { label: 'W trakcie wyceny', color: 'blue' },
-  ready: { label: 'Gotowy do wysłania', color: 'cyan' },
-  sent: { label: 'Wysłany', color: 'indigo' },
-  awaiting: { label: 'Oczekuje na odpowiedź', color: 'yellow' },
-  accepted: { label: 'Zaakceptowany', color: 'teal' },
-  rejected: { label: 'Odrzucony', color: 'red' },
-  in_execution: { label: 'W realizacji', color: 'grape' },
-  completed: { label: 'Zakończony', color: 'green' },
-  archived: { label: 'Zarchiwizowany', color: 'dark' },
+// Statusy: neutralne (szare) w trakcie pracy, bursztyn – do wysłania, żółty – czeka na klienta,
+// zielony – sukces, czerwony – odrzucenie. Bez dodatkowych barw konkurujących z akcentem.
+export const STATUS: Record<string, { label: string; color: string; chart: string }> = {
+  new: { label: 'Nowy', color: 'gray', chart: 'gray.3' },
+  in_progress: { label: 'W trakcie wyceny', color: 'gray', chart: 'gray.6' },
+  ready: { label: 'Gotowy do wysłania', color: 'amber', chart: 'amber.4' },
+  sent: { label: 'Wysłany', color: 'yellow', chart: 'amber.7' },
+  awaiting: { label: 'Oczekuje na odpowiedź', color: 'yellow', chart: 'yellow.5' },
+  accepted: { label: 'Zaakceptowany', color: 'green', chart: 'green.6' },
+  rejected: { label: 'Odrzucony', color: 'red', chart: 'red.6' },
+  in_execution: { label: 'W realizacji', color: 'green', chart: 'teal.6' },
+  completed: { label: 'Zakończony', color: 'green', chart: 'green.8' },
+  archived: { label: 'Zarchiwizowany', color: 'gray', chart: 'gray.8' },
 }
 
 export const COST_LABELS: Record<string, string> = {

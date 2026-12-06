@@ -27,14 +27,14 @@ export default function Suppliers() {
             </>
           ),
         },
-        { key: 'country', label: 'Kraj', type: 'select', options: cfg.enabled_markets, list: true },
-        { key: 'currency', label: 'Waluta', type: 'select', options: cfg.currencies, list: true },
+        { key: 'country', label: 'Kraj', type: 'select', options: cfg.enabled_markets, list: true, more: true },
+        { key: 'currency', label: 'Waluta', type: 'select', options: cfg.currencies, list: true, more: true },
         { key: 'discount_pct', label: 'Rabat [%]', type: 'number', list: true, render: (r) => `${fmtNum(r.discount_pct)}%` },
         { key: 'phone', label: 'Telefon' },
         { key: 'email', label: 'E-mail', list: true },
-        { key: 'active', label: 'Aktywny', type: 'switch' },
+        { key: 'active', label: 'Aktywny', type: 'switch', more: true },
         { key: 'contact', label: 'Dane kontaktowe', type: 'textarea' },
-        { key: 'terms', label: 'Indywidualne warunki handlowe', type: 'textarea' },
+        { key: 'terms', label: 'Indywidualne warunki handlowe', type: 'textarea', more: true },
       ]}
     />
   )

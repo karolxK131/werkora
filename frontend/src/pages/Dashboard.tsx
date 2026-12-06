@@ -1,5 +1,5 @@
 import { BarChart, DonutChart } from '@mantine/charts'
-import { Alert, Badge, Button, Card, Group, Loader, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core'
+import { Alert, Badge, ColorSwatch, Button, Card, Group, Loader, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core'
 import { IconPlus } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
@@ -35,7 +35,7 @@ export default function Dashboard() {
   const statusData = Object.entries(data.by_status as Record<string, number>).map(([k, v]) => ({
     name: STATUS[k]?.label || k,
     value: v,
-    color: `${STATUS[k]?.color || 'gray'}.6`,
+    color: STATUS[k]?.chart || 'gray.5',
   }))
 
   return (
@@ -77,8 +77,8 @@ export default function Dashboard() {
             data={data.monthly.map((m: any) => ({ miesiąc: m.month, wszystkie: Number(m.value), zaakceptowane: Number(m.accepted) }))}
             dataKey="miesiąc"
             series={[
-              { name: 'wszystkie', color: 'blue.6' },
-              { name: 'zaakceptowane', color: 'teal.6' },
+              { name: 'wszystkie', color: 'amber.6' },
+              { name: 'zaakceptowane', color: 'green.6' },
             ]}
             valueFormatter={(v) => fmtMoney(v)}
           />
@@ -95,7 +95,10 @@ export default function Dashboard() {
           <Stack gap={2} mt="sm">
             {statusData.map((s) => (
               <Group key={s.name} justify="space-between">
-                <Text size="sm">{s.name}</Text>
+                <Group gap={8}>
+                  <ColorSwatch color={`var(--mantine-color-${s.color.replace('.', '-')})`} size={10} withShadow={false} />
+                  <Text size="sm">{s.name}</Text>
+                </Group>
                 <Text size="sm" fw={600}>
                   {s.value}
                 </Text>
