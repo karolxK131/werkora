@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from .config import settings as cfg
 from .db import engine
 from .immutability import LockedError
+from .http_security import install_limits, install_security_headers
 from .observability import capture, configure_logging, init_sentry, install_request_logging
 from .routers import auth, library, materials, offers, projects, settings
 
@@ -70,8 +71,16 @@ def check_rls() -> None:
     log.warning(msg)
 
 
+# Dokumentacja API (/docs, /openapi.json) tylko poza produkcją (E7-03, decyzja J-7); w repozytorium:
+# docs/API_DOCUMENTATION.md.
+def api_docs_options(production: bool) -> dict:
+    return {"docs_url": None, "redoc_url": None, "openapi_url": None} if production else {}
+
+
+_api_docs = api_docs_options(cfg.is_production)
 app = FastAPI(title="Wyceny Elektryczne API", version=VERSION, lifespan=lifespan,
-              description="System wycen i ofertowania prac elektrycznych. Dokumentacja silnika: docs/SILNIK.md")
+              description="System wycen i ofertowania prac elektrycznych. Dokumentacja silnika: docs/SILNIK.md",
+              **_api_docs)
 
 app.add_middleware(CORSMiddleware, allow_origins=list(cfg.cors_origins), allow_credentials=True,
                    allow_methods=["*"],
@@ -136,6 +145,8 @@ async def employee_view(request: Request, call_next):
     return JSONResponse(status_code=response.status_code, content=data, headers=headers)
 
 
+install_limits(app, cfg)
+install_security_headers(app)  # obejmuje też odpowiedzi 413/429 z limitów
 install_request_logging(app)
 
 for r in (auth.router, auth.session_router, auth.tenant_router, settings.router, materials.router, library.router, projects.router, offers.router):

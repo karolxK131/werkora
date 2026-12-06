@@ -134,6 +134,13 @@ class Settings:
     # E6-05a: wycofanie wdrożenia – poprzednia wersja programu może wystartować na schemacie nowszym
     # o migracje rozszerzające (tylko świadomie, na czas wycofania; patrz DEPLOYMENT_GUIDE §1)
     schema_allow_newer: bool = False
+    # E7-02: limity (na minutę; 0 = wyłączony – domyślnie tylko w testach)
+    rate_limit_user: int = 600
+    rate_limit_anon: int = 120
+    rate_limit_heavy: int = 20
+    max_request_mb: int = 25
+    import_max_mb: int = 10
+    import_max_rows: int = 20000
 
     @property
     def is_production(self) -> bool:
@@ -225,6 +232,12 @@ def load_settings() -> Settings:
         sentry_dsn=(os.environ.get("SENTRY_DSN") or "").strip(),
         sentry_environment=(os.environ.get("SENTRY_ENVIRONMENT") or env).strip(),
         schema_allow_newer=os.environ.get("SCHEMA_ALLOW_NEWER") == "1",
+        rate_limit_user=_int("RATE_LIMIT_USER", 0 if env == "test" else 600, 0, 100000),
+        rate_limit_anon=_int("RATE_LIMIT_ANON", 0 if env == "test" else 120, 0, 100000),
+        rate_limit_heavy=_int("RATE_LIMIT_HEAVY", 0 if env == "test" else 20, 0, 100000),
+        max_request_mb=_int("MAX_REQUEST_MB", 25, 1, 500),
+        import_max_mb=_int("IMPORT_MAX_MB", 10, 1, 200),
+        import_max_rows=_int("IMPORT_MAX_ROWS", 20000, 10, 1000000),
     )
 
 
