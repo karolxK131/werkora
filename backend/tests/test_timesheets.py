@@ -262,3 +262,13 @@ def test_history_own(client, setup):
     _submitted(client, setup)
     r = client.get("/api/v1/me/timesheets", headers=setup["e"]).json()
     assert [(x["week_start"], x["status"], x["total_minutes"]) for x in r] == [(WEEK, "submitted", 2400)]
+
+
+def test_uop_without_schedule_uses_company_schedule(client, setup):
+    from app.employees.models import EmploymentTerms
+
+    with SessionLocal() as db:
+        db.query(EmploymentTerms).filter_by(employee_id=setup["emp"]).update({"schedule_id": None})
+        db.commit()
+    t = client.get(f"/api/v1/me/timesheets/{WEEK}", headers=setup["e"]).json()
+    assert [c["scheduled"] for c in t["calendar"]] == [True] * 5 + [False] * 2

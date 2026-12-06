@@ -1,0 +1,290 @@
+import { Alert, Anchor, Badge, Button, Card, Group, Loader, Stack, Text, Textarea, Title } from '@mantine/core'
+import { IconChevronLeft, IconChevronRight, IconCopy, IconSend, IconWand } from '@tabler/icons-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { api, ApiError, notifyError, notifyOk } from '../api'
+import RevisionList from '../components/RevisionList'
+import WeekEditor from '../components/WeekEditor'
+import {
+  addDays,
+  type DayRow,
+  fmtMin,
+  iso,
+  mondayOf,
+  previewMinutes,
+  rowsBody,
+  rowsFrom,
+  type Rows,
+  scheduleRow,
+  type Timesheet,
+  type TimesheetListItem,
+  TS_STATUS,
+  weekLabel,
+} from '../timesheet'
+
+type SaveState = { kind: 'idle' | 'saving' | 'saved' | 'error'; msg?: string }
+
+export default function MyTimesheet() {
+  const { week } = useParams()
+  const nav = useNavigate()
+  const [thisMonday] = useState(() => mondayOf(iso(new Date())))
+  const monday = week ? mondayOf(week) : thisMonday
+  const [reset, setReset] = useState(0)
+  const q = useQuery({
+    queryKey: ['my-ts', monday],
+    queryFn: () => api<Timesheet>(`/me/timesheets/${monday}`),
+    retry: false,
+  })
+  const history = useQuery({
+    queryKey: ['my-ts-history'],
+    queryFn: () => api<TimesheetListItem[]>('/me/timesheets'),
+    retry: false,
+  })
+  const go = (m: string) => nav(m === thisMonday ? '/karta' : `/karta/${m}`)
+
+  return (
+    <Stack maw={720}>
+      <Group justify="space-between" wrap="nowrap">
+        <Title order={2}>Moja karta</Title>
+        {q.data && <Badge color={TS_STATUS[q.data.status].color}>{TS_STATUS[q.data.status].label}</Badge>}
+      </Group>
+      <Group justify="space-between" wrap="nowrap" gap="xs">
+        <Button variant="subtle" px="xs" aria-label="Poprzedni tydzień" onClick={() => go(addDays(monday, -7))}>
+          <IconChevronLeft size={18} />
+        </Button>
+        <Stack gap={0} align="center">
+          <Text fw={600}>{weekLabel(monday)}</Text>
+          {monday !== thisMonday && (
+            <Anchor size="xs" onClick={() => go(thisMonday)}>
+              bieżący tydzień
+            </Anchor>
+          )}
+        </Stack>
+        <Button variant="subtle" px="xs" aria-label="Następny tydzień" onClick={() => go(addDays(monday, 7))}>
+          <IconChevronRight size={18} />
+        </Button>
+      </Group>
+
+      {q.isLoading && <Loader />}
+      {q.error && <Alert color="red">{(q.error as Error).message}</Alert>}
+      {q.data && (
+        <WeekForm
+          key={`${monday}:${reset}`}
+          ts={q.data}
+          onConflict={async () => {
+            await q.refetch()
+            setReset((x) => x + 1)
+          }}
+        />
+      )}
+
+      {history.data && history.data.length > 0 && (
+        <Card withBorder>
+          <Text fw={600} mb="xs">
+            Ostatnie karty
+          </Text>
+          <Stack gap={4}>
+            {history.data.slice(0, 8).map((h) => (
+              <Group key={h.id} justify="space-between" wrap="nowrap">
+                <Anchor component={Link} to={`/karta/${h.week_start}`} size="sm">
+                  {weekLabel(h.week_start)}
+                </Anchor>
+                <Group gap="xs" wrap="nowrap">
+                  <Text size="sm">{fmtMin(h.total_minutes)}</Text>
+                  <Badge size="sm" variant="light" color={TS_STATUS[h.status].color}>
+                    {TS_STATUS[h.status].label}
+                  </Badge>
+                </Group>
+              </Group>
+            ))}
+          </Stack>
+        </Card>
+      )}
+    </Stack>
+  )
+}
+
+function WeekForm({ ts, onConflict }: { ts: Timesheet; onConflict: () => void }) {
+  const qc = useQueryClient()
+  const monday = ts.week_start
+  const [rows, setRows] = useState<Rows>(() => rowsFrom(ts.days))
+  const [comment, setComment] = useState(ts.employee_comment ?? '')
+  const [save, setSave] = useState<SaveState>({ kind: 'idle' })
+  const [busy, setBusy] = useState(false)
+  const version = useRef(ts.version)
+  const latest = useRef({ rows, comment })
+  const dirty = useRef(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const inFlight = useRef<Promise<void> | null>(null)
+
+  const apply = (t: Timesheet) => {
+    version.current = t.version
+    qc.setQueryData(['my-ts', monday], t)
+    qc.invalidateQueries({ queryKey: ['my-ts-history'] })
+  }
+
+  const flush = async (): Promise<boolean> => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+    if (inFlight.current) await inFlight.current
+    if (!dirty.current) return true
+    const { rows: r, comment: c } = latest.current
+    if (Object.values(r).some((d) => previewMinutes(d) === null)) {
+      setSave({ kind: 'error', msg: 'Uzupełnij poprawne godziny, aby zapisać' })
+      return false
+    }
+    dirty.current = false
+    setSave({ kind: 'saving' })
+    let ok = true
+    inFlight.current = api<Timesheet>(`/me/timesheets/${monday}`, {
+      method: 'PUT',
+      body: { version: version.current, days: rowsBody(r), employee_comment: c || null },
+    })
+      .then((t) => {
+        apply(t)
+        setSave({ kind: 'saved' })
+      })
+      .catch((e) => {
+        ok = false
+        if (e instanceof ApiError && e.status === 409) {
+          notifyError(e)
+          onConflict()
+        } else {
+          dirty.current = true
+          setSave({ kind: 'error', msg: e instanceof Error ? e.message : String(e) })
+        }
+      })
+      .finally(() => {
+        inFlight.current = null
+      })
+    await inFlight.current
+    return ok
+  }
+
+  // Autozapis ~1 s po ostatniej zmianie; przy opuszczeniu tygodnia – zapis od razu.
+  const schedule = () => {
+    dirty.current = true
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => void flush(), 1000)
+  }
+  const flushRef = useRef(flush)
+  useEffect(() => {
+    flushRef.current = flush
+  })
+  useEffect(() => () => void (dirty.current && flushRef.current()), [])
+
+  const change = (next: Rows, nextComment = latest.current.comment) => {
+    latest.current = { rows: next, comment: nextComment }
+    setRows(next)
+    setComment(nextComment)
+    schedule()
+  }
+
+  const fillSchedule = () => {
+    const next = { ...rows }
+    for (const c of ts.calendar) if (c.scheduled && !next[c.work_date]) next[c.work_date] = scheduleRow(c)
+    change(next)
+  }
+
+  const copyPrevious = async () => {
+    try {
+      const days = await api<DayRow[]>(`/me/timesheets/${monday}/prefill`, { body: { source: 'previous_week' } })
+      if (!days.length) return notifyError(new Error('Brak godzin pracy w poprzednim tygodniu'))
+      const next = { ...rows, ...rowsFrom(days.filter((d) => !rows[d.work_date])) }
+      change(next)
+    } catch (e) {
+      notifyError(e)
+    }
+  }
+
+  const action = async (what: 'submit' | 'withdraw') => {
+    setBusy(true)
+    try {
+      if (what === 'submit' && !(await flush())) return
+      const t = await api<Timesheet>(`/me/timesheets/${monday}/${what}`, { body: { version: version.current } })
+      apply(t)
+      notifyOk(what === 'submit' ? 'Karta wysłana do zatwierdzenia' : 'Karta wycofana – możesz ją poprawić')
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) onConflict()
+      notifyError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const total = Object.values(rows).reduce((s, r) => s + (previewMinutes(r) ?? 0), 0)
+
+  if (!ts.can_edit) {
+    return (
+      <Stack>
+        {ts.status === 'approved' && (
+          <Alert color="teal">
+            Zatwierdzona{ts.approved_by ? ` przez: ${ts.approved_by}` : ''}. Zmiany wprowadza przełożony.
+          </Alert>
+        )}
+        {ts.status === 'submitted' && <Alert color="blue">Karta czeka na zatwierdzenie.</Alert>}
+        <Summary total={ts.total_minutes} night={ts.night_minutes} />
+        <WeekEditor calendar={ts.calendar} rows={rowsFrom(ts.days)} serverDays={ts.days} warnings={ts.warnings} />
+        {ts.employee_comment && <Text size="sm">Komentarz: {ts.employee_comment}</Text>}
+        {ts.status === 'submitted' && (
+          <Button variant="default" loading={busy} onClick={() => action('withdraw')}>
+            Wycofaj, aby poprawić
+          </Button>
+        )}
+        <RevisionList revisions={ts.revisions} />
+      </Stack>
+    )
+  }
+
+  const empty = Object.keys(rows).length === 0
+  return (
+    <Stack>
+      {ts.status === 'rejected' && (
+        <Alert color="orange" title={ts.rejection_type === 'correction_requested' ? 'Prośba o korektę' : 'Karta zwrócona'}>
+          {ts.rejection_reason}
+        </Alert>
+      )}
+      <Group gap="xs">
+        <Button size="sm" variant={empty ? 'filled' : 'light'} leftSection={<IconWand size={16} />}
+                onClick={fillSchedule}>
+          Wypełnij wg harmonogramu
+        </Button>
+        <Button size="sm" variant="light" leftSection={<IconCopy size={16} />} onClick={copyPrevious}>
+          Kopiuj poprzedni tydzień
+        </Button>
+      </Group>
+      <Summary total={total} night={ts.night_minutes} state={save} />
+      <WeekEditor calendar={ts.calendar} rows={rows} onChange={(r) => change(r)} serverDays={ts.days}
+                  warnings={ts.warnings} />
+      {ts.warnings.filter((w) => !w.work_date).map((w) => (
+        <Alert key={w.code} color="orange" variant="light">
+          {w.message}
+        </Alert>
+      ))}
+      <Textarea label="Komentarz do tygodnia" autosize minRows={1} maxLength={1000} value={comment}
+                onChange={(e) => change(rows, e.currentTarget.value)} />
+      <Button size="md" leftSection={<IconSend size={18} />} loading={busy} disabled={empty}
+              onClick={() => action('submit')}>
+        Wyślij do zatwierdzenia
+      </Button>
+      <RevisionList revisions={ts.revisions} />
+    </Stack>
+  )
+}
+
+function Summary({ total, night, state }: { total: number; night: number; state?: SaveState }) {
+  return (
+    <Group justify="space-between">
+      <Text>
+        Razem: <b>{fmtMin(total)}</b>
+        {night > 0 && <Text span c="dimmed"> · w nocy {fmtMin(night)}</Text>}
+      </Text>
+      {state && state.kind !== 'idle' && (
+        <Text size="sm" c={state.kind === 'error' ? 'red' : 'dimmed'} data-testid="save-state">
+          {state.kind === 'saving' ? 'Zapisywanie…' : state.kind === 'saved' ? 'Zapisano' : state.msg}
+        </Text>
+      )}
+    </Group>
+  )
+}

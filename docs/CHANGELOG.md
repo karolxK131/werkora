@@ -1,5 +1,27 @@
 # Zmiany
 
+## 0.3.0 – etap 4a: tygodniowe karty czasu i zatwierdzanie (w przeglądzie)
+
+- Reguły czasu pracy jako czyste funkcje (`worktime/rules.py`, wersja 2026.1):
+  - przerwy, pora nocna i zmiana czasu letni/zimowy,
+  - doba pracownicza, odpoczynek 11 h i 35 h, praca w niedzielę i święto,
+  - przypadki T-01…T-05.
+- Karta tygodnia pracownika (widok na telefon):
+  - „Wypełnij wg harmonogramu”, „Kopiuj poprzedni tydzień” i „Jak poprzedni dzień”,
+  - autozapis z kontrolą wersji, ostrzeżenia przy dniach,
+  - wysyłka i wycofanie karty.
+- Panel przełożonego:
+  - karty do zatwierdzenia i zatwierdzanie zbiorcze (tylko karty bez ostrzeżeń),
+  - zwrot karty z powodem lub prośba o korektę wskazanych dni,
+  - korekta zatwierdzonej karty tylko z powodem,
+  - lista brakujących kart.
+- Historia zmian każdej karty z zapisem stanu sprzed zmiany. Minuty liczy zawsze serwer.
+- Założenia do sprawdzenia przez szefa, kierownika i administratora: `docs/ZALOZENIA_EWIDENCJI.md`.
+- Testy: 134 backend, 11 frontend.
+- Kolejne części etapu 4:
+  - 4b: czas projektowy,
+  - 4c: blokada miesiąca, miesięczna ewidencja i przypomnienia.
+
 ## 0.2.0 – etap 3: kartoteki i warunki zatrudnienia (w przeglądzie)
 
 - Kartoteka pracownika: dane podstawowe, stanowisko, zespół, kierownik, okres współpracy, status

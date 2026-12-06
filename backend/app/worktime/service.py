@@ -98,20 +98,33 @@ class WeekInfo:
         self.holidays = dict(db.execute(select(PublicHoliday.date, PublicHoliday.name).where(
             PublicHoliday.country == "PL", PublicHoliday.date.between(self.days[0], self.days[-1]))).all())
         self.terms: dict[date, EmploymentTerms | None] = {}
+        self._sched_by_day: dict[date, WorkSchedule | None] = {}
         schedules: dict[int, WorkSchedule] = {}
+        fallback: list[WorkSchedule | None] = []
         for d in self.days:
             employed = employee.cooperation_start <= d and (employee.cooperation_end is None
                                                            or employee.cooperation_end >= d)
             t = terms_on(db, employee.id, d) if employed else None
             self.terms[d] = t
-            if t and t.schedule_id and t.schedule_id not in schedules:
-                schedules[t.schedule_id] = db.get(WorkSchedule, t.schedule_id)
-        self.schedules = schedules
+            sched = None
+            if t and t.schedule_id:
+                if t.schedule_id not in schedules:
+                    schedules[t.schedule_id] = db.get(WorkSchedule, t.schedule_id)
+                sched = schedules[t.schedule_id]
+            elif t and t.contract_type == "UOP":
+                # umowa o pracę bez wskazanego harmonogramu → pierwszy harmonogram firmy
+                if not fallback:
+                    fallback.append(db.scalar(select(WorkSchedule).where(
+                        WorkSchedule.company_id == employee.company_id, WorkSchedule.archived_at.is_(None))
+                        .order_by(WorkSchedule.id).limit(1)))
+                sched = fallback[0]
+            self._sched_by_day[d] = sched
         current = [t for t in self.terms.values() if t]
         self.contract_type = current[-1].contract_type if current else None
         self.labour_code = any(t.contract_type == "UOP" for t in current)
-        uop = next((t for t in reversed(current) if t.contract_type == "UOP"), None)
-        sched = schedules.get(uop.schedule_id) if uop and uop.schedule_id else None
+        uop_days = [d for d in self.days if self.terms[d] and self.terms[d].contract_type == "UOP"]
+        uop = self.terms[uop_days[-1]] if uop_days else None
+        sched = self._sched_by_day[uop_days[-1]] if uop_days else None
         task_based = uop is not None and uop.working_time_system == "zadaniowy"
         self.daily_norm = 24 * 60 if task_based else (sched.daily_norm_min if sched else 480)
 
@@ -119,8 +132,7 @@ class WeekInfo:
         return self.terms.get(d) is not None
 
     def schedule_day(self, d: date):
-        t = self.terms.get(d)
-        s = self.schedules.get(t.schedule_id) if t and t.schedule_id else None
+        s = self._sched_by_day.get(d)
         if s is None:
             return None
         return next((x for x in s.days if x.day_index == d.weekday()), None)
