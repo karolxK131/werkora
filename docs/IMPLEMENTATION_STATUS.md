@@ -1,6 +1,6 @@
 # IMPLEMENTATION_STATUS – stan realizacji
 
-Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-06 05:10** (etap 6a wykonana, raport cząstkowy do akceptacji; 4b odłożony).
+Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-06 05:00** (etap 6a wykonana, raport cząstkowy do akceptacji; 4b odłożony).
 
 ## Stan etapów
 
@@ -16,7 +16,7 @@ Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-06 05:10** (et
 | 7. Bezpieczeństwo i RODO | nie rozpoczęty | |
 | 8. Płatności i administracja SaaS | nie rozpoczęty | |
 
-## Raport cząstkowy etapu 6a (2026-12-06 05:10)
+## Raport cząstkowy etapu 6a (2026-12-06 05:00)
 
 **1. Co zrobiono (bez kont dostawców):**
 - **E6-01 Docker:** obraz aplikacji (frontend zbudowany w obrazie, użytkownik bez root, ok. 380 MB) i obraz
