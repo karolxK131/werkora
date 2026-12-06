@@ -25,7 +25,7 @@ from .schemas import (
 me = APIRouter(prefix="/api/v1/me/timesheets", tags=["karty czasu"])
 router = APIRouter(prefix="/api/v1/timesheets", tags=["karty czasu"])
 
-StatusQ = Query(default=None, pattern="^(draft|submitted|approved|rejected)$")
+StatusQ = Query(default=None, pattern="^(draft|submitted|approved|rejected|locked)$")
 
 
 def _own_detail(db: Session, user: User, week_start: date) -> dict:

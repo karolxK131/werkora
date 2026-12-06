@@ -46,3 +46,23 @@ Reguły urlopów są w `backend/app/leave/accrual.py`. Limity poszczególnych ro
 | P3 | Suma podziału nie może przekroczyć godzin przepracowanych w danym dniu. | 8 h pracy, podział 9 h → błąd | |
 | P4 | Gdy włączone jest „wymagaj pełnego podziału” (Ustawienia firmy, domyślnie włączone), kartę z dniem podzielonym niepełnie można wysłać dopiero po uzupełnieniu podziału. Dotyczy to tylko osób, które należą do co najmniej jednego projektu (D-07). | 8 h, podział 6 h → „Rozdziel cały czas pracy: 30.11” | |
 | P5 | Na projekcie liczą się godziny ze wszystkich kart. Osobno pokazujemy godziny z kart już zatwierdzonych. Budżet godzin jest tylko informacją i nie blokuje wpisów. | 6 h z 400 h, zatwierdzone 0 h | |
+
+## Blokada miesiąca i miesięczna ewidencja (etap 4c)
+
+Reguły ewidencji są w `backend/app/worktime/records.py` (wersja `2026.1`), blokada w `backend/app/worktime/periods.py`.
+
+| Nr | Założenie | Przykład | Decyzja |
+|---|---|---|---|
+| E1 | Wymiar (umowa o pracę) = 8 h × dni pn–pt − 8 h × każde święto w dniu innym niż niedziela, razy etat. Przy zatrudnieniu w trakcie miesiąca liczymy tylko dni zatrudnienia. | luty 2027 = 160 h; ½ etatu, 21 dni roboczych = 84 h | |
+| E2 | Usprawiedliwiona nieobecność (urlop, choroba, nieobecność usprawiedliwiona) obniża wymiar o swoje godziny. Nieusprawiedliwiona go nie obniża. | 5 dni urlopu → wymiar 160 h − 40 h = 120 h | |
+| E3 | Nadgodziny dobowe = praca ponad normę dobową harmonogramu (8 h) plus ponowna praca w tej samej dobie (A4). | 06:00–16:00 = 2 h nadgodzin dobowych | |
+| E4 | Nadgodziny z przekroczenia przeciętnej tygodniowej liczymy w ostatnim miesiącu okresu rozliczeniowego: przepracowane − (wymiar − nieobecności) − nadgodziny dobowe. Okresy liczone od stycznia (np. 3 miesiące: sty–mar). | sobota 8 h bez dnia wolnego = 8 h nadgodzin 100% | |
+| E5 | Dodatek 100%: nadgodziny z przeciętnej tygodniowej, nadgodziny dobowe w niedzielę i święto, nadgodziny dobowe w nocy (przybliżenie: mniejsza z liczb: nadgodziny dnia albo godziny nocne dnia). Pozostałe nadgodziny: 50%. System liczy godziny, nie kwoty. | | |
+| E6 | System zadaniowy: dni pracy i nieobecności, bez nadgodzin. Zlecenie: sama liczba godzin, bez wymiaru, nocy i nadgodzin. | zlecenie 4 × 30 h = 120 h | |
+| E7 | Niepełny etat: nadgodziny liczymy dopiero ponad wymiar pełnego etatu. Godziny między wymiarem etatu a pełnym wymiarem pokazujemy osobno („ponad wymiar etatu”), z ostrzeżeniem. Limit i dodatek wynikają z umowy (art. 151 § 5 KP). | ½ etatu, 160 h pracy → 80 h ponad wymiar etatu, 0 h nadgodzin | |
+| E8 | Praca w niedzielę lub święto zawsze daje ostrzeżenie „udziel innego dnia wolnego”. System nie sprawdza, czy taki dzień udzielono. | | |
+| B1 | Miesiąc blokuje administrator albo szef, i tylko po jego zakończeniu. Wymagane są zatwierdzone wszystkie karty z tygodni dotykających miesiąca. Pracownik na umowie o pracę musi mieć kartę za każdy tydzień z dniami roboczymi w tym miesiącu. | | |
+| B2 | Po blokadzie dni miesiąca są tylko do odczytu w kartach i we wnioskach urlopowych. Karta z dniami w dwóch miesiącach blokuje się tylko w części zablokowanej. | tydzień 30.11–6.12 po blokadzie listopada: 30.11 zamknięty, 1–6.12 do korekty | |
+| B3 | Blokada tworzy ewidencję każdego pracownika z umową w tym miesiącu. Ewidencję potwierdzają kadry (szef, administrator, księgowość). Pracownik widzi i pobiera tylko swoje potwierdzone ewidencje. | | |
+| B4 | Odblokowanie wymaga powodu, który zostaje w historii miesiąca. Ewidencje stają się nieaktualne, a ponowna blokada tworzy ich nową wersję. | | |
+| R1 | Przypomnienia są w aplikacji, na ekranie startowym, bez e-maili (D-04). Pracownik dostaje przypomnienie o niewysłanej lub zwróconej karcie za ostatnie 4 tygodnie. Przełożony: karty czekające na zatwierdzenie ponad 2 dni i wnioski urlopowe. Administrator i szef: niezablokowany poprzedni miesiąc. Kadry: ewidencje do potwierdzenia. | | |

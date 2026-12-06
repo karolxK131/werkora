@@ -17,7 +17,7 @@ from ..identity.models import User
 from ..org.models import CompanySettings, PublicHoliday, WorkSchedule
 from ..projects import service as project_service
 from ..projects.models import Project
-from . import rules
+from . import periods, rules
 from .models import TimeAllocation, Timesheet, TimesheetDay, TimesheetRevision
 from .schemas import DayIn
 
@@ -235,6 +235,27 @@ def _locked(ts: Timesheet | None) -> set[date]:
     return {d.work_date for d in ts.days if d.leave_request_id} if ts else set()
 
 
+def _day_key(d) -> tuple:
+    allocs = sorted((a.category, a.project_id or 0, a.minutes) for a in d.allocations)
+    return (d.day_type, d.start_time, d.end_time, d.break_minutes if d.start_time else 0, tuple(allocs))
+
+
+def _frozen(db: Session, employee: Employee, info: WeekInfo, ts: Timesheet | None, days_in: list[DayIn]) -> set[date]:
+    """Dni tylko do odczytu: z wniosków urlopowych i z zablokowanych miesięcy. Zmiana dnia w zablokowanym
+    miesiącu (dodanie, usunięcie, inne godziny) = 423."""
+    month_locked = periods.locked_dates(db, employee.company_id, info.days)
+    if month_locked:
+        existing = {d.work_date: d for d in ts.days} if ts else {}
+        incoming = {d.work_date: d for d in days_in}
+        for day in sorted(month_locked):
+            a, b = existing.get(day), incoming.get(day)
+            if a is None and b is None or a is not None and a.leave_request_id:
+                continue
+            if a is None or b is None or _day_key(a) != _day_key(b):
+                periods.check_open(db, employee.company_id, [day], f"Zmiana dnia {day:%d.%m}")
+    return _locked(ts) | month_locked
+
+
 def _snapshot(ts: Timesheet) -> dict:
     return {"status": ts.status, "employee_comment": ts.employee_comment, "days": [
         {"work_date": d.work_date.isoformat(), "day_type": d.day_type,
@@ -255,10 +276,11 @@ def _revise(db: Session, ts: Timesheet, user: User, action: str, status_before: 
                              status_after=ts.status, snapshot=snapshot if snapshot is not None else _snapshot(ts)))
 
 
-def _apply_days(db: Session, employee: Employee, info: WeekInfo, ts: Timesheet, rows: list[dict]) -> None:
+def _apply_days(db: Session, employee: Employee, info: WeekInfo, ts: Timesheet, rows: list[dict],
+                frozen: set[date] | None = None) -> None:
     by_date = {d.work_date: d for d in ts.days}
-    locked = {d.work_date for d in ts.days if d.leave_request_id}
-    rows = [r for r in rows if r["work_date"] not in locked]  # dni z wniosków zmienia się przez wniosek
+    locked = {d.work_date for d in ts.days if d.leave_request_id or d.work_date in (frozen or set())}
+    rows = [r for r in rows if r["work_date"] not in locked]  # dni z wniosków / zablokowane zostają bez zmian
     wanted = {r["work_date"] for r in rows} | locked
     for d in list(ts.days):
         if d.work_date not in wanted:
@@ -294,11 +316,13 @@ def save_own(db: Session, user: User, employee: Employee, week_start: date, vers
     _check_version(ts, version)
     if ts is not None and ts.status not in EDITABLE_BY_EMPLOYEE:
         raise HTTPException(409, "Karta jest wysłana – najpierw ją wycofaj" if ts.status == "submitted"
+                            else "Karta jest zablokowana razem z miesiącem" if ts.status == "locked"
                             else "Karta jest zatwierdzona – zmiany tylko przez przełożonego")
     info = WeekInfo(db, employee, week_start)
     if not any(info.employed(d) for d in info.days):
         raise HTTPException(422, "Tydzień poza okresem współpracy")
-    rows = _validate(db, employee, info, days_in, _locked(ts))
+    frozen = _frozen(db, employee, info, ts, days_in)
+    rows = _validate(db, employee, info, days_in, frozen)
     if ts is None:
         ts = Timesheet(company_id=employee.company_id, employee_id=employee.id, week_start=week_start,
                        status="draft", version=0)
@@ -307,7 +331,7 @@ def save_own(db: Session, user: User, employee: Employee, week_start: date, vers
     before = ts.status
     snap = _snapshot(ts) if before == "rejected" else None
     ts.employee_comment = comment
-    _apply_days(db, employee, info, ts, rows)
+    _apply_days(db, employee, info, ts, rows, frozen)
     if before == "rejected":  # pierwsza poprawka po zwrocie → wersja robocza (§3)
         ts.status = "draft"
         _revise(db, ts, user, "edit", before, snapshot=snap)
@@ -426,6 +450,8 @@ def correct(db: Session, user: User, ts: Timesheet, version: int, days_in: list[
     Status się nie zmienia, migawka sprzed zmiany trafia do rewizji (§3)."""
     _require_approver(db, user, ts)
     _check_version(ts, version)
+    if ts.status == "locked":
+        raise HTTPException(423, "Karta jest zablokowana razem z miesiącem – najpierw odblokuj miesiąc (z powodem)")
     if ts.status not in ("submitted", "approved"):
         raise HTTPException(409, "Kartę w wersji roboczej poprawia pracownik")
     reason = (reason or "").strip() or None
@@ -433,10 +459,11 @@ def correct(db: Session, user: User, ts: Timesheet, version: int, days_in: list[
         raise HTTPException(422, "Korekta zatwierdzonej karty wymaga powodu")
     employee = db.get(Employee, ts.employee_id)
     info = WeekInfo(db, employee, ts.week_start)
-    rows = _validate(db, employee, info, days_in, _locked(ts))
+    frozen = _frozen(db, employee, info, ts, days_in)
+    rows = _validate(db, employee, info, days_in, frozen)
     snap = _snapshot(ts)
     before_total = ts.total_minutes
-    _apply_days(db, employee, info, ts, rows)
+    _apply_days(db, employee, info, ts, rows, frozen)
     _revise(db, ts, user, "correct", ts.status, reason or "korekta przed zatwierdzeniem", snapshot=snap)
     audit(db, user, "correct", "timesheet", ts.id, employee_id=ts.employee_id, week=ts.week_start.isoformat(),
           minutes_before=before_total, minutes_after=ts.total_minutes, reason=reason)
@@ -504,7 +531,7 @@ def missing(db: Session, user: User, week_start: date) -> list[dict]:
     out = []
     for e in db.scalars(stmt.order_by(Employee.last_name, Employee.first_name)):
         st = status_by_emp.get(e.id)
-        if e.id in has_terms and st not in ("submitted", "approved"):
+        if e.id in has_terms and st not in ("submitted", "approved", "locked"):
             out.append({"employee_id": e.id, "employee_name": e.full_name, "status": st})
     return out
 
@@ -548,6 +575,7 @@ def detail(db: Session, user: User, employee: Employee, week_start: date, ts: Ti
                                    "project_name": pnames.get(a.project_id), "minutes": a.minutes, "note": a.note}
                                   for a in d.allocations]} for d in days],
         "calendar": info.calendar(), "warnings": warnings, "revisions": revisions,
+        "locked_dates": sorted(periods.locked_dates(db, employee.company_id, info.days)),
         "can_edit": own and status in EDITABLE_BY_EMPLOYEE and any(info.employed(d) for d in info.days),
         "can_approve": bool(ts) and can_approve(db, user, ts),
     }

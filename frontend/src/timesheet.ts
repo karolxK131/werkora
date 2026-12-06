@@ -33,6 +33,7 @@ export const TS_STATUS: Record<string, { label: string; color: string }> = {
   submitted: { label: 'Wysłana', color: 'blue' },
   approved: { label: 'Zatwierdzona', color: 'teal' },
   rejected: { label: 'Do poprawy', color: 'orange' },
+  locked: { label: 'Zablokowana', color: 'dark' },
 }
 
 export const REVISION_ACTIONS: Record<string, string> = {
@@ -43,6 +44,8 @@ export const REVISION_ACTIONS: Record<string, string> = {
   edit: 'poprawka po zwrocie',
   correct: 'korekta przełożonego',
   leave: 'wniosek urlopowy',
+  lock: 'blokada miesiąca',
+  unlock: 'odblokowanie miesiąca',
 }
 
 export type Allocation = {
@@ -118,6 +121,7 @@ export type Timesheet = {
   calendar: CalendarDay[]
   warnings: TsWarning[]
   revisions: Revision[]
+  locked_dates?: string[]
   can_edit: boolean
   can_approve: boolean
 }

@@ -147,6 +147,7 @@ class TimesheetOut(BaseModel):
     calendar: list[CalendarDay]
     warnings: list[WarningOut]
     revisions: list[RevisionOut]
+    locked_dates: list[date] = []
     can_edit: bool
     can_approve: bool
 

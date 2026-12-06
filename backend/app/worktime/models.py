@@ -2,7 +2,7 @@
 
 Ten sam dzień pracownika może być tylko w jednej karcie (UNIQUE company, employee, work_date), więc
 godzin nie da się rozliczyć dwa razy. Każda zmiana statusu i korekta zostawia rewizję z migawką.
-Czas projektowy (time_allocations), blokady okresów i miesięczna ewidencja – kolejne części etapu 4.
+Czas projektowy (time_allocations, 4b), blokady miesięcy i miesięczna ewidencja (4c).
 """
 
 from __future__ import annotations
@@ -14,11 +14,14 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     ForeignKey,
+    Index,
     Integer,
+    Numeric,
     String,
     Text,
     Time,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -27,7 +30,7 @@ from ..core.columns import TS, CompanyMixin, TimestampMixin, now
 from ..core.db import Base
 from .rules import DAY_TYPES, WORK_TYPES
 
-STATUSES = ("draft", "submitted", "approved", "rejected")
+STATUSES = ("draft", "submitted", "approved", "rejected", "locked")
 REJECTION_TYPES = ("rejected", "correction_requested")
 
 
@@ -143,4 +146,66 @@ class TimesheetRevision(CompanyMixin, Base):
     __table_args__ = (
         UniqueConstraint("timesheet_id", "revision_no", name="uq_timesheet_revisions_no"),
         CheckConstraint("action <> 'correct' OR reason IS NOT NULL", name="ck_timesheet_revisions_reason"),
+    )
+
+
+class PeriodLock(CompanyMixin, Base):
+    """Blokada miesiąca (etap 4c). Odblokowanie zostawia wiersz z powodem; ponowna blokada = nowy wiersz."""
+    __tablename__ = "period_locks"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    period_month: Mapped[date] = mapped_column(Date)
+    locked_at: Mapped[datetime] = mapped_column(TS, default=now)
+    locked_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+    unlocked_at: Mapped[datetime | None] = mapped_column(TS)
+    unlocked_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+    unlock_reason: Mapped[str | None] = mapped_column(String(1000))
+
+    __table_args__ = (
+        CheckConstraint("extract(day from period_month) = 1", name="ck_period_locks_month"),
+        CheckConstraint("unlocked_at IS NULL OR unlock_reason IS NOT NULL", name="ck_period_locks_reason"),
+        Index("uq_period_locks_active", "company_id", "period_month", unique=True,
+              postgresql_where=text("unlocked_at IS NULL")),
+    )
+
+
+RECORD_STATUSES = ("generated", "confirmed", "superseded")
+
+
+class MonthlyTimeRecord(CompanyMixin, Base):
+    """Miesięczna ewidencja czasu pracy – migawka wygenerowana przy blokadzie miesiąca."""
+    __tablename__ = "monthly_time_records"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    employee_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("employees.id"), index=True)
+    period_month: Mapped[date] = mapped_column(Date)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(12), default="generated")
+    employment_terms_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("employment_terms.id"))
+    contract_type: Mapped[str] = mapped_column(String(3))
+    working_time_system: Mapped[str | None] = mapped_column(String(20))
+    fte: Mapped[float | None] = mapped_column(Numeric(4, 3))
+    norm_minutes: Mapped[int | None] = mapped_column(Integer)
+    worked_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    night_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    sunday_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    holiday_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    overtime_daily_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    overtime_weekly_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    overtime_50_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    overtime_100_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    absence_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    totals: Mapped[dict] = mapped_column(JSONB)
+    days: Mapped[list] = mapped_column(JSONB)
+    warnings: Mapped[list] = mapped_column(JSONB)
+    rules_version: Mapped[str] = mapped_column(String(20))
+    generated_at: Mapped[datetime] = mapped_column(TS, default=now)
+    generated_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+    confirmed_at: Mapped[datetime | None] = mapped_column(TS)
+    confirmed_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+
+    __table_args__ = (
+        UniqueConstraint("company_id", "employee_id", "period_month", "revision", name="uq_monthly_records_rev"),
+        CheckConstraint(_in("status", RECORD_STATUSES), name="ck_monthly_records_status"),
+        CheckConstraint("extract(day from period_month) = 1", name="ck_monthly_records_month"),
+        Index("uq_monthly_records_current", "company_id", "employee_id", "period_month", unique=True,
+              postgresql_where=text("status <> 'superseded'")),
     )

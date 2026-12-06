@@ -232,7 +232,7 @@ function WeekForm({ ts, onConflict }: { ts: Timesheet; onConflict: () => void })
         )}
         {ts.status === 'submitted' && <Alert color="blue">Karta czeka na zatwierdzenie.</Alert>}
         <Summary total={ts.total_minutes} night={ts.night_minutes} />
-        <WeekEditor calendar={ts.calendar} rows={rowsFrom(ts.days)} serverDays={ts.days} warnings={ts.warnings} />
+        <WeekEditor calendar={ts.calendar} rows={rowsFrom(ts.days)} serverDays={ts.days} warnings={ts.warnings} lockedDates={ts.locked_dates} />
         {ts.employee_comment && <Text size="sm">Komentarz: {ts.employee_comment}</Text>}
         {ts.status === 'submitted' && (
           <Button variant="default" loading={busy} onClick={() => action('withdraw')}>
@@ -263,7 +263,7 @@ function WeekForm({ ts, onConflict }: { ts: Timesheet; onConflict: () => void })
       </Group>
       <Summary total={total} night={ts.night_minutes} state={save} />
       <WeekEditor calendar={ts.calendar} rows={rows} onChange={(r) => change(r)} serverDays={ts.days}
-                  warnings={ts.warnings} projects={projects.data ?? []} />
+                  warnings={ts.warnings} projects={projects.data ?? []} lockedDates={ts.locked_dates} />
       {ts.warnings.filter((w) => !w.work_date).map((w) => (
         <Alert key={w.code} color="orange" variant="light">
           {w.message}

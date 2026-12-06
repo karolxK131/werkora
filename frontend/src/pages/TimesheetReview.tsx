@@ -82,7 +82,7 @@ export default function TimesheetReview() {
             Korekta karty. {reasonRequired ? 'Karta jest zatwierdzona – podaj powód zmiany.' : ''} Pracownik zobaczy
             zmianę w historii karty.
           </Alert>
-          <WeekEditor calendar={ts.calendar} rows={edit} onChange={setEdit} serverDays={ts.days} warnings={ts.warnings}
+          <WeekEditor calendar={ts.calendar} rows={edit} onChange={setEdit} serverDays={ts.days} warnings={ts.warnings} lockedDates={ts.locked_dates}
                       projects={projectsOf(ts)} />
           <Textarea label="Powód korekty" required={reasonRequired} value={reason} maxLength={1000}
                     onChange={(e) => setReason(e.currentTarget.value)} />
@@ -100,7 +100,7 @@ export default function TimesheetReview() {
         </>
       ) : (
         <>
-          <WeekEditor calendar={ts.calendar} rows={rowsFrom(ts.days)} serverDays={ts.days} warnings={ts.warnings} />
+          <WeekEditor calendar={ts.calendar} rows={rowsFrom(ts.days)} serverDays={ts.days} warnings={ts.warnings} lockedDates={ts.locked_dates} />
           {ts.employee_comment && <Text size="sm">Komentarz pracownika: {ts.employee_comment}</Text>}
           <Group>
             {ts.can_approve && ts.status === 'submitted' && (
