@@ -1,5 +1,15 @@
 # Zmiany
 
+## 0.9.0 – pulpit szefa i kadr (w przeglądzie)
+
+- Pulpit na ekranie startowym dla szefa, administratora i księgowości:
+  - dziś: aktywni pracownicy, nieobecni (z rodzajem i datą powrotu), karty do zatwierdzenia, zadania po terminie, projekty blisko lub ponad budżetem godzin;
+  - wybrany miesiąc: godziny wpisane i zatwierdzone, karty do uzupełnienia, nadgodziny (50% i 100%, osoby z największą liczbą), status blokady;
+  - koszty pracy w PLN z narzutem pracodawcy, tylko dla szefa.
+- Każdy kafelek prowadzi do szczegółów (zatwierdzanie, miesiąc i ewidencja, koszty, projekt).
+- Założenia PU1–PU3 do sprawdzenia: `docs/ZALOZENIA_EWIDENCJI.md`.
+- Testy: 277 backend, 17 frontend.
+
 ## 0.8.0 – etap 6a: zadania w projektach (w przeglądzie)
 
 - Zadania w szczegółach projektu: tytuł, opis, wykonawca z zespołu, termin, priorytet, status. Filtr otwarte i wszystkie.
@@ -8,7 +18,7 @@
 - Komentarze (poprawa przez autora, usuwanie przez autora albo kierownika) i historia zmian zadania.
 - Przypomnienie na ekranie startowym o zadaniach po terminie.
 - Założenia Z1–Z5 do sprawdzenia: `docs/ZALOZENIA_EWIDENCJI.md`.
-- Testy: 272 backend, 17 frontend.
+- Testy: 273 backend, 17 frontend.
 
 ## 0.7.0 – etap 7: waluty i koszty pracy (w przeglądzie)
 
@@ -18,7 +28,7 @@
 - Przy blokadzie miesiąca koszty są zamrażane razem z kursem. Brak kursu blokuje zamknięcie miesiąca (widać to na stronie „Miesiąc i ewidencja”). Odblokowanie oznacza zamrożone koszty jako nieaktualne.
 - Bieżący miesiąc i miesiące niezablokowane pokazujemy jako szacunek.
 - Założenia K1–K9 do sprawdzenia przez szefa: `docs/ZALOZENIA_EWIDENCJI.md`.
-- Testy: 266 backend, 17 frontend.
+- Testy: 267 backend, 17 frontend.
 
 ## 0.6.0 – etap 4c: blokada miesiąca, miesięczna ewidencja, przypomnienia (w przeglądzie)
 

@@ -94,3 +94,13 @@ Sprawdzają: **szef, kierownik**. Reguły są w `backend/app/projects/tasks.py`.
 | Z3 | Wykonawca to jedna osoba z zespołu projektu albo nikt. | osoba spoza zespołu → „Wykonawca musi należeć do zespołu projektu” | |
 | Z4 | Wykonawca sam zmienia status swojego zadania (do zrobienia, w toku, do sprawdzenia, zrobione). Anulować może tylko kierownik. Czasu nie wpisuje się na zadania, tylko na projekty (karta tygodniowa). | | |
 | Z5 | Komentuje każdy, kto widzi projekt. Komentarz poprawia autor, usuwa autor albo kierownik projektu. Historia zmian zadania (kto, kiedy, co) jest zapisywana automatycznie. Wykonawca dostaje przypomnienie o zadaniach po terminie na ekranie startowym. | | |
+
+## Pulpit szefa i kadr (podstawowe raporty MVP)
+
+Sprawdza: **szef**. Liczenie w `backend/app/dashboard/service.py`. Pulpit widzą szef, administrator i księgowość. Kwoty kosztów widzi tylko szef (D-06).
+
+| Nr | Założenie | Przykład | Decyzja |
+|---|---|---|---|
+| PU1 | Nadgodziny miesiąca bierzemy z ewidencji, gdy miesiąc jest zablokowany. W otwartym miesiącu to szacunek z zatwierdzonych kart (te same reguły E1–E7). | | |
+| PU2 | „Blisko budżetu” to projekty, które mają ≥ 80% budżetu godzin. Liczą się godziny ze wszystkich kart, także niezatwierdzonych. | 330 h z 400 h → 83%, na pulpicie | |
+| PU3 | Pulpit nie pobiera kursów z NBP, żeby ekran startowy się nie zawieszał. Przy braku kursu pokazuje ostrzeżenie, a kurs pobiera się w raporcie kosztów. | | |

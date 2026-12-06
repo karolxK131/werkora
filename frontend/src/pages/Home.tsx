@@ -3,13 +3,14 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, ROLE_LABELS } from '../api'
+import Dashboard from '../components/Dashboard'
 import type { LeaveRequest } from '../leave'
 import { monthLabel, type RecordItem, type Reminder } from '../records'
 import { iso, mondayOf, type Timesheet, type TimesheetListItem, TS_STATUS, fmtMin, weekLabel } from '../timesheet'
 import { can, useMe } from '../useMe'
 
 // Panel startowy: przypomnienia, bieżąca karta pracownika, liczba kart do zatwierdzenia, własne ewidencje.
-// Dashboard administratora – etap 8.
+// Szef, administrator i księgowość widzą dodatkowo pulpit (components/Dashboard).
 export default function Home() {
   const { data: me } = useMe()
   const [monday] = useState(() => mondayOf(iso(new Date())))
@@ -39,9 +40,10 @@ export default function Home() {
     retry: false,
   })
   if (!me) return null
+  const board = can(me, 'records.confirm')
   const COLOR = { error: 'red', warning: 'orange', info: 'blue' } as const
   return (
-    <Stack maw={720}>
+    <Stack maw={board ? 960 : 720}>
       <Title order={2}>Dzień dobry, {me.name}</Title>
       <Text c="dimmed">
         {me.company_name} · {ROLE_LABELS[me.role]}
@@ -67,6 +69,7 @@ export default function Home() {
           </Stack>
         </Alert>
       )}
+      {board && <Dashboard />}
       {me.employee_id && (
         <Card withBorder>
           <Text fw={600}>Karta czasu – {weekLabel(monday)}</Text>
@@ -94,7 +97,7 @@ export default function Home() {
           </Stack>
         </Card>
       )}
-      {approver && (
+      {approver && !board && (
         <Card withBorder>
           <Text fw={600}>Karty do zatwierdzenia: {pending.data?.length ?? '…'}</Text>
           <Group mt="sm">
