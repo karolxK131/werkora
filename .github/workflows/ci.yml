@@ -144,8 +144,12 @@ jobs:
           OWNER="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
           VERSION="$(sed -n 's/^VERSION = "\(.*\)"/\1/p' backend/app/main.py)"
           SHA="sha-${GITHUB_SHA::7}"
-          docker build -t "ghcr.io/$OWNER/wyceny:$VERSION" -t "ghcr.io/$OWNER/wyceny:$SHA" .
-          docker build -t "ghcr.io/$OWNER/wyceny-db:$VERSION" -t "ghcr.io/$OWNER/wyceny-db:$SHA" deploy/postgres
+          # Etykieta source łączy nowy pakiet GHCR z repozytorium – bez niej GITHUB_TOKEN dostaje „denied”.
+          SRC="org.opencontainers.image.source=https://github.com/${{ github.repository }}"
+          docker build --label "$SRC" --label "org.opencontainers.image.version=$VERSION" \
+            -t "ghcr.io/$OWNER/wyceny:$VERSION" -t "ghcr.io/$OWNER/wyceny:$SHA" .
+          docker build --label "$SRC" --label "org.opencontainers.image.version=$VERSION" \
+            -t "ghcr.io/$OWNER/wyceny-db:$VERSION" -t "ghcr.io/$OWNER/wyceny-db:$SHA" deploy/postgres
           for img in wyceny wyceny-db; do
             docker push "ghcr.io/$OWNER/$img:$VERSION"
             docker push "ghcr.io/$OWNER/$img:$SHA"
