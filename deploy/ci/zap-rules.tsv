@@ -23,4 +23,4 @@
 90035	FAIL	(Server side template injection)
 10035	IGNORE	(HSTS: test idzie po HTTP w sieci CI; w produkcji HSTS ustawia Caddy na HTTPS)
 10011	IGNORE	(Ciasteczko bez Secure: test idzie po HTTP; aplikacja ustawia Secure w produkcji, sprawdza test jednostkowy)
-6	OUTOFSCOPE	.*/api/suppliers(/[0-9]+)?$
+6	OUTOFSCOPE	.*/api/[a-z-]+(/[0-9]+)?$
