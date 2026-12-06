@@ -102,6 +102,8 @@ EMPLOYEE_ROUTES: dict[tuple[str, str], Any] = {
     ("POST", "/api/auth/mfa/disable"): PASS,
     ("POST", "/api/auth/mfa/recovery-codes"): PASS,
     ("GET", "/api/auth/logins"): PASS,
+    ("POST", "/api/auth/account/delete"): PASS,  # E7-04d: usunięcie własnego konta
+    ("GET", "/api/tenant/deletions"): PASS,
     # słowniki bez kwot
     ("GET", "/api/markets"): PASS,
     ("GET", "/api/app-config"): PASS,

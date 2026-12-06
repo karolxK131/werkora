@@ -317,15 +317,8 @@ def dashboard(_: User = Depends(current_user), db: Session = Depends(get_db)):
 EXPORT_EXCLUDED = ("password_hash", "logo", "totp_secret", "totp_pending_secret", "totp_last_step")
 
 
-@router.get("/admin/backup")
-def backup(user: User = Depends(admin), db: Session = Depends(get_db)):
-    """Eksport danych AKTYWNEJ FIRMY do JSON (bez haseł i logo). To NIE jest kopia zapasowa – kopie bazy
-    robi operator (python -m app.backup / PITR).
-
-    Etap 3b: wcześniej eksport czytał całe tabele zapytaniem Core (bez filtra firmy), więc administrator
-    jednej firmy dostawał dane wszystkich firm. Teraz: dane firmy przez ORM (filtr firmy + RLS), z tabel
-    globalnych tylko ta firma, jej członkostwa i konta jej członków (bez skrótów haseł).
-    """
+def tenant_export_json(db: Session) -> dict:
+    """Dane AKTYWNEJ FIRMY (eksport JSON – /admin/backup i pełny eksport firmy E7-04c)."""
     from ..models import Market, Tenant, TenantMember
     from ..tenancy import current_tenant
 
@@ -348,6 +341,19 @@ def backup(user: User = Depends(admin), db: Session = Depends(get_db)):
         out["tables"][table.name] = [{c.name: jsonable(getattr(r, mappers[table.name].get_property_by_column(c).key))
                                       for c in table.columns if c.name not in EXPORT_EXCLUDED}
                                      for r in rows]
+    return out
+
+
+@router.get("/admin/backup")
+def backup(user: User = Depends(admin), db: Session = Depends(get_db)):
+    """Eksport danych AKTYWNEJ FIRMY do JSON (bez haseł i logo). To NIE jest kopia zapasowa – kopie bazy
+    robi operator (python -m app.backup / PITR).
+
+    Etap 3b: wcześniej eksport czytał całe tabele zapytaniem Core (bez filtra firmy), więc administrator
+    jednej firmy dostawał dane wszystkich firm. Teraz: dane firmy przez ORM (filtr firmy + RLS), z tabel
+    globalnych tylko ta firma, jej członkostwa i konta jej członków (bez skrótów haseł).
+    """
+    out = tenant_export_json(db)
     audit(db, user, "backup_export", "system")
     db.commit()
     data = json.dumps(out, ensure_ascii=False, indent=1).encode()

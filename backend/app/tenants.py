@@ -3,6 +3,11 @@
     python -m app.tenants create --name "Firma X" --owner wlasciciel@firma.pl [--examples]
     python -m app.tenants add-member --tenant <uuid> --email osoba@firma.pl --role estimator
     python -m app.tenants list
+    python -m app.tenants purge-due [--yes]                          # firmy po 30 dniach karencji (E7-04c)
+    python -m app.tenants purge --tenant <uuid> --confirm "Nazwa firmy"  # natychmiast (decyzja operatora)
+
+Usuwanie firmy działa rolą właściciela schematu (MIGRATION_DATABASE_URL) i jest nieodwracalne – poza
+kopiami bazy, które wygasają zgodnie z retencją kopii (14 dni, I-2). Szczegóły: app/purge.py.
 """
 
 from __future__ import annotations
@@ -75,7 +80,14 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--email", required=True)
     m.add_argument("--role", required=True, choices=TENANT_ROLES)
     sub.add_parser("list")
+    pd = sub.add_parser("purge-due", help="usuń firmy, których okres karencji minął")
+    pd.add_argument("--yes", action="store_true", help="bez tego tylko lista")
+    pg = sub.add_parser("purge", help="usuń firmę natychmiast")
+    pg.add_argument("--tenant", required=True)
+    pg.add_argument("--confirm", required=True, help="dokładna nazwa firmy")
     a = ap.parse_args(argv)
+    if a.cmd in ("purge-due", "purge"):
+        return _purge_cmd(a)
     db = SessionLocal()
     try:
         if a.cmd == "list":
@@ -99,6 +111,35 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     finally:
         db.close()
+
+
+def _purge_cmd(a) -> int:
+    from .db import SessionLocal
+    from .purge import due_for_deletion, purge_tenant
+
+    if a.cmd == "purge":
+        with SessionLocal() as db:
+            t = db.get(Tenant, uuid.UUID(a.tenant))
+            if t is None or t.name.strip() != a.confirm.strip():
+                print("BŁĄD: nie ma firmy o tym identyfikatorze i nazwie", file=sys.stderr)
+                return 2
+        targets = [(a.tenant, a.confirm, None)]
+    else:
+        targets = due_for_deletion()
+        if not targets:
+            print("Brak firm do usunięcia.")
+            return 0
+        for tid, name, req in targets:
+            print(f"{tid}  {name}  (wniosek {req:%Y-%m-%d})")
+        if not a.yes:
+            print("Bez --yes nic nie usunięto.")
+            return 0
+    for tid, name, _ in targets:
+        r = purge_tenant(tid)
+        print(f"Usunięto firmę {name}: wierszy {sum(r['rows'].values())}, plików {r['files_deleted']}, "
+              f"kont zanonimizowanych {r['accounts_anonymized']}"
+              + (f"; NIE usunięto plików: {len(r['files_failed'])} (sprawdź magazyn)" if r["files_failed"] else ""))
+    return 0
 
 
 if __name__ == "__main__":

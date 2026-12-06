@@ -243,7 +243,8 @@ def current_user(request: Request, s: UserSession = Depends(current_session), db
 TENANTLESS_PATHS = PASSWORD_CHANGE_PATHS | {"/api/session/tenant", "/api/auth/logout", "/api/auth/logout-all",
                                             "/api/auth/mfa", "/api/auth/mfa/setup", "/api/auth/mfa/enable",
                                             "/api/auth/mfa/disable", "/api/auth/mfa/recovery-codes",
-                                            "/api/auth/logins"}
+                                            "/api/auth/logins", "/api/tenant/deletions",
+                                            "/api/tenant/deletion/cancel", "/api/auth/account/delete"}
 
 # ---------------- drugi składnik (E7-07, J-2) ----------------
 

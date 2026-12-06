@@ -12,7 +12,7 @@ from .db import engine
 from .immutability import LockedError
 from .http_security import install_limits, install_security_headers
 from .observability import capture, configure_logging, init_sentry, install_request_logging
-from .routers import auth, library, materials, mfa, offers, projects, settings
+from .routers import auth, library, materials, mfa, offers, projects, settings, tenant_data
 
 VERSION = "0.8.0"
 log = logging.getLogger("wyceny")
@@ -149,7 +149,7 @@ install_limits(app, cfg)
 install_security_headers(app)  # obejmuje też odpowiedzi 413/429 z limitów
 install_request_logging(app)
 
-for r in (auth.router, mfa.router, mfa.tenant_router, auth.session_router, auth.tenant_router, settings.router, materials.router, library.router, projects.router, offers.router):
+for r in (auth.router, mfa.router, mfa.tenant_router, tenant_data.tenant_router, tenant_data.account_router, auth.session_router, auth.tenant_router, settings.router, materials.router, library.router, projects.router, offers.router):
     app.include_router(r)
 
 
