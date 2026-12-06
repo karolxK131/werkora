@@ -140,10 +140,13 @@ def test_request_cancel_and_purge(client, auth, firm, tmp_path):
 def test_app_role_cannot_use_purge_flag(client, auth):
     """Rola aplikacji ustawiająca wyceny.purge nadal nie usunie dokumentu (furtka tylko dla właściciela tabel)."""
     from app.db import engine
+    from tests.test_gdpr import _project_with_client
 
+    _project_with_client(client, auth)  # firma nr 1 ma co najmniej jeden dokument
     with engine.connect() as conn:
         conn.execute(text("SET LOCAL wyceny.purge = 'on'"))
         conn.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(TENANT["id"])})
+        assert conn.execute(text("SELECT count(*) FROM documents")).scalar() > 0
         with pytest.raises(Exception, match="wyceny:"):
             conn.execute(text("DELETE FROM documents"))
         conn.rollback()
