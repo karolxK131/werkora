@@ -28,5 +28,7 @@ export interface PdfDocumentHandle {
   readonly pages: PdfPageInfo[]
   /** Renderuje region strony do canvas w skali `scale` pikseli na punkt. */
   render(pageIndex: number, canvas: HTMLCanvasElement, scale: number, region?: RenderRegion): RenderJob
+  /** załączniki osadzone w PDF (nazwa -> bajty) */
+  attachments(): Promise<Record<string, Uint8Array>>
   destroy(): Promise<void>
 }

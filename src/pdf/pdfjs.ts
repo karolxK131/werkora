@@ -81,6 +81,18 @@ class PdfjsDocument implements PdfDocumentHandle {
     }
   }
 
+  async attachments() {
+    // pdf.js 6: lista załączników to Map, treść pobierana osobno
+    const list = await this.doc.getAttachments()
+    const out: Record<string, Uint8Array> = {}
+    if (!list) return out
+    for (const id of list.keys()) {
+      const content = await this.doc.getAttachmentContent(id)
+      if (content) out[id] = content
+    }
+    return out
+  }
+
   async destroy() {
     await this.destroyTask()
   }

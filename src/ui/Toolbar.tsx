@@ -1,4 +1,6 @@
 import { currentView, getEditorStore, useEditor } from '../store/editor'
+import { FileMenu } from './FileMenu'
+import { useHelp } from './ShortcutsHelp'
 
 const ZOOM_PRESETS = [0.1, 0.25, 0.5, 1, 2, 4, 8, 16, 32]
 
@@ -12,9 +14,7 @@ export function Toolbar({ onOpen, extra }: { onOpen: () => void; extra?: React.R
   const canRedo = useEditor((s) => s.history.future.length > 0)
   return (
     <div className="toolbar" role="toolbar">
-      <div className="tb-group">
-        <button onClick={onOpen} title="Otwórz PDF lub projekt (Ctrl+O)" data-testid="btn-open">Otwórz</button>
-      </div>
+      <FileMenu onOpen={onOpen} />
       <div className="tb-group">
         <button disabled={!canUndo} onClick={() => st().undo()} title="Cofnij (Ctrl+Z)" data-testid="btn-undo">↶</button>
         <button disabled={!canRedo} onClick={() => st().redo()} title="Ponów (Ctrl+Y)" data-testid="btn-redo">↷</button>
@@ -44,6 +44,9 @@ export function Toolbar({ onOpen, extra }: { onOpen: () => void; extra?: React.R
         <button disabled={pageIdx <= 0} onClick={() => st().goToPageOffset(-1)} title="Poprzednia strona (PageUp)" data-testid="btn-prev-page">◀</button>
         <span className="tb-label" data-testid="page-indicator">{pageCount ? `${pageIdx + 1} / ${pageCount}` : '– / –'}</span>
         <button disabled={pageIdx < 0 || pageIdx >= pageCount - 1} onClick={() => st().goToPageOffset(1)} title="Następna strona (PageDown)" data-testid="btn-next-page">▶</button>
+      </div>
+      <div className="tb-group">
+        <button onClick={() => useHelp.getState().set(true)} title="Skróty klawiaturowe (F1)" data-testid="btn-help">?</button>
       </div>
     </div>
   )

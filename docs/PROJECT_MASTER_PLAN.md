@@ -1,7 +1,7 @@
 # PROJECT MASTER PLAN – Planer Instalacji
 
 Nazwa robocza: **Planer Instalacji**. Samodzielny program do projektowania instalacji (w MVP elektrycznych) na istniejących rzutach budowlanych w PDF.
-Stan dokumentu: 2026-12-06, koniec etapu 1 (audyt i architektura).
+Stan dokumentu: 2026-12-06 – **MVP (v0.1.0) zrealizowane**, czeka na test ręczny i akceptację Karola.
 
 ## 1. Analiza środowiska (etap 1)
 
@@ -48,6 +48,8 @@ Wniosek: projekt startuje od zera, bez długu technicznego do spłacenia.
 - Wspomagane prowadzenie tras, wykrywanie ścian z PDF wektorowego, import DXF, porównywanie rewizji rzutu, praca zespołowa, ewentualna komercjalizacja i integracja z ekosystemem.
 
 ## 4. Etapy i harmonogram
+
+**Stan 2026-12-06:** etapy 1–11 zrealizowane w wersji MVP w jednym ciągu pracy (szybciej niż szacunek). Kolejny krok: test ręczny Karola na prawdziwych rzutach, poprawki, potem v1.x (desktop Tauri, piony przewodów, pomieszczenia z obrysem).
 
 Szacunki w dniach pracy agenta, przy założeniu pracy ciągłej; każdy etap kończy się raportem i PR do przeglądu.
 

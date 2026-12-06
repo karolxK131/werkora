@@ -30,6 +30,8 @@ export interface EditorState {
   tool: ToolId
   activeSymbolId: string | null
   status: string | null
+  /** migawki zapisanych wersji */
+  versionData: Record<Id, Project>
 
   exec(label: string, recipe: (draft: Draft<Project>) => void, mergeKey?: string): boolean
   undo(): void
@@ -47,7 +49,10 @@ export interface EditorState {
   setActiveSymbol(id: string | null): void
   select(ids: Id[], mode?: 'replace' | 'add' | 'toggle'): void
   setStatus(text: string | null): void
-  replaceProject(project: Project, sources: Record<Id, LoadedSource>): void
+  replaceProject(project: Project, sources: Record<Id, LoadedSource>, versionData?: Record<Id, Project>): void
+  saveVersion(name: string, note?: string): Id
+  restoreVersion(id: Id): void
+  deleteVersion(id: Id): void
 }
 
 export const DEFAULT_VIEW: ViewState = { zoom: 1, rotation: 0, panX: 0, panY: 0 }
@@ -81,6 +86,7 @@ export function createEditorStore(openPdf: PdfOpener): StoreApi<EditorState> {
       tool: 'select',
       activeSymbolId: null,
       status: null,
+      versionData: {},
 
       exec(label, recipe, mergeKey) {
         const s = get()
@@ -205,15 +211,64 @@ export function createEditorStore(openPdf: PdfOpener): StoreApi<EditorState> {
         set({ status: text })
       },
 
-      replaceProject(project, sources) {
+      ...versionActions(get, set),
+
+      replaceProject(project, sources, versionData = {}) {
         const old = get().sources
         for (const [id, src] of Object.entries(old)) if (!(id in sources)) void src.pdf.destroy()
-        set({ project, sources, history: emptyHistory(), dirty: false, selection: [], views: {}, currentPage: null })
+        set({ project, sources, versionData, history: emptyHistory(), dirty: false, selection: [], views: {}, currentPage: null })
         const first = project.pageOrder[0]
         if (first) get().goToPage(first)
       },
     }
   })
+}
+
+
+/** Wersje: pełne migawki projektu zapisywane w pliku .planer (bez zagnieżdżonych wersji). */
+function snapshot(p: Project): Project {
+  return { ...p, versions: [] }
+}
+
+export function versionActions(get: () => EditorState, set: (p: Partial<EditorState>) => void) {
+  return {
+    saveVersion(name: string, note?: string) {
+      const s = get()
+      const id = newId('v')
+      const snap = snapshot(s.project)
+      s.exec(`Zapisz wersję „${name}”`, (d) => {
+        d.versions.push({ id, name, createdAt: new Date().toISOString(), ...(note ? { note } : {}) })
+      })
+      set({ versionData: { ...get().versionData, [id]: snap } })
+      return id
+    },
+    restoreVersion(id: Id) {
+      const s = get()
+      const snap = s.versionData[id]
+      const meta = s.project.versions.find((v) => v.id === id)
+      if (!snap || !meta) return
+      // przywrócenie jest zwykłą operacją (można ją cofnąć); lista wersji zostaje zachowana
+      s.exec(`Przywróć wersję „${meta.name}”`, (d) => {
+        const versions = d.versions
+        Object.assign(d, structuredClone({ ...snap, versions: [] }))
+        d.versions = versions
+      })
+      const page = get().currentPage
+      if (!page || !get().project.pages[page]) {
+        const first = get().project.pageOrder[0]
+        if (first) get().goToPage(first)
+      }
+    },
+    deleteVersion(id: Id) {
+      const s = get()
+      s.exec('Usuń wersję', (d) => {
+        d.versions = d.versions.filter((v) => v.id !== id)
+      })
+      const { [id]: _removed, ...rest } = get().versionData
+      void _removed
+      set({ versionData: rest })
+    },
+  }
 }
 
 let defaultStore: StoreApi<EditorState> | null = null

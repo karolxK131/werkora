@@ -154,6 +154,12 @@ Zasady:
 
 `SymbolDef { id, trade: 'electrical', category, name, keywords[], svg: { viewBox, body }, anchor, defaultSize (mm na wydruku), countAs, paramSchema }`. Symbole projektujemy sami na bazie konwencji PN-EN 60617-11 (symbole graficzne na planach instalacji) i praktyki polskich projektów; opis konwencji w `SYMBOLS.md`. Branże dodaje się nowym plikiem definicji bez zmian w kodzie edytora.
 
-## 7. Stan implementacji
+## 7. Stan implementacji (2026-12-06, v0.1.0 – MVP)
 
-- 2026-12-06: tylko dokumentacja i szkielet projektu (patrz CHANGELOG.md).
+Zrealizowane zgodnie z architekturą powyżej. Odstępstwa i doprecyzowania:
+- **Legenda jest elementem** (`LegendElement`), a nie ustawieniem projektu – dzięki temu przesuwa się, zaznacza i cofa jak każdy element; treść jest generowana z projektu (`reports/legend.ts`).
+- **Renderowanie PDF**: zamiast siatki kafelków – warstwa bazowa (cała strona, do 4 Mpx) + jedna warstwa detalu renderowana dla widocznego fragmentu w rozdzielczości ekranu (debounce 120 ms, podwójne buforowanie). Prostsze niż kafelki, ograniczona pamięć, ostrość przy każdym zoomie.
+- **Eksport PDF**: strony kopiowane do nowego dokumentu (`copyPages`), elementy dopisane wektorowo; tekst rysowany z jawną macierzą (pdf-lib ignoruje opcję `matrix` w `drawText`). Pozycje zweryfikowane testem z pdf.js dla stron z `/Rotate 90` i przesuniętym CropBox.
+- **Ponowna edycja z PDF**: wyeksportowany PDF zawiera załącznik `projekt.planer`; otwarcie takiego PDF proponuje otwarcie projektu.
+- **Czcionka eksportu**: Liberation Sans (SIL OFL 1.1, metryki zgodne z Arial, którego używa edytor), osadzana w całości (patrz TECHNICAL_DEBT TD-01).
+- Moduły: `src/model` (typy, migracje), `geometry` (macierze, widok, przestrzeń PDF, trafienia, przyciąganie, pomiary), `commands`, `store` (edytor, historia, stan przejściowy), `pdf`, `symbols`, `numbering`, `reports` (zestawienia, CSV, legenda), `io` (format .planer, autozapis, eksport PDF), `tools` (zaznaczanie, wstawianie, linie, pomiary, kalibracja, opisy), `ui`.

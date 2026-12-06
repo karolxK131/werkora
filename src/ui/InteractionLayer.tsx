@@ -6,6 +6,8 @@ import { getTool, type ToolEvent } from '../tools/registry'
 import { SYMBOL_DRAG_TYPE } from './LibraryPanel'
 import { placeSymbolAt } from '../tools/place'
 import { snap } from '../tools/snapping'
+import { hitTest } from '../tools/select'
+import { useContextMenu } from './ContextMenu'
 
 /**
  * Warstwa zdarzeń wskaźnika nad obszarem roboczym (przestrzeń ekranu).
@@ -106,7 +108,17 @@ export function InteractionLayer({ children }: { children?: React.ReactNode }) {
         const te = toEvent(e as unknown as React.PointerEvent)
         if (te) getTool(getEditorStore().getState().tool).dblclick?.(te)
       }}
-      onContextMenu={(e) => e.preventDefault()}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        const st = getEditorStore().getState()
+        if (!hasPage || st.tool !== 'select') return
+        const te = toEvent(e as unknown as React.PointerEvent)
+        if (te) {
+          const hit = hitTest(te.page, te.view.zoom)
+          if (hit && !st.selection.includes(hit)) st.select([hit])
+        }
+        useContextMenu.getState().open(e.clientX, e.clientY)
+      }}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes(SYMBOL_DRAG_TYPE)) {
           e.preventDefault()

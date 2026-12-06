@@ -15,3 +15,8 @@ Format: ID, data, decyzja, uzasadnienie, alternatywy, status.
 | D-09 | 2026-12-06 | Plik projektu `.planer` = ZIP (fflate): manifest, project.json, oryginalne PDF, wersje | Jeden plik do przenoszenia, oryginał bajt w bajt, migracje schematu | Osobne pliki JSON + PDF, baza SQLite | Przyjęte |
 | D-10 | 2026-12-06 | Symbole własne, oparte o konwencję PN-EN 60617-11 | Spójny system, brak problemów licencyjnych | Kopiowanie symboli z internetu | Przyjęte, do weryfikacji przez Karola |
 | D-11 | 2026-12-06 | Bez biblioteki komponentów UI (własne lekkie komponenty + CSS) | Interfejs w stylu CAD (gęsty, ciemny), mniej zależności, pełna kontrola nad zdarzeniami wskaźnika | Mantine, MUI | Przyjęte |
+| D-12 | 2026-12-06 | Legenda jako element planu generujący treść z projektu | Przesuwanie/cofanie/zaznaczanie bez osobnej logiki, zawsze aktualna | Legenda jako osobna strona lub stały blok | Przyjęte |
+| D-13 | 2026-12-06 | Wyeksportowany PDF zawiera plik projektu jako załącznik | Spełnia wymóg „nie spłaszczać danych” – z samego PDF da się wrócić do edycji | Tylko osobny plik .planer | Przyjęte (opcja w oknie eksportu) |
+| D-14 | 2026-12-06 | Czcionka Liberation Sans (OFL) dla PDF | Polskie znaki, licencja pozwala na osadzanie i komercjalizację, metryki jak Arial | DejaVu Sans, Noto Sans | Przyjęte |
+| D-15 | 2026-12-06 | Warstwa detalu zamiast siatki kafelków | Mniej kodu, ten sam efekt dla jednego widoku; kafelki można dodać przy problemach z wydajnością | Siatka kafelków z cache LRU | Przyjęte |
+| D-16 | 2026-12-06 | Testy wydajności jako osobny projekt Playwright (`npm run e2e:perf`), uruchamiany sekwencyjnie | Stabilne pomiary bez wpływu równoległych testów | Wspólny przebieg | Przyjęte |

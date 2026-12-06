@@ -1,5 +1,7 @@
 import { getEditorStore } from '../store/editor'
-import { PdfLoadError } from '../pdf/pdfjs'
+import { PdfLoadError, openPdf } from '../pdf/pdfjs'
+import { askChoice } from './ChoiceDialog'
+import { PLANER_ATTACHMENT_NAME } from '../io/planerFormat'
 
 export const OPEN_ACCEPT = '.pdf,.planer,application/pdf'
 
@@ -13,6 +15,23 @@ export async function openFiles(files: Iterable<File>): Promise<void> {
         const { openProjectFile } = await import('../io/projectFile')
         await openProjectFile(f.name, bytes)
       } else if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
+        const embedded = await embeddedProject(bytes)
+        if (embedded) {
+          const choice = await askChoice({
+            title: 'Ten PDF zawiera projekt Planer Instalacji',
+            text: `Plik ${f.name} został wyeksportowany z programu i zawiera edytowalne dane projektu.`,
+            options: [
+              { id: 'project', label: 'Otwórz projekt do edycji', primary: true },
+              { id: 'import', label: 'Importuj jako zwykły rzut' },
+            ],
+          })
+          if (choice === 'project') {
+            const { openProjectBytes } = await import('../io/projectFile')
+            await openProjectBytes(f.name, embedded)
+            continue
+          }
+          if (choice !== 'import') continue
+        }
         await st.importPdf(f.name, bytes)
       } else {
         st.setStatus(`Nieobsługiwany typ pliku: ${f.name}`)
@@ -40,4 +59,13 @@ export function pickFiles(): Promise<File[]> {
     document.body.appendChild(input)
     input.click()
   })
+}
+
+async function embeddedProject(bytes: Uint8Array): Promise<Uint8Array | null> {
+  const h = await openPdf(bytes)
+  try {
+    return (await h.attachments())[PLANER_ATTACHMENT_NAME] ?? null
+  } finally {
+    await h.destroy()
+  }
 }
