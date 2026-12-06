@@ -16,6 +16,8 @@ from .leave.router import me as my_leave_router
 from .leave.router import router as leave_router
 from .org.router import router as org_router
 from .pay.router import router as pay_router
+from .projects.router import me as my_projects_router
+from .projects.router import router as projects_router
 from .worktime.router import me as my_timesheets_router
 from .worktime.router import router as timesheets_router
 
@@ -84,7 +86,8 @@ async def unhandled(_: Request, exc: Exception):
 
 
 for r in (identity_router, org_router, currency_router, employees_router, pay_router,
-          my_timesheets_router, timesheets_router, my_leave_router, leave_router):
+          my_timesheets_router, timesheets_router, my_leave_router, leave_router,
+          my_projects_router, projects_router):
     app.include_router(r)
 
 

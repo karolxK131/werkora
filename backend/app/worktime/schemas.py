@@ -9,6 +9,29 @@ from .rules import DAY_TYPES, WORK_TYPES
 DayTypePattern = "^(" + "|".join(DAY_TYPES) + ")$"
 
 
+class AllocationIn(BaseModel):
+    category: str = Field(default="project", pattern="^(project|internal|other)$")
+    project_id: int | None = None
+    minutes: int = Field(gt=0, le=1440)
+    note: str | None = Field(default=None, max_length=300)
+
+    @model_validator(mode="after")
+    def _project(self):
+        if self.category == "project" and self.project_id is None:
+            raise ValueError("Wybierz projekt")
+        if self.category != "project":
+            self.project_id = None
+        return self
+
+
+class AllocationOut(BaseModel):
+    category: str
+    project_id: int | None
+    project_name: str | None = None
+    minutes: int
+    note: str | None
+
+
 class DayIn(BaseModel):
     work_date: date
     day_type: str = Field(pattern=DayTypePattern)
@@ -16,6 +39,7 @@ class DayIn(BaseModel):
     end_time: time | None = None
     break_minutes: int = Field(default=0, ge=0, le=720)
     comment: str | None = Field(default=None, max_length=500)
+    allocations: list[AllocationIn] = Field(default_factory=list, max_length=20)
 
     @model_validator(mode="after")
     def _hours(self):
@@ -25,6 +49,7 @@ class DayIn(BaseModel):
         else:
             self.start_time = self.end_time = None
             self.break_minutes = 0
+            self.allocations = []
         for t in (self.start_time, self.end_time):
             if t is not None and (t.second or t.microsecond):
                 raise ValueError("Godziny z dokładnością do minuty")
@@ -73,6 +98,7 @@ class DayOut(BaseModel):
     overtime_minutes: int = 0
     comment: str | None
     leave_request_id: int | None = None
+    allocations: list[AllocationOut] = []
 
 
 class CalendarDay(BaseModel):

@@ -302,6 +302,7 @@ def _apply_to_timesheets(db: Session, actor: User, req: LeaveRequest) -> None:
             row.break_minutes = row.worked_minutes = row.night_minutes = 0
             row.leave_request_id = req.id
             row.comment = t.name
+            row.allocations.clear()
         ts.days.sort(key=lambda x: x.work_date)
         ts.total_minutes = sum(x.worked_minutes for x in ts.days)
         ts.version += 1

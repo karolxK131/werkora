@@ -15,8 +15,10 @@ from ..employees.models import Employee, EmploymentTerms
 from ..employees.service import employee_scope, terms_on, today
 from ..identity.models import User
 from ..org.models import CompanySettings, PublicHoliday, WorkSchedule
+from ..projects import service as project_service
+from ..projects.models import Project
 from . import rules
-from .models import Timesheet, TimesheetDay, TimesheetRevision
+from .models import TimeAllocation, Timesheet, TimesheetDay, TimesheetRevision
 from .schemas import DayIn
 
 EDITABLE_BY_EMPLOYEE = ("draft", "rejected")
@@ -180,6 +182,7 @@ def _validate(db: Session, employee: Employee, info: WeekInfo, days_in: list[Day
     """Walidacje blokujące (§2.3) i wyliczenie minut po stronie serwera. Dni z wniosków urlopowych
     (`locked`) są pomijane – zmienia się je przez wniosek."""
     days_in = [d for d in days_in if d.work_date not in (locked or set())]
+    bookable = {p.id: p for p in project_service.bookable_for(db, employee.id, employee.company_id)}
     seen: set[date] = set()
     rows = []
     for d in days_in:
@@ -199,6 +202,7 @@ def _validate(db: Session, employee: Employee, info: WeekInfo, days_in: list[Day
             except rules.RuleError as exc:
                 raise HTTPException(422, f"{d.work_date}: {exc}") from None
             worked, night = r.worked_minutes, r.night_minutes
+        _check_allocations(d, worked, bookable)
         rows.append({**d.model_dump(), "worked_minutes": worked, "night_minutes": night})
     prev, nxt = _neighbour_days(db, employee, info.week_start)
     check = [_as_input(x) for x in (prev, nxt) if x] + [_as_input(d) for d in days_in]
@@ -207,6 +211,24 @@ def _validate(db: Session, employee: Employee, info: WeekInfo, days_in: list[Day
     except rules.RuleError as exc:
         raise HTTPException(422, str(exc)) from None
     return sorted(rows, key=lambda r: r["work_date"])
+
+
+def _check_allocations(d: DayIn, worked: int, bookable: dict) -> None:
+    """Czas projektowy (§5): tylko w dniu pracy, projekty, w których pracownik jest członkiem,
+    bez powtórzeń, suma nie większa niż czas pracy dnia (T-11)."""
+    keys = set()
+    for a in d.allocations:
+        if a.category == "project" and a.project_id not in bookable:
+            raise HTTPException(422, f"{d.work_date}: projekt niedostępny – nie jesteś jego członkiem "
+                                     "albo projekt jest zamknięty")
+        key = (a.category, a.project_id)
+        if key in keys:
+            raise HTTPException(422, f"{d.work_date}: ten sam projekt podany dwa razy")
+        keys.add(key)
+    total = sum(a.minutes for a in d.allocations)
+    if total > worked:
+        raise HTTPException(422, f"{d.work_date}: podział na projekty ({total // 60}:{total % 60:02d} h) "
+                                 f"przekracza czas pracy ({worked // 60}:{worked % 60:02d} h)")
 
 
 def _locked(ts: Timesheet | None) -> set[date]:
@@ -218,7 +240,9 @@ def _snapshot(ts: Timesheet) -> dict:
         {"work_date": d.work_date.isoformat(), "day_type": d.day_type,
          "start_time": d.start_time.isoformat(timespec="minutes") if d.start_time else None,
          "end_time": d.end_time.isoformat(timespec="minutes") if d.end_time else None,
-         "break_minutes": d.break_minutes, "worked_minutes": d.worked_minutes, "comment": d.comment}
+         "break_minutes": d.break_minutes, "worked_minutes": d.worked_minutes, "comment": d.comment,
+         "allocations": [{"category": a.category, "project_id": a.project_id, "minutes": a.minutes}
+                         for a in d.allocations]}
         for d in ts.days]}
 
 
@@ -248,6 +272,12 @@ def _apply_days(db: Session, employee: Employee, info: WeekInfo, ts: Timesheet, 
         for k in ("day_type", "start_time", "end_time", "break_minutes", "worked_minutes", "night_minutes",
                   "comment"):
             setattr(day, k, r[k])
+        new = [(a["category"], a["project_id"], a["minutes"], a["note"]) for a in r["allocations"]]
+        if [(a.category, a.project_id, a.minutes, a.note) for a in day.allocations] != new:
+            day.allocations.clear()
+            db.flush()  # stare wiersze znikają przed nowymi (unikalność wiersza przydziału)
+            day.allocations.extend(TimeAllocation(company_id=ts.company_id, category=c, project_id=p, minutes=m,
+                                                  note=n) for c, p, m, n in new)
     ts.days.sort(key=lambda d: d.work_date)
     ts.total_minutes = sum(d.worked_minutes for d in ts.days)
     warnings, _ = evaluate(db, employee, info, ts.days)
@@ -296,6 +326,14 @@ def submit(db: Session, user: User, employee: Employee, week_start: date, versio
     missing = [d for d in info.days if info.scheduled(d) and d not in filled]
     if missing:
         raise HTTPException(422, "Uzupełnij dni robocze: " + ", ".join(d.strftime("%d.%m") for d in missing))
+    settings = db.get(CompanySettings, employee.company_id)
+    if (settings is None or settings.require_full_allocation) and project_service.bookable_for(
+            db, employee.id, employee.company_id):
+        short = [d.work_date for d in ts.days
+                 if d.day_type in rules.WORK_TYPES and sum(a.minutes for a in d.allocations) < d.worked_minutes]
+        if short:
+            raise HTTPException(422, "Rozdziel cały czas pracy na projekty lub prace wewnętrzne: "
+                                + ", ".join(d.strftime("%d.%m") for d in short))
     before = ts.status
     ts.status, ts.submitted_at = "submitted", now()
     ts.rejection_reason = ts.rejection_type = None
@@ -322,15 +360,20 @@ def prefill(db: Session, employee: Employee, week_start: date, source: str) -> l
     info = WeekInfo(db, employee, week_start)
     if source == "schedule":
         return [{"work_date": c["work_date"], "day_type": "work", "start_time": c["start_time"],
-                 "end_time": c["end_time"], "break_minutes": c["break_minutes"], "comment": None}
+                 "end_time": c["end_time"], "break_minutes": c["break_minutes"], "comment": None,
+                 "allocations": []}
                 for c in info.calendar() if c["scheduled"] and c["start_time"] and c["end_time"]]
     prev = find(db, employee, week_start - timedelta(days=7))
+    bookable = {p.id for p in project_service.bookable_for(db, employee.id, employee.company_id)}
     out = []
     for d in prev.days if prev else []:
         day = d.work_date + timedelta(days=7)
         if d.day_type in rules.WORK_TYPES + ("day_off",) and info.employed(day) and day not in info.holidays:
+            allocations = [{"category": a.category, "project_id": a.project_id, "minutes": a.minutes, "note": None}
+                           for a in d.allocations if a.project_id is None or a.project_id in bookable]
             out.append({"work_date": day, "day_type": d.day_type, "start_time": d.start_time,
-                        "end_time": d.end_time, "break_minutes": d.break_minutes, "comment": None})
+                        "end_time": d.end_time, "break_minutes": d.break_minutes, "comment": None,
+                        "allocations": allocations})
     return out
 
 
@@ -486,6 +529,8 @@ def detail(db: Session, user: User, employee: Employee, week_start: date, ts: Ti
                                          .order_by(TimesheetRevision.revision_no.desc()))]
     own = employee.id == user.employee_id
     status = ts.status if ts else "draft"
+    pids = {a.project_id for d in days for a in d.allocations if a.project_id}
+    pnames = dict(db.execute(select(Project.id, Project.name).where(Project.id.in_(pids))).all()) if pids else {}
     return {
         "id": ts.id if ts else None, "employee_id": employee.id, "employee_name": employee.full_name,
         "week_start": week_start, "status": status, "version": ts.version if ts else 0,
@@ -498,7 +543,10 @@ def detail(db: Session, user: User, employee: Employee, week_start: date, ts: Ti
         "days": [{"work_date": d.work_date, "day_type": d.day_type, "start_time": d.start_time,
                   "end_time": d.end_time, "break_minutes": d.break_minutes, "worked_minutes": d.worked_minutes,
                   "night_minutes": d.night_minutes, "overtime_minutes": overtime.get(d.work_date, 0),
-                  "comment": d.comment, "leave_request_id": d.leave_request_id} for d in days],
+                  "comment": d.comment, "leave_request_id": d.leave_request_id,
+                  "allocations": [{"category": a.category, "project_id": a.project_id,
+                                   "project_name": pnames.get(a.project_id), "minutes": a.minutes, "note": a.note}
+                                  for a in d.allocations]} for d in days],
         "calendar": info.calendar(), "warnings": warnings, "revisions": revisions,
         "can_edit": own and status in EDITABLE_BY_EMPLOYEE and any(info.employed(d) for d in info.days),
         "can_approve": bool(ts) and can_approve(db, user, ts),

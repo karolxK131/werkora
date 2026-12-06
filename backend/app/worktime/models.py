@@ -86,6 +86,8 @@ class TimesheetDay(CompanyMixin, Base):
         index=True)
 
     timesheet: Mapped[Timesheet] = relationship(back_populates="days")
+    allocations: Mapped[list[TimeAllocation]] = relationship(
+        back_populates="day", order_by="TimeAllocation.id", cascade="all, delete-orphan")
 
     __table_args__ = (
         UniqueConstraint("company_id", "employee_id", "work_date", name="uq_timesheet_days_employee_date"),
@@ -96,6 +98,31 @@ class TimesheetDay(CompanyMixin, Base):
             name="ck_timesheet_days_hours"),
         CheckConstraint("break_minutes >= 0 AND worked_minutes >= 0 AND night_minutes >= 0",
                         name="ck_timesheet_days_minutes"),
+    )
+
+
+ALLOCATION_CATEGORIES = ("project", "internal", "other")
+
+
+class TimeAllocation(CompanyMixin, Base):
+    """Czas projektowy: podział dnia pracy z karty (suma ≤ czas pracy dnia – pilnuje serwis)."""
+    __tablename__ = "time_allocations"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    timesheet_day_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("timesheet_days.id", ondelete="CASCADE"), index=True)
+    category: Mapped[str] = mapped_column(String(10), default="project")
+    project_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("projects.id"), index=True)
+    minutes: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str | None] = mapped_column(String(300))
+
+    day: Mapped[TimesheetDay] = relationship(back_populates="allocations")
+
+    __table_args__ = (
+        UniqueConstraint("timesheet_day_id", "category", "project_id", name="uq_time_allocations_row",
+                         postgresql_nulls_not_distinct=True),
+        CheckConstraint("category IN ('project', 'internal', 'other')", name="ck_time_allocations_category"),
+        CheckConstraint("(category = 'project') = (project_id IS NOT NULL)", name="ck_time_allocations_project"),
+        CheckConstraint("minutes > 0", name="ck_time_allocations_minutes"),
     )
 
 
