@@ -144,7 +144,14 @@ _PG_FN = """
 CREATE OR REPLACE FUNCTION wyceny_immutable() RETURNS trigger AS $$
 BEGIN
   -- warunki (np. tylko zatwierdzone wersje) są w klauzuli WHEN wyzwalacza; funkcja nie czyta kolumn,
-  -- bo jest wspólna dla tabel o różnych kolumnach
+  -- bo jest wspólna dla tabel o różnych kolumnach.
+  -- Wyjątek (etap 7a): usuwanie firmy i retencja – tylko właściciel tabeli z wyceny.purge = 'on' w transakcji.
+  IF current_setting('wyceny.purge', true) = 'on'
+     AND (SELECT c.relowner FROM pg_class c WHERE c.oid = TG_RELID)
+         = (SELECT r.oid FROM pg_roles r WHERE r.rolname = current_user) THEN
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+  END IF;
   RAISE EXCEPTION 'wyceny: % w tabeli % jest niedozwolone (dane niezmienne)', TG_OP, TG_TABLE_NAME
     USING ERRCODE = 'restrict_violation';
 END $$ LANGUAGE plpgsql

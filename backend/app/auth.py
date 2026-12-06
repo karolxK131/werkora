@@ -136,13 +136,19 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def create_session(db: Session, user: User, tenant_id, request: Request | None = None) -> tuple[str, UserSession]:
-    """Nowa sesja: zwraca (token jawny – tylko do cookie, sesja). W bazie zostaje skrót tokenu."""
+MFA_PENDING_MINUTES = 10  # sesja po haśle, przed kodem drugiego składnika
+
+
+def create_session(db: Session, user: User, tenant_id, request: Request | None = None,
+                   mfa_ok: bool = True) -> tuple[str, UserSession]:
+    """Nowa sesja: zwraca (token jawny – tylko do cookie, sesja). W bazie zostaje skrót tokenu.
+    mfa_ok=False: hasło poprawne, sesja czeka na kod MFA – krótka i bez dostępu do danych."""
     token = secrets.token_urlsafe(32)
     db.execute(delete(UserSession).where(UserSession.expires_at < _now()))  # sprzątanie wygasłych
+    ttl = timedelta(hours=TOKEN_HOURS) if mfa_ok else timedelta(minutes=MFA_PENDING_MINUTES)
     s = UserSession(token_hash=_hash(token), csrf_token=secrets.token_urlsafe(24), user_id=user.id,
                     tenant_id=tenant_id, token_version=user.token_version or 0,
-                    expires_at=_now() + timedelta(hours=TOKEN_HOURS),
+                    expires_at=_now() + ttl, mfa_ok=mfa_ok,
                     user_agent=(request.headers.get("user-agent", "") if request else "")[:200])
     db.add(s)
     db.flush()
@@ -206,10 +212,15 @@ def current_user(request: Request, s: UserSession = Depends(current_session), db
                                                           "zaloguj się ponownie")
     user.session_id = s.id
     db.info["user_id"] = user.id  # autor zmian w historii ustawień (app/settings_history.py)
+    if not s.mfa_ok:  # hasło poprawne, brak kodu drugiego składnika – tylko podanie kodu albo wylogowanie
+        if request.url.path not in MFA_PENDING_PATHS:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, MFA_CODE_REQUIRED)
+        return user
     if user.must_change_password and request.url.path not in PASSWORD_CHANGE_PATHS:
         raise HTTPException(status.HTTP_403_FORBIDDEN, PASSWORD_CHANGE_REQUIRED)
     # Aktywna firma: z sesji, sprawdzana z członkostwem przy KAŻDYM żądaniu (odebranie dostępu działa od razu)
     user.tenant_id, user.tenant_role, user.role_level = None, None, None
+    user.mfa_required = False
     tid = s.tenant_id
     if tid:
         m = db.scalar(select(TenantMember).join(Tenant).where(
@@ -218,6 +229,9 @@ def current_user(request: Request, s: UserSession = Depends(current_session), db
         if m is None:
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Brak dostępu do tej firmy – zaloguj się ponownie")
         user.tenant_id, user.tenant_role, user.role_level = m.tenant_id, m.role, LEGACY_ROLE[m.role]
+        user.mfa_required = mfa_required_for(m.role, m.tenant.require_mfa)
+        if user.mfa_required and not user.totp_secret and request.url.path not in MFA_SETUP_PATHS:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, MFA_SETUP_REQUIRED)
         set_tenant(db, m.tenant_id)
         if m.role == "employee":
             _employee_gate(request)
@@ -226,7 +240,27 @@ def current_user(request: Request, s: UserSession = Depends(current_session), db
     return user
 
 
-TENANTLESS_PATHS = PASSWORD_CHANGE_PATHS | {"/api/session/tenant", "/api/auth/logout", "/api/auth/logout-all"}
+TENANTLESS_PATHS = PASSWORD_CHANGE_PATHS | {"/api/session/tenant", "/api/auth/logout", "/api/auth/logout-all",
+                                            "/api/auth/mfa", "/api/auth/mfa/setup", "/api/auth/mfa/enable",
+                                            "/api/auth/mfa/disable", "/api/auth/mfa/recovery-codes",
+                                            "/api/auth/logins"}
+
+# ---------------- drugi składnik (E7-07, J-2) ----------------
+
+MFA_ROLES = ("owner", "admin")  # role, które zawsze wymagają MFA
+MFA_CODE_REQUIRED = "Podaj kod z aplikacji uwierzytelniającej"
+MFA_SETUP_REQUIRED = "Twoja rola wymaga logowania dwuskładnikowego – skonfiguruj je, aby kontynuować"
+# Sesja po haśle, przed kodem: tylko podanie kodu i wylogowanie.
+MFA_PENDING_PATHS = {"/api/auth/mfa/verify", "/api/auth/logout"}
+# Konto bez skonfigurowanego MFA, którego rola go wymaga: tylko konfiguracja MFA, konto i wylogowanie.
+MFA_SETUP_PATHS = PASSWORD_CHANGE_PATHS | {"/api/auth/mfa", "/api/auth/mfa/setup", "/api/auth/mfa/enable",
+                                           "/api/session/tenant"}
+
+
+def mfa_required_for(role: str | None, tenant_requires: bool) -> bool:
+    if not settings.mfa_enforce or role is None:
+        return False
+    return role in MFA_ROLES or bool(tenant_requires)
 
 
 EDITOR_ROLES = ("admin", "estimator")  # poziomy (role_level) – zgodność z kodem sprzed etapu 4
@@ -274,5 +308,8 @@ costs = require("costs")
 
 def audit(db: Session, user: User | None, action: str, entity: str, entity_id: int | None = None,
           project_id: int | None = None, **detail) -> None:
+    from .request_context import meta
+
+    ip, ua = meta()  # E7-04a: adres i przeglądarka z bieżącego żądania (puste poza żądaniem)
     db.add(AuditLog(user_id=user.id if user else None, action=action, entity=entity, entity_id=entity_id,
-                    project_id=project_id, detail=detail))
+                    project_id=project_id, detail=detail, ip=ip, user_agent=ua))

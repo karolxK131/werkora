@@ -114,6 +114,15 @@ def install_limits(app, cfg) -> None:
         if length and length.isdigit() and int(length) > max_body:
             return JSONResponse(status_code=413, content={"detail": f"Żądanie jest za duże (limit "
                                                                    f"{cfg.max_request_mb} MB)."})
+        from .request_context import reset_meta, set_meta
+
+        token = set_meta(request.client.host if request.client else "", request.headers.get("user-agent", ""))
+        try:
+            return await _limited(request, call_next, cfg, path)
+        finally:
+            reset_meta(token)
+
+    async def _limited(request, call_next, cfg, path):
         key, authed = _identity(request)
         checks = [(key, cfg.rate_limit_user if authed else cfg.rate_limit_anon)]
         if HEAVY.match(path):

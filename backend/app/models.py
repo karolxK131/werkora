@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
@@ -22,6 +23,7 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
     false,
+    true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
@@ -91,7 +93,12 @@ class Tenant(Base, TimestampMixin):
     __tablename__ = "tenants"
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(300))
-    status: Mapped[str] = mapped_column(String(20), default="active")  # active / suspended
+    status: Mapped[str] = mapped_column(String(20), default="active")  # active / suspended / deletion_pending
+    # E7-07 (J-2): firma może wymagać drugiego składnika od wszystkich (Właściciel i Administrator – zawsze)
+    require_mfa: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # E7-04c (J-4): wniosek o usunięcie firmy – po okresie karencji usunięcie poleceniem operatora
+    deletion_requested_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    deletion_requested_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class TenantMember(Base, TimestampMixin):
@@ -124,6 +131,13 @@ class User(Base, TimestampMixin):
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Wersja sesji: zwiększana przy zmianie/resecie hasła – unieważnia wcześniej wydane tokeny
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # E7-07: TOTP (sekret zaszyfrowany – app/mfa.py); pending = w trakcie konfiguracji, przed potwierdzeniem kodem
+    totp_secret: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    totp_pending_secret: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    totp_enabled_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    totp_last_step: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # E7-04d: konto usunięte (dane osobowe zanonimizowane, autorstwo w historii zostaje)
+    deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
 class UserSession(Base):
@@ -146,6 +160,19 @@ class UserSession(Base):
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
     last_seen_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
     user_agent: Mapped[str] = mapped_column(String(200), default="")
+    # E7-07: False = hasło poprawne, czeka na kod drugiego składnika (sesja nie daje dostępu do danych)
+    mfa_ok: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+
+
+class UserRecoveryCode(Base):
+    """Kody zapasowe MFA (E7-07). W bazie tylko HMAC kodu; użyty kod ma used_at. Tabela globalna (konto)."""
+
+    __tablename__ = "user_recovery_codes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    used_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
 
 
 class LoginAttempt(Base):
@@ -182,6 +209,8 @@ class CompanySettings(TenantMixin, Base, TimestampMixin):
     default_surcharges: Mapped[list] = mapped_column(JSONType, default=list)
     crew_size: Mapped[int] = mapped_column(Integer, default=2)
     hours_per_day: Mapped[Decimal] = mapped_column(PCT, default=Decimal("8"))
+    # E7-04b/e (J-3): ile lat przechowywać wystawione oferty zanonimizowanego klienta (podstawa: roszczenia)
+    offer_retention_years: Mapped[int] = mapped_column(Integer, default=6, server_default="6")
     __table_args__ = (UniqueConstraint("tenant_id", name="uq_company_settings_tenant"),)
 
 
@@ -210,6 +239,8 @@ class Client(TenantMixin, Base, TimestampMixin):
     address: Mapped[str] = mapped_column(Text, default="")
     tax_id: Mapped[str] = mapped_column(String(50), default="")
     notes: Mapped[str] = mapped_column(Text, default="")
+    # E7-04b (J-3): klient zanonimizowany na wniosek; wystawione oferty zatrzymane do końca okresu przechowywania
+    anonymized_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
 # ---------------- dostawcy, materiały, ceny ----------------
@@ -708,6 +739,9 @@ class AuditLog(Base):
     entity_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     project_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     detail: Mapped[dict] = mapped_column(JSONType, default=dict)
+    # E7-04a: zdarzenia bezpieczeństwa – adres i przeglądarka (ASVS 16.2); puste dla zdarzeń bez żądania
+    ip: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    user_agent: Mapped[str] = mapped_column(String(200), default="", server_default="")
 
 
 # Rejestracja filtra firmy (zdarzenia sesji) – zawsze razem z modelem.

@@ -141,6 +141,9 @@ class Settings:
     max_request_mb: int = 25
     import_max_mb: int = 10
     import_max_rows: int = 20000
+    # E7-07 (J-2): wymaganie MFA dla Właściciela i Administratora (oraz wszystkich w firmie z require_mfa).
+    # Wyłączalne tylko poza produkcją (testy); w produkcji zawsze włączone.
+    mfa_enforce: bool = True
 
     @property
     def is_production(self) -> bool:
@@ -238,6 +241,7 @@ def load_settings() -> Settings:
         max_request_mb=_int("MAX_REQUEST_MB", 25, 1, 500),
         import_max_mb=_int("IMPORT_MAX_MB", 10, 1, 200),
         import_max_rows=_int("IMPORT_MAX_ROWS", 20000, 10, 1000000),
+        mfa_enforce=True if env == "production" else os.environ.get("MFA_ENFORCE", "0" if env == "test" else "1") == "1",
     )
 
 

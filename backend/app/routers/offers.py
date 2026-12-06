@@ -313,6 +313,10 @@ def dashboard(_: User = Depends(current_user), db: Session = Depends(get_db)):
 # ---------- kopia zapasowa ----------
 
 
+# Kolumny nigdy nieeksportowane: hasła, sekrety MFA (E7-07), logo (osobno).
+EXPORT_EXCLUDED = ("password_hash", "logo", "totp_secret", "totp_pending_secret", "totp_last_step")
+
+
 @router.get("/admin/backup")
 def backup(user: User = Depends(admin), db: Session = Depends(get_db)):
     """Eksport danych AKTYWNEJ FIRMY do JSON (bez haseł i logo). To NIE jest kopia zapasowa – kopie bazy
@@ -332,8 +336,8 @@ def backup(user: User = Depends(admin), db: Session = Depends(get_db)):
     scoped = {Tenant: Tenant.id == tid, TenantMember: TenantMember.tenant_id == tid, User: User.id.in_(member_ids)}
     mappers = {m.local_table.name: m for m in Base.registry.mappers}
     for table in Base.metadata.sorted_tables:
-        if table.name in ("user_sessions", "login_attempts"):
-            continue  # sesje i próby logowania (dane bezpieczeństwa) nigdy nie trafiają do eksportu
+        if table.name in ("user_sessions", "login_attempts", "user_recovery_codes"):
+            continue  # sesje, próby logowania, kody MFA (dane bezpieczeństwa) nigdy nie trafiają do eksportu
         cls = mappers[table.name].class_
         q = select(cls)
         if cls in scoped:
@@ -342,7 +346,7 @@ def backup(user: User = Depends(admin), db: Session = Depends(get_db)):
             raise RuntimeError(f"Eksport: tabela {table.name} nie ma reguły zakresu firmy")
         rows = db.execute(q).scalars().all()
         out["tables"][table.name] = [{c.name: jsonable(getattr(r, mappers[table.name].get_property_by_column(c).key))
-                                      for c in table.columns if c.name not in ("password_hash", "logo")}
+                                      for c in table.columns if c.name not in EXPORT_EXCLUDED}
                                      for r in rows]
     audit(db, user, "backup_export", "system")
     db.commit()

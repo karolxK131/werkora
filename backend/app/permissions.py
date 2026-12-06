@@ -93,6 +93,14 @@ EMPLOYEE_ROUTES: dict[tuple[str, str], Any] = {
     ("POST", "/api/session/tenant"): PASS,
     ("POST", "/api/auth/logout"): PASS,
     ("POST", "/api/auth/logout-all"): PASS,
+    # logowanie dwuskładnikowe i ostatnie logowania (E7-07, E7-04a) – dane konta, bez kosztów
+    ("POST", "/api/auth/mfa/verify"): PASS,
+    ("GET", "/api/auth/mfa"): PASS,
+    ("POST", "/api/auth/mfa/setup"): PASS,
+    ("POST", "/api/auth/mfa/enable"): PASS,
+    ("POST", "/api/auth/mfa/disable"): PASS,
+    ("POST", "/api/auth/mfa/recovery-codes"): PASS,
+    ("GET", "/api/auth/logins"): PASS,
     # słowniki bez kwot
     ("GET", "/api/markets"): PASS,
     ("GET", "/api/app-config"): PASS,
