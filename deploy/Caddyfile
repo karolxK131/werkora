@@ -1,0 +1,14 @@
+# HTTPS z automatycznym certyfikatem (Let's Encrypt / ZeroSSL) dla domeny z .env (DOMAIN).
+
+{$DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 5MB
+	}
+	header -Server
+	reverse_proxy app:8000
+	log {
+		output stdout
+		format console
+	}
+}

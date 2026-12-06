@@ -21,6 +21,7 @@ System zarządzania pracownikami, ewidencją czasu pracy, urlopami, projektami i
 | 7 | Wielowalutowość i koszty pracy | w przeglądzie |
 | 8a | Pulpit szefa i kadr (podstawowe raporty) | w przeglądzie |
 | 9a | Testy E2E i przegląd bezpieczeństwa | w przeglądzie |
+| 9b | Wdrożenie na VPS (Docker, HTTPS, kopie) | w przeglądzie |
 
 ## Development
 

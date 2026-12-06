@@ -1,6 +1,6 @@
 # Przegląd bezpieczeństwa (etap 9) – 2026-12-06
 
-Stan po przeglądzie. Punkty z „✅” są w kodzie i są sprawdzane testami. Punkty z „→ wdrożenie” są do zrobienia w konfiguracji serwera (etap 9b, VPS).
+Stan po przeglądzie. Punkty z „✅” są w kodzie i są sprawdzane testami. Punkty z „→ wdrożenie” są do zrobienia w konfiguracji serwera. Konfiguracja jest w `deploy/`, a instrukcja w `docs/WDROZENIE.md` (etap 9b).
 
 ## Konta i sesje
 - ✅ Hasła bcrypt (12 rund), minimum 12 znaków. Przy pierwszym logowaniu i po resecie przez administratora hasło trzeba zmienić.
