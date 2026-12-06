@@ -11,6 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 - Hasła dłuższe niż 72 bajty kończyły się błędem 500 (bcrypt 5) – nowe skróty bcrypt(SHA-256), całe hasło do 256 znaków; dotychczasowe skróty działają.
 - Import XLSX bez ochrony przed atakami XML (openpyxl bez defusedxml) – dodany `defusedxml`.
 - Logo przyjmowane po nagłówku typu – teraz sprawdzana sygnatura PNG/JPG.
+- Nietypowe dane (znak NUL, tekst dłuższy niż kolumna, identyfikator poza zakresem bazy) dawały 500 na PostgreSQL – teraz 422; górne granice liczb w kalkulatorach i limitach list (znalezione skanem ZAP).
 
 #### Dodano
 - Logowanie dwuskładnikowe TOTP (aplikacja w telefonie) z 10 kodami zapasowymi; **obowiązkowe dla Właściciela i Administratora** (konto bez MFA po zalogowaniu musi je skonfigurować), firma może wymagać od wszystkich; reset przez Właściciela lub `python -m app.passwords mfa-reset`.

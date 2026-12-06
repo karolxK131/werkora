@@ -259,6 +259,33 @@ Nie testowano w 6a (czeka na 6b): prawdziwy serwer i certyfikat Let's Encrypt (o
 zdarzenia do prawdziwego Sentry UE, kopie w Hetzner z blokadą obiektów, odtworzenie na nowej maszynie
 z pomiarem RTO, alerty.
 
+## 13. Etap 7a – bezpieczeństwo i RODO (2026-12-06, gałąź `etap-7`)
+
+| Wariant | Wynik |
+|---|---|
+| SQLite | 812 passed, 28 skipped |
+| PostgreSQL 18 (schemat z `create_all`) | 823 passed, 17 skipped |
+| PostgreSQL 18 + RLS + magazyn S3 (schemat z migracji) | 825 passed, 15 skipped |
+| Frontend (Vitest, tsc, oxlint) | 23 passed, bez błędów typów, lint bez błędów |
+| Wdrożenie end-to-end z TOTP (`deploy/ci/e2e.sh`) | zielone lokalnie (PITR ~18 s) |
+| OWASP ZAP (`deploy/ci/zap.sh`) | zob. niżej |
+
+Nowe testy: `test_mfa.py` (wektory RFC 6238, logowanie dwuetapowe, powtórzony kod, limit prób, kody zapasowe,
+wymuszenie dla Owner/Admin, wymóg firmy, reset), `test_security.py` (nagłówki, no-store, `/docs`, limity
+zapytań i ciężkich operacji, 413, import – rozmiar, wiersze, bomba ZIP, defusedxml, path traversal, sygnatura logo,
+dziennik pobrań/eksportów, nietypowe dane bez 500), `test_gdpr.py` (eksport klienta, anonimizacja i skan
+wszystkich tabel firmy na pozostałości danych), `test_tenant_deletion.py` (eksport firmy, wniosek/cofnięcie/
+usunięcie na PostgreSQL+RLS+S3 i SQLite, rola aplikacji nie może użyć furtki operatora, usunięcie konta),
+`test_retention.py`, nowe przypadki w `test_sessions.py` (`__Host-`, Clear-Site-Data, bezczynność, lista
+i kończenie sesji) i `test_passwords.py` (długie hasła, stare skróty, lista popularnych, słowa kontekstowe).
+
+Skan OWASP ZAP – pierwszy przebieg z logowaniem znalazł: **błędy 500** (PostgreSQL odrzucał znak NUL, zbyt długie
+teksty i identyfikatory 19 cyfr – nieobsłużony DataError) → poprawione (422, test `test_malformed_input_never_500`);
+„path traversal” na `POST /api/suppliers` (niska pewność – nazwa „suppliers” odbita w odpowiedzi JSON, brak dostępu
+do plików; wyłączone dla tego adresu w `zap-rules.tsv`); „XSS trwały w JSON” (niska pewność – API zwraca JSON,
+React wyświetla tekst, CSP blokuje skrypty inline; ostrzeżenie zamiast błędu). Przegląd ręczny (nie ZAP) znalazł
+błąd krytyczny path traversal w serwowaniu frontendu (SECURITY_ASVS.md §1).
+
 ## 4. Czego nie testowano
 
 - Uruchomienia nowego `start.bat` na Windows – czeka na test Karola (paczka `wyceny-etap1-aktualizacja.zip`; uwaga: paczka sprzed przeglądu końcowego, nowa paczka po akceptacji zmian).

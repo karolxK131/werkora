@@ -8,15 +8,15 @@ Ocena to **samoocena zespołu** na podstawie kodu, testów i skanu OWASP ZAP w C
 
 | Status | Liczba |
 |---|---|
-| spełnione | 122 |
-| poprawione w 7a | 40 |
+| spełnione | 121 |
+| poprawione w 7a | 41 |
 | częściowo | 18 |
 | brak – plan | 1 |
 | nie dotyczy | 72 |
 
 **Błąd krytyczny znaleziony w przeglądzie (poprawiony w 7a):** serwowanie zbudowanego frontendu przyjmowało ścieżkę z zakodowanym `../` (`/..%2f..%2fetc/passwd`) i wydawało dowolny plik serwera – w kontenerze także `/proc/self/environ` ze zmiennymi środowiskowymi (SECRET_KEY, hasła bazy, klucze S3). Błąd istniał od wersji 0.1.0, dotyczył też instalacji lokalnej na Windows (pliki komputera dostępne dla każdego, kto mógł połączyć się z portem 8000). Produkcja nie była jeszcze uruchomiona, więc nic nie wyciekło. Skan ZAP go nie wykrył – znaleziony ręcznie. Poprawka: plik musi leżeć wewnątrz katalogu frontendu po rozwiązaniu ścieżki; test regresji `test_spa_static_files_no_path_traversal` i sprawdzenie w teście wdrożenia (ci/e2e.sh).
 
-**Inne poprawki 7a z przeglądu:** hasła dłuższe niż 72 bajty powodowały błąd 500 (bcrypt 5) – teraz bcrypt(SHA-256); lista popularnych haseł 54 → ponad 10 000; słowa kontekstowe; cookie `__Host-`; limit bezczynności sesji 120 min; lista i kończenie własnych sesji; kody zapasowe MFA jako bcrypt; Clear-Site-Data przy wylogowaniu; sprawdzanie sygnatury logo; dziennik pobrań ofert i eksportów.
+**Inne poprawki 7a z przeglądu:** hasła dłuższe niż 72 bajty powodowały błąd 500 (bcrypt 5) – teraz bcrypt(SHA-256); lista popularnych haseł 54 → ponad 10 000; słowa kontekstowe; cookie `__Host-`; limit bezczynności sesji 120 min; lista i kończenie własnych sesji; kody zapasowe MFA jako bcrypt; Clear-Site-Data przy wylogowaniu; sprawdzanie sygnatury logo; dziennik pobrań ofert i eksportów; błędy 500 na nietypowych danych (NUL, zbyt długi tekst, liczby poza zakresem) znalezione skanem ZAP → 422.
 
 **Otwarte (brak / częściowo) – żadne nie jest krytyczne ani wysokie:** sprawdzanie haseł w bazie wycieków (6.2.12, wymaga usługi zewnętrznej – decyzja), MFA dla wszystkich ról (6.3.3 – decyzja firmy, J-2), reguły składu hasła (6.2.5), wygasanie hasła startowego i ponowne uwierzytelnienie przy zmianie e-maila (do 4b), ochrona audit_log przed zmianą przez rolę aplikacji (16.4.2), zewnętrzne logi (16.4.3), SBOM i terminy aktualizacji (15.1.x), TLS wewnątrz serwera (12.3.3 – akceptowane przy jednym VPS).
 
@@ -351,7 +351,7 @@ Wynik lokalny (2026-12-06): skan bazowy 0 FAIL, 3 ostrzeżenia – `10055` CSP s
 | V16.4.1 | 2 | all logging components appropriately encode data to prevent log injection. | spełnione | logi JSON (kodowanie znaków), brak wstawiania surowych danych do linii |
 | V16.4.2 | 2 | logs are protected from unauthorized access and cannot be modified. | częściowo | audit_log izolowany RLS per firma i bez API do zmian; rola aplikacji ma jednak UPDATE/DELETE (potrzebne do anonimizacji J-3 i retencji J-5). Plan 7b: te operacje przez funkcję SECURITY DEFINER, odebranie UPDATE/DELETE roli aplikacji |
 | V16.4.3 | 2 | logs are securely transmitted to a logically separate system for analysis, detection, alerting, and escalation… | częściowo | Sentry (zewnętrzny) dla błędów; logi zdarzeń bezpieczeństwa tylko w bazie aplikacji – zewnętrzne przechowywanie logów w 7b/6b |
-| V16.5.1 | 2 | a generic message is returned to the consumer when an unexpected or security-sensitive error occurs, ensuring … | spełnione | ogólny komunikat 500 z identyfikatorem żądania; szczegóły tylko w logach |
+| V16.5.1 | 2 | a generic message is returned to the consumer when an unexpected or security-sensitive error occurs, ensuring … | poprawione w 7a | błędy bazy na nietypowych danych dawały 500 (skan ZAP) – teraz 422 z ogólnym komunikatem (7a); ogólny komunikat 500 z identyfikatorem żądania; szczegóły tylko w logach |
 | V16.5.2 | 2 | the application continues to operate securely when external resource access fails, for example, by using patte… | spełnione | brak S3 → 503 z komunikatem, transakcja wycofana; /api/ready zgłasza awarię |
 | V16.5.3 | 2 | the application fails gracefully and securely, including when an exception occurs, preventing fail-open condit… | spełnione | brak S3 → 503 z komunikatem, transakcja wycofana; /api/ready zgłasza awarię |
 
