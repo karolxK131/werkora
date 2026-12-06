@@ -77,6 +77,11 @@ class LocalStorage:
     def exists(self, key: str) -> bool:
         return self._path(key).is_file()
 
+    def ping(self) -> bool:
+        """Katalog istnieje (lub da się go utworzyć) i można w nim pisać."""
+        self.root.mkdir(parents=True, exist_ok=True)
+        return os.access(self.root, os.W_OK)
+
     def keys(self, prefix: str = "") -> list[str]:
         if not self.root.exists():
             return []
@@ -93,15 +98,15 @@ class S3Storage:
     name = "s3"
 
     def __init__(self, bucket: str, endpoint_url: str | None = None, region: str = "eu-central-1",
-                 prefix: str = "", client=None):
+                 prefix: str = "", client=None, access_key: str | None = None, secret_key: str | None = None):
         if client is None:
             import boto3  # import tylko przy użyciu S3 – instalacja lokalna go nie potrzebuje
             from botocore.config import Config
 
             client = boto3.client(
                 "s3", endpoint_url=endpoint_url, region_name=region,
-                aws_access_key_id=os.environ.get("S3_ACCESS_KEY_ID") or None,
-                aws_secret_access_key=os.environ.get("S3_SECRET_ACCESS_KEY") or None,
+                aws_access_key_id=access_key or os.environ.get("S3_ACCESS_KEY_ID") or None,
+                aws_secret_access_key=secret_key or os.environ.get("S3_SECRET_ACCESS_KEY") or None,
                 config=Config(s3={"addressing_style": "path"}, retries={"max_attempts": 3, "mode": "standard"}))
         self.client = client
         self.bucket = bucket
@@ -142,6 +147,10 @@ class S3Storage:
             if self._missing(e):
                 return False
             raise
+
+    def ping(self) -> bool:
+        self.client.head_bucket(Bucket=self.bucket)
+        return True
 
     def keys(self, prefix: str = "") -> list[str]:
         out, token = [], None

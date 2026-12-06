@@ -9,3 +9,7 @@ __pycache__/
 backend/backups/
 backend/documents/
 backend/pierwsze-logowanie.txt
+
+# etap 6: konfiguracja serwera i testu wdrożenia
+deploy/.env
+deploy/.env.*

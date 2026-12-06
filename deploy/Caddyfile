@@ -1,0 +1,28 @@
+# Caddy (etap 6a/6b, E6-02): HTTPS z certyfikatem Let's Encrypt dla WYCENY_SITE (domena z deploy/.env).
+# Lokalnie i w CI WYCENY_SITE=":80" (bez certyfikatu). Nagłówki bezpieczeństwa (CSP itd.) – etap 7.
+{
+	email {$ACME_EMAIL}
+}
+
+{$WYCENY_SITE} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		-Server
+	}
+	request_body {
+		max_size 25MB
+	}
+	reverse_proxy app:8000 {
+		health_uri /api/health
+		health_interval 15s
+		health_timeout 5s
+	}
+	log {
+		output stdout
+		format json
+	}
+}

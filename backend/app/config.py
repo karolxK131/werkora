@@ -127,6 +127,13 @@ class Settings:
     s3_bucket: str = ""
     s3_region: str = "eu-central-1"
     s3_prefix: str = ""
+    # E6-04a: logi i monitoring błędów
+    log_format: str = "text"  # text / json (produkcja: json)
+    sentry_dsn: str = ""  # puste = Sentry wyłączone
+    sentry_environment: str = ""
+    # E6-05a: wycofanie wdrożenia – poprzednia wersja programu może wystartować na schemacie nowszym
+    # o migracje rozszerzające (tylko świadomie, na czas wycofania; patrz DEPLOYMENT_GUIDE §1)
+    schema_allow_newer: bool = False
 
     @property
     def is_production(self) -> bool:
@@ -214,6 +221,10 @@ def load_settings() -> Settings:
         s3_bucket=s3_bucket,
         s3_region=(os.environ.get("S3_REGION") or "eu-central-1").strip(),
         s3_prefix=(os.environ.get("S3_PREFIX") or "").strip().strip("/"),
+        log_format=_choice("LOG_FORMAT", "json" if env == "production" else "text", ("text", "json")),
+        sentry_dsn=(os.environ.get("SENTRY_DSN") or "").strip(),
+        sentry_environment=(os.environ.get("SENTRY_ENVIRONMENT") or env).strip(),
+        schema_allow_newer=os.environ.get("SCHEMA_ALLOW_NEWER") == "1",
     )
 
 

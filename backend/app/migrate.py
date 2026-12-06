@@ -41,6 +41,10 @@ class MigrationError(RuntimeError):
     pass
 
 
+class NewerSchemaError(MigrationError):
+    """Baza ma wersję schematu nieznaną temu kodowi (np. wycofanie do poprzedniej wersji po migracji)."""
+
+
 def alembic_config(url: str | None = None) -> Config:
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
@@ -74,7 +78,7 @@ def status(url: str | None = None) -> dict:
         try:
             script.get_revision(cur)
         except Exception:  # noqa: BLE001 – alembic zgłasza różne typy dla nieznanej rewizji
-            raise MigrationError(f"Baza jest w wersji schematu {cur}, której ten kod nie zna (nowsza baza "
+            raise NewerSchemaError(f"Baza jest w wersji schematu {cur}, której ten kod nie zna (nowsza baza "
                                  "niż kod?). Wdróż właściwą wersję kodu albo odtwórz kopię bazy.") from None
     pending = [] if cur == hs[0] else [r.revision for r in script.iterate_revisions(hs[0], cur or "base")][::-1]
     return {"current": cur, "head": hs[0], "pending": pending}

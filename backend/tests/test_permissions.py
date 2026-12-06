@@ -24,7 +24,7 @@ from tests.conftest import make_user
 from tests.test_isolation_routes import OPS, PATH_KINDS, body_for, call
 
 ROLE_ORDER = ("employee", "estimator", "admin", "owner")  # od nieniszczących do niszczących
-SKIP_PATHS = {"/{path:path}", "/api/health", "/api/auth/login",
+SKIP_PATHS = {"/{path:path}", "/api/health", "/api/ready", "/api/auth/login",  # health/ready – publiczne, bez danych
               "/api/auth/logout", "/api/auth/logout-all"}  # wylogowanie kończy sesję – test_sessions.py
 
 
