@@ -12,8 +12,8 @@ Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-06 05:00** (et
 | 3. Multi-tenancy | **zakończony i zaakceptowany 2026-12-05** | scalony do `main` jako 0.4.0 (PR #3) |
 | 4. System użytkowników | plan zaakceptowany z U-1…U-6; **4a zaakceptowana 2026-12-05, scalona do `main` jako 0.5.0**; 4b odłożony decyzją Karola (wrócimy po domenie i DNS dla EmailLabs) | gałąź `etap-4` |
 | 5. Historia i niezmienność | plan zaakceptowany z H-1…H-6; **5a zaakceptowana 2026-12-05, scalona do `main` jako 0.6.0**; **5b zaakceptowana 2026-12-06 (blokada we wszystkich statusach po wysłaniu), scalona do `main` jako 0.7.0** | gałąź `etap-5`; E5-06 (VAT) czeka na księgowego |
-| 6. Infrastruktura produkcyjna | plan zaakceptowany 2026-12-06 z I-1…I-6; **6a zaakceptowana 2026-12-06 08:51, scalona do `main` jako 0.8.0**; 6b czeka na konta dostawców i domenę | gałąź `etap-6` |
-| 7. Bezpieczeństwo i RODO | nie rozpoczęty | |
+| 6. Infrastruktura produkcyjna | plan zaakceptowany 2026-12-06 z I-1…I-6; **6a zaakceptowana 2026-12-06 08:51, scalona do `main` jako 0.8.0**; 6b odłożony decyzją Karola (2026-12-06 09:27) do czasu kont i domeny | gałąź `etap-6` |
+| 7. Bezpieczeństwo i RODO | **plan STAGE_7_PLAN.md do akceptacji** (decyzje J-1…J-7) | gałąź `etap-7` |
 | 8. Płatności i administracja SaaS | nie rozpoczęty | |
 
 ## Raport cząstkowy etapu 6a (2026-12-06 05:00) – zaakceptowany 08:51

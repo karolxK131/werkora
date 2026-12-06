@@ -130,6 +130,7 @@ Ostatnia aktualizacja: 2026-12-05 16:30 (przegląd końcowy etapu 1, czeka na te
 | E7-04 | Funkcje RODO | TODO |
 | E7-05 | Procedura incydentów, rejestr przetwarzania | TODO |
 | E7-06 | DAST i test penetracyjny | TODO |
+| E7-07 | MFA (TOTP) dla wymaganych ról (ASVS 5.0 L2, 6.3.3) | TODO |
 
 ## Etap 8 – Płatności i administracja SaaS
 
@@ -176,3 +177,5 @@ Raporty per piętro/pomieszczenie, edytor tekstów oferty, import wsadowy (M-19)
 | 2026-12-06 | etap 6 | plan zaakceptowany z I-1…I-6; start 6a | decyzja Karola |
 | 2026-12-06 | E6-01, E6-03a, E6-04a, E6-05a | → TESTING (6a); raport cząstkowy 6a | testy SQLite/PG/PG+RLS+S3, e2e wdrożenia, CI |
 | 2026-12-06 | etap 6a | zaakceptowana, scalona do `main` (0.8.0); E6-01, E6-03a, E6-04a, E6-05a → DONE | decyzja Karola |
+| 2026-12-06 | etap 6b | odłożony do czasu kont i domeny | decyzja Karola |
+| 2026-12-06 | etap 7 | plan STAGE_7_PLAN.md do akceptacji (J-1…J-7, podział 7a/7b); dodano E7-07 | decyzja Karola |
