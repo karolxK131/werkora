@@ -6,7 +6,8 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy.exc import DataError, IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError, OperationalError
+from sqlalchemy.orm.exc import ObjectDeletedError, StaleDataError
 
 from .config import settings as cfg
 from .db import engine
@@ -126,6 +127,26 @@ async def data_error(_: Request, exc: Exception):
     log.info("Dane odrzucone przez bazę: %s", type(getattr(exc, "orig", exc)).__name__)
     return JSONResponse(status_code=422, content={"detail": "Nieprawidłowe dane: zbyt długi tekst, niedozwolony znak "
                                                             "albo liczba poza zakresem. Dane nie zostały zmienione."})
+
+
+@app.exception_handler(StaleDataError)
+@app.exception_handler(ObjectDeletedError)
+async def concurrent_change(_: Request, exc: Exception):
+    """E7-06a (skan ZAP, równoległe żądania): rekord usunięty lub zmieniony przez inne żądanie między odczytem
+    a zapisem = 409 zamiast 500. Transakcja wycofana."""
+    log.info("Równoległa zmiana rekordu: %s", type(exc).__name__)
+    return JSONResponse(status_code=409, content={"detail": "Rekord został w międzyczasie zmieniony lub usunięty – "
+                                                            "odśwież widok. Dane nie zostały zmienione."})
+
+
+@app.exception_handler(OperationalError)
+async def operational_error(request: Request, exc: OperationalError):
+    """Zakleszczenie / konflikt serializacji w PostgreSQL = 409 (można ponowić); inne błędy bazy – jak dotąd 500."""
+    if type(getattr(exc, "orig", None)).__name__ in ("DeadlockDetected", "SerializationFailure", "LockNotAvailable"):
+        log.warning("Konflikt równoległych transakcji: %s", type(exc.orig).__name__)
+        return JSONResponse(status_code=409, content={"detail": "Konflikt z równoległą zmianą – spróbuj ponownie. "
+                                                                "Dane nie zostały zmienione."})
+    return await unhandled(request, exc)
 
 
 @app.exception_handler(Exception)

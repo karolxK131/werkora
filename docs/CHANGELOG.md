@@ -14,6 +14,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 - Import XLSX bez ochrony przed atakami XML (openpyxl bez defusedxml) – dodany `defusedxml`.
 - Logo przyjmowane po nagłówku typu – teraz sprawdzana sygnatura PNG/JPG.
 - Nietypowe dane (znak NUL, tekst dłuższy niż kolumna, identyfikator poza zakresem bazy) dawały 500 na PostgreSQL – teraz 422; górne granice liczb w kalkulatorach i limitach list (znalezione skanem ZAP).
+- Rekord usunięty przez równoległe żądanie między odczytem a zapisem dawał 500 – teraz 409 (także zakleszczenia PostgreSQL); znalezione skanem ZAP w CI.
 
 #### Dodano
 - Logowanie dwuskładnikowe TOTP (aplikacja w telefonie) z 10 kodami zapasowymi; **obowiązkowe dla Właściciela i Administratora** (konto bez MFA po zalogowaniu musi je skonfigurować), firma może wymagać od wszystkich; reset przez Właściciela lub `python -m app.passwords mfa-reset`.

@@ -205,3 +205,35 @@ def test_malformed_input_never_500(auth):
     for m, u, b in cases:
         r = c.request(m, u, headers=auth, json=b)
         assert r.status_code < 500, (m, u, r.status_code, r.text[:200])
+
+
+def test_concurrent_delete_gives_409_not_500(client, auth):
+    """E7-06a: rekord usunięty przez równoległe żądanie między odczytem a zapisem (skan ZAP wielowątkowo)
+    – 409 zamiast 500. Symulacja: usunięcie wiersza osobnym połączeniem w trakcie obsługi PUT."""
+    from sqlalchemy import delete
+
+    from app.db import SessionLocal
+    from app.models import Client
+    from app.routers import settings as S
+    from app.tenancy import use_tenant
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from tests.conftest import TENANT
+
+    cid = client.post("/api/clients", headers=auth, json={"name": "Równoległy"}).json()["id"]
+    real_audit = S.audit
+
+    def audit_after_parallel_delete(db, user, *a, **kw):
+        with SessionLocal() as other, use_tenant(other, TENANT["id"]):
+            other.execute(delete(Client).where(Client.id == cid))
+            other.commit()
+        return real_audit(db, user, *a, **kw)
+
+    S.audit = audit_after_parallel_delete
+    try:
+        r = TestClient(app, raise_server_exceptions=False).put(f"/api/clients/{cid}", headers=auth,
+                                                                json={"name": "Nowa"})
+    finally:
+        S.audit = real_audit
+    assert r.status_code == 409, (r.status_code, r.text)
