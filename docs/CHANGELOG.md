@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 
 ## [Niewydane]
 
+## [0.8.0] – 2026-12-06 (etap 6a zaakceptowany przez Karola)
+
 ### Etap 6a – infrastruktura bez kont dostawców (2026-12-06, gałąź `etap-6`)
 
 #### Dodano

@@ -113,11 +113,11 @@ Ostatnia aktualizacja: 2026-12-05 16:30 (przegląd końcowy etapu 1, czeka na te
 
 | ID | Zadanie | Status |
 |---|---|---|
-| E6-01 | Docker i konfiguracje środowisk | TESTING (6a) |
+| E6-01 | Docker i konfiguracje środowisk | DONE (0.8.0) |
 | E6-02 | Hosting UE (jeden VPS, D-01), HTTPS | TODO |
-| E6-03 | PostgreSQL z PITR/WAL, RPO ≤ 15 min, RTO ≤ 4 h, testy odtwarzania (D-08) | IN_PROGRESS (E6-03a TESTING; E6-03b – ćwiczenie na serwerze w 6b) |
-| E6-04 | Logi, health, Sentry UE z konfiguracją prywatności (D-09) | IN_PROGRESS (E6-04a TESTING; E6-04b alerty i Sentry UE w 6b) |
-| E6-05 | CI/CD ze stagingiem | IN_PROGRESS (E6-05a TESTING; E6-05b staging w 6b) |
+| E6-03 | PostgreSQL z PITR/WAL, RPO ≤ 15 min, RTO ≤ 4 h, testy odtwarzania (D-08) | IN_PROGRESS (E6-03a DONE; E6-03b – ćwiczenie na serwerze w 6b) |
+| E6-04 | Logi, health, Sentry UE z konfiguracją prywatności (D-09) | IN_PROGRESS (E6-04a DONE; E6-04b alerty i Sentry UE w 6b) |
+| E6-05 | CI/CD ze stagingiem | IN_PROGRESS (E6-05a DONE; E6-05b staging w 6b) |
 | E6-06 | Procedury aktualizacji i odtwarzania | TODO |
 
 ## Etap 7 – Bezpieczeństwo i RODO
@@ -175,3 +175,4 @@ Raporty per piętro/pomieszczenie, edytor tekstów oferty, import wsadowy (M-19)
 | 2026-12-06 | etap 6 | plan STAGE_6_PLAN.md do akceptacji (I-1…I-6, podział 6a/6b) | polecenie Karola |
 | 2026-12-06 | etap 6 | plan zaakceptowany z I-1…I-6; start 6a | decyzja Karola |
 | 2026-12-06 | E6-01, E6-03a, E6-04a, E6-05a | → TESTING (6a); raport cząstkowy 6a | testy SQLite/PG/PG+RLS+S3, e2e wdrożenia, CI |
+| 2026-12-06 | etap 6a | zaakceptowana, scalona do `main` (0.8.0); E6-01, E6-03a, E6-04a, E6-05a → DONE | decyzja Karola |

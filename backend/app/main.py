@@ -13,7 +13,7 @@ from .immutability import LockedError
 from .observability import capture, configure_logging, init_sentry, install_request_logging
 from .routers import auth, library, materials, offers, projects, settings
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 log = logging.getLogger("wyceny")
 if cfg.app_env != "test":
     configure_logging(cfg.log_format)

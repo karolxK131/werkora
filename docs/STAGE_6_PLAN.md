@@ -1,6 +1,6 @@
 # Plan etapu 6 – infrastruktura produkcyjna
 
-Stan: **zaakceptowany 2026-12-06 01:06 z I-1…I-6; 6a wykonana (raport cząstkowy w IMPLEMENTATION_STATUS), 6b czeka na konta i domenę**. Wersja bazowa: 0.7.0 (`main`, etap 5 scalony). Gałąź: `etap-6`.
+Stan: **zaakceptowany 2026-12-06 01:06 z I-1…I-6; 6a zaakceptowana i scalona jako 0.8.0, 6b czeka na konta i domenę**. Wersja bazowa: 0.7.0 (`main`, etap 5 scalony). Gałąź: `etap-6`.
 Zasada jak dotąd: bez kodu przed akceptacją planu, raport po każdej części, scalenie do `main` tylko po
 Twojej pisemnej akceptacji i zielonym CI.
 
