@@ -1,6 +1,6 @@
 # IMPLEMENTATION_STATUS – stan realizacji
 
-Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-06 00:50** (etap 5 zaakceptowany i scalony jako 0.7.0; 4b odłożony).
+Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-06 00:50** (etap 5 scalony jako 0.7.0; plan etapu 6 do akceptacji; 4b odłożony).
 
 ## Stan etapów
 
@@ -12,7 +12,7 @@ Aktualizowany po każdym etapie. Ostatnia aktualizacja: **2026-12-06 00:50** (et
 | 3. Multi-tenancy | **zakończony i zaakceptowany 2026-12-05** | scalony do `main` jako 0.4.0 (PR #3) |
 | 4. System użytkowników | plan zaakceptowany z U-1…U-6; **4a zaakceptowana 2026-12-05, scalona do `main` jako 0.5.0**; 4b odłożony decyzją Karola (wrócimy po domenie i DNS dla EmailLabs) | gałąź `etap-4` |
 | 5. Historia i niezmienność | plan zaakceptowany z H-1…H-6; **5a zaakceptowana 2026-12-05, scalona do `main` jako 0.6.0**; **5b zaakceptowana 2026-12-06 (blokada we wszystkich statusach po wysłaniu), scalona do `main` jako 0.7.0** | gałąź `etap-5`; E5-06 (VAT) czeka na księgowego |
-| 6. Infrastruktura produkcyjna | nie rozpoczęty | |
+| 6. Infrastruktura produkcyjna | **plan STAGE_6_PLAN.md do akceptacji** (decyzje I-1…I-6) | gałąź `etap-6` |
 | 7. Bezpieczeństwo i RODO | nie rozpoczęty | |
 | 8. Płatności i administracja SaaS | nie rozpoczęty | |
 

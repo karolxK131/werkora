@@ -172,3 +172,4 @@ Raporty per piętro/pomieszczenie, edytor tekstów oferty, import wsadowy (M-19)
 | 2026-12-05 | etap 5a | zaakceptowana, scalona do `main` (0.6.0); E5-01, E5-02 → DONE; start 5b | decyzja Karola |
 | 2026-12-06 | E5-03, E5-04, E5-05, E5-07, E5-08 | → TESTING (5b); raport etapu 5 do akceptacji | testy SQLite/PG/PG+RLS+S3, CI |
 | 2026-12-06 | etap 5b | zaakceptowana (z blokadą we wszystkich statusach po wysłaniu), scalona do `main` (0.7.0); E5-03/04/05/07/08 → DONE | decyzja Karola |
+| 2026-12-06 | etap 6 | plan STAGE_6_PLAN.md do akceptacji (I-1…I-6, podział 6a/6b) | polecenie Karola |
