@@ -37,7 +37,8 @@ def allowed(role: str | None, perm: str) -> bool:
 
 PASS = "pass"  # odpowiedź bez danych kosztowych z definicji (słowniki, konto, plik PDF/logo)
 
-_CLIENT = {k: True for k in ("id", "name", "contact_person", "email", "phone", "address", "tax_id", "notes")}
+_CLIENT = {k: True for k in ("id", "name", "contact_person", "email", "phone", "address", "tax_id", "notes",
+                             "anonymized_at")}
 _PROJECT_BASE = {k: True for k in (
     "id", "number", "name", "client_id", "investment_address", "object_type", "installation_type", "area_m2",
     "floors", "country", "currency", "vat_rate", "deadline", "status", "responsible_id", "notes", "method",

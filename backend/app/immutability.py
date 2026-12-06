@@ -40,6 +40,12 @@ def allow_reopen(session: Session) -> None:
     session.info["allow_reopen"] = True
 
 
+def allow_anonymize(session: Session) -> None:
+    """Anonimizacja klienta na wniosek z RODO (E7-04b): w tej transakcji wolno usunąć dane osobowe z treści
+    zablokowanego projektu. Zatwierdzone wersje, oferty i dokumenty nadal są chronione (zatrzymane – J-3)."""
+    session.info["allow_anonymize"] = True
+
+
 def _changed(obj) -> set[str]:
     st = inspect(obj)
     return {a.key for a in st.attrs if a.history.has_changes()}
@@ -123,6 +129,8 @@ def _guard(session: Session, _ctx, _instances) -> None:
                 changed = _changed(obj)
                 if changed - OFFER_ARCHIVE_FIELDS or any(_old(obj, k) not in (None, False) for k in changed):
                     raise LockedError("Wystawiona oferta jest niezmienna – wystaw nową ofertę.")
+        if session.info.get("allow_anonymize"):
+            touched.clear()
         for pid in touched:
             p = session.get(Project, pid)
             if p is None or p in session.new:
@@ -136,6 +144,7 @@ def _guard(session: Session, _ctx, _instances) -> None:
 @event.listens_for(Session, "after_rollback")
 def _reset(session: Session) -> None:
     session.info.pop("allow_reopen", None)
+    session.info.pop("allow_anonymize", None)
 
 
 # ---------------- druga warstwa: wyzwalacze w bazie ----------------

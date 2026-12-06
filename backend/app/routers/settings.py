@@ -334,6 +334,8 @@ def create_client(body: ClientIn, user: User = Depends(editor), db: Session = De
 @router.put("/clients/{cid}")
 def update_client(cid: int, body: ClientIn, user: User = Depends(editor), db: Session = Depends(get_db)):
     c = get_or_404(db, Client, cid)
+    if c.anonymized_at is not None:
+        raise HTTPException(409, "Klient został zanonimizowany na wniosek – jego danych nie uzupełnia się ponownie")
     for k, v in body.model_dump().items():
         setattr(c, k, v)
     audit(db, user, "update", "client", c.id)
@@ -350,6 +352,42 @@ def delete_client(cid: int, user: User = Depends(editor), db: Session = Depends(
     audit(db, user, "delete", "client", cid)
     db.commit()
     return {"ok": True}
+
+
+@router.get("/clients/{cid}/export")
+def export_client_data(cid: int, user: User = Depends(admin), db: Session = Depends(get_db)):
+    """Wszystkie dane klienta – ZIP z JSON i wysłanymi ofertami (prawo dostępu z RODO, E7-04b)."""
+    from fastapi.responses import StreamingResponse
+    import io
+
+    from ..gdpr import export_client
+
+    c = get_or_404(db, Client, cid)
+    data = export_client(db, c)
+    audit(db, user, "gdpr_export", "client", c.id)
+    db.commit()
+    return StreamingResponse(io.BytesIO(data), media_type="application/zip",
+                             headers={"Content-Disposition": f'attachment; filename="dane-klienta-{c.id}.zip"'})
+
+
+class AnonymizeIn(BaseModel):
+    confirm_name: str
+
+
+@router.post("/clients/{cid}/anonymize")
+def anonymize_client_data(cid: int, body: AnonymizeIn, user: User = Depends(admin), db: Session = Depends(get_db)):
+    """Anonimizacja na wniosek klienta (RODO, E7-04b, J-3) – nieodwracalna. Wymaga przepisania nazwy klienta."""
+    from ..gdpr import anonymize_client
+
+    c = get_or_404(db, Client, cid)
+    if c.anonymized_at is not None:
+        raise HTTPException(409, "Klient jest już zanonimizowany")
+    if body.confirm_name.strip() != c.name.strip():
+        raise HTTPException(400, "Wpisz dokładną nazwę klienta, aby potwierdzić")
+    summary = anonymize_client(db, c)
+    audit(db, user, "gdpr_anonymize", "client", c.id, **summary)
+    db.commit()
+    return {"ok": True, **summary}
 
 
 # ---------- dostawcy ----------
