@@ -1,10 +1,15 @@
-import { Button, Card, Group, NumberInput, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Button, Card, Checkbox, Group, NumberInput, Stack, Text, TextInput, Title } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, notifyError, notifyOk } from '../api'
 
 type Company = { id: number; name: string; tax_id: string | null; address: string | null; timezone: string }
-type CompanySettings = { night_start: string; default_settlement_months: number; overtime_annual_limit_h: number }
+type CompanySettings = {
+  night_start: string
+  default_settlement_months: number
+  overtime_annual_limit_h: number
+  require_full_allocation: boolean
+}
 type Holiday = { date: string; name: string }
 
 const YEAR = new Date().getFullYear()
@@ -74,6 +79,12 @@ function SettingsForm(props: { company: Company; settings: CompanySettings; holi
             max={416}
             value={s.overtime_annual_limit_h}
             onChange={(v) => setS({ ...s, overtime_annual_limit_h: Number(v) || 0 })}
+          />
+          <Checkbox
+            label="Wymagaj rozdzielenia całego czasu pracy na projekty przy wysyłce karty"
+            description="Dotyczy osób przypisanych do projektów; resztę dnia można oznaczyć jako prace wewnętrzne"
+            checked={s.require_full_allocation}
+            onChange={(e) => setS({ ...s, require_full_allocation: e.currentTarget.checked })}
           />
         </Stack>
       </Card>

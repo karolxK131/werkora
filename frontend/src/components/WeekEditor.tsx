@@ -1,9 +1,11 @@
 import { ActionIcon, Badge, Button, Card, Group, NumberInput, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core'
 import { TimeInput } from '@mantine/dates'
 import { IconCopy, IconPlus, IconTrash } from '@tabler/icons-react'
+import AllocationEditor from './AllocationEditor'
 import {
   type CalendarDay,
   DAY_TYPE_LABELS,
+  type BookableProject,
   type DayOut,
   type DayRow,
   type DayType,
@@ -20,6 +22,7 @@ import {
 const TYPE_OPTIONS = EDITABLE_TYPES.map((value) => ({ value, label: DAY_TYPE_LABELS[value] }))
 
 type Props = {
+  projects?: BookableProject[]
   calendar: CalendarDay[]
   rows: Rows
   onChange?: (rows: Rows) => void
@@ -28,7 +31,7 @@ type Props = {
 }
 
 /** Tydzień jako lista dni – na telefonie jedna kolumna, każdy dzień w osobnej karcie. */
-export default function WeekEditor({ calendar, rows, onChange, serverDays = [], warnings = [] }: Props) {
+export default function WeekEditor({ calendar, rows, onChange, serverDays = [], warnings = [], projects = [] }: Props) {
   const readOnly = !onChange
   const byDate = Object.fromEntries(serverDays.map((d) => [d.work_date, d]))
   const set = (date: string, r: DayRow | null) => {
@@ -119,6 +122,13 @@ export default function WeekEditor({ calendar, rows, onChange, serverDays = [], 
                 {r.comment && ` · ${r.comment}`}
               </Text>
             )}
+            {showRead && server && server.allocations && server.allocations.length > 0 && (
+              <Text size="xs" c="dimmed">
+                {server.allocations
+                  .map((a) => `${a.project_name ?? (a.category === 'internal' ? 'prace wewnętrzne' : 'inne')} ${fmtMin(a.minutes)}`)
+                  .join(' · ')}
+              </Text>
+            )}
 
             {r && !showRead && (
               <Stack gap={6}>
@@ -138,6 +148,10 @@ export default function WeekEditor({ calendar, rows, onChange, serverDays = [], 
                     <NumberInput size="sm" label="Przerwa (min)" min={0} max={720} step={5} value={r.break_minutes}
                                  onChange={(v) => set(c.work_date, { ...r, break_minutes: Number(v) || 0 })} />
                   </Group>
+                )}
+                {isWork && (projects.length > 0 || (r.allocations ?? []).length > 0) && (
+                  <AllocationEditor value={r.allocations ?? []} worked={preview} projects={projects}
+                                    onChange={(a) => set(c.work_date, { ...r, allocations: a })} />
                 )}
                 <TextInput size="xs" placeholder="Komentarz (opcjonalnie)" value={r.comment ?? ''} maxLength={500}
                            aria-label={`Komentarz ${dayLabel(c.work_date)}`}

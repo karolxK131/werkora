@@ -14,6 +14,7 @@ import {
 import { useDisclosure } from '@mantine/hooks'
 import {
   IconBeach,
+  IconBriefcase,
   IconCalendarWeek,
   IconClipboardCheck,
   IconChecklist,
@@ -49,6 +50,8 @@ const Approvals = lazy(() => import('./pages/Approvals'))
 const TimesheetReview = lazy(() => import('./pages/TimesheetReview'))
 const Leave = lazy(() => import('./pages/Leave'))
 const LeaveManage = lazy(() => import('./pages/LeaveManage'))
+const Projects = lazy(() => import('./pages/Projects'))
+const ProjectDetail = lazy(() => import('./pages/Projects').then((m) => ({ default: m.ProjectDetail })))
 
 // Menu zależy od uprawnień z /me – to wygoda; ochroną jest serwer (require w każdej trasie).
 type NavItem = { to: string; label: string; icon: typeof IconHome; perm?: string | string[]; employee?: boolean }
@@ -58,6 +61,7 @@ const NAV: NavItem[] = [
   { to: '/zatwierdzanie', label: 'Zatwierdzanie kart', icon: IconChecklist, perm: 'timesheet.approve' },
   { to: '/urlopy', label: 'Urlopy', icon: IconBeach },
   { to: '/urlopy-kadry', label: 'Urlopy – decyzje', icon: IconClipboardCheck, perm: ['leave.approve', 'leave.record'] },
+  { to: '/projekty', label: 'Projekty', icon: IconBriefcase },
   { to: '/pracownicy', label: 'Pracownicy', icon: IconId },
   { to: '/organizacja', label: 'Organizacja', icon: IconSitemap, perm: 'employee.manage' },
   { to: '/uzytkownicy', label: 'Użytkownicy', icon: IconUsers, perm: 'user.manage' },
@@ -146,6 +150,8 @@ function Shell() {
           {can(me, 'timesheet.approve') && <Route path="/zatwierdzanie" element={<Approvals />} />}
           <Route path="/urlopy" element={<Leave />} />
           {allowed(['leave.approve', 'leave.record']) && <Route path="/urlopy-kadry" element={<LeaveManage />} />}
+          <Route path="/projekty" element={<Projects />} />
+          <Route path="/projekty/:id" element={<ProjectDetail />} />
           <Route path="/pracownicy" element={<Employees />} />
           <Route path="/pracownicy/:id" element={<EmployeeDetail />} />
           {can(me, 'employee.manage') && <Route path="/organizacja" element={<Organization />} />}

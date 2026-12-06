@@ -8,6 +8,7 @@ import RevisionList from '../components/RevisionList'
 import WeekEditor from '../components/WeekEditor'
 import {
   addDays,
+  type BookableProject,
   type DayRow,
   fmtMin,
   iso,
@@ -107,6 +108,12 @@ export default function MyTimesheet() {
 
 function WeekForm({ ts, onConflict }: { ts: Timesheet; onConflict: () => void }) {
   const qc = useQueryClient()
+  const projects = useQuery({
+    queryKey: ['my-projects'],
+    queryFn: () => api<BookableProject[]>('/me/projects'),
+    retry: false,
+    staleTime: 300_000,
+  })
   const monday = ts.week_start
   const [rows, setRows] = useState<Rows>(() => rowsFrom(ts.days))
   const [comment, setComment] = useState(ts.employee_comment ?? '')
@@ -256,7 +263,7 @@ function WeekForm({ ts, onConflict }: { ts: Timesheet; onConflict: () => void })
       </Group>
       <Summary total={total} night={ts.night_minutes} state={save} />
       <WeekEditor calendar={ts.calendar} rows={rows} onChange={(r) => change(r)} serverDays={ts.days}
-                  warnings={ts.warnings} />
+                  warnings={ts.warnings} projects={projects.data ?? []} />
       {ts.warnings.filter((w) => !w.work_date).map((w) => (
         <Alert key={w.code} color="orange" variant="light">
           {w.message}

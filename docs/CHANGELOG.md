@@ -1,5 +1,17 @@
 # Zmiany
 
+## 0.5.0 – etap 4b: czas pracy przypisany do projektów (w przeglądzie)
+
+- Lista projektów: kod, nazwa, klient, status, termin, kierownik i budżet godzin. Prowadzą ją kierownik, administrator i szef.
+- Zespół projektu wraz z godzinami każdej osoby.
+- W karcie czasu każdy dzień pracy można rozdzielić na projekty, prace wewnętrzne i inne.
+- Walidacja: tylko projekty, w których pracownik jest w zespole; suma podziału najwyżej równa czasowi pracy; bez podwójnych wierszy.
+- Opcja „wymagaj pełnego podziału” w Ustawieniach firmy (D-07).
+- Podział widać przy zatwierdzaniu i w historii zmian karty. Funkcja „kopiuj poprzedni tydzień” kopiuje go razem z godzinami.
+- Postęp projektu: godziny ze wszystkich kart i z kart zatwierdzonych, na tle budżetu.
+- Założenia P1–P5 do sprawdzenia: `docs/ZALOZENIA_EWIDENCJI.md`.
+- Testy: 200 backend, 15 frontend.
+
 ## 0.4.0 – etap 5: urlopy i nieobecności (w przeglądzie)
 
 - Słownik rodzajów:
