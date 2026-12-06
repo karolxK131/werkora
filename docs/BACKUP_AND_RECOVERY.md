@@ -1,7 +1,7 @@
 # BACKUP_AND_RECOVERY – kopie zapasowe i odtwarzanie
 
-Stan: przegląd końcowy etapu 1 (2026-12-05). §1–2 – działa dziś (SQLite). §3 – wymagania dla
-produkcyjnego PostgreSQL (D-08), wdrożenie w etapie 6 (E6-03).
+Stan: etap 6a (2026-12-06). §1–2 – instalacja lokalna (SQLite). §3 – wymagania dla produkcyjnego
+PostgreSQL (D-08); §4 – jak są zrealizowane od 6a (WAL-G) i procedura odtworzenia; ćwiczenie na serwerze – 6b.
 
 ## 1. SQLite (instalacja lokalna) – mechanizm
 
@@ -89,3 +89,46 @@ Nie wykonano jeszcze: ćwiczenia na Windows i na prawdziwej bazie Karola (czeka 
 ### 3.6 Przed każdą migracją produkcyjną
 - Potwierdzenie działania archiwizacji WAL i znacznik czasu „sprzed migracji” w dzienniku wdrożenia
   (punkt docelowy PITR, DEPLOYMENT_GUIDE §3).
+
+## 4. Realizacja od etapu 6a (WAL-G) i procedura odtworzenia
+
+**Elementy** (`deploy/compose.prod.yml`, obraz `deploy/postgres`):
+
+| Wymaganie (§3) | Realizacja | Stan |
+|---|---|---|
+| archiwizacja WAL do S3 innego dostawcy | `archive_command = wal-g wal-push`, magazyn kopii z blokadą obiektów (I-2) | 6a ✓ (test w CI) |
+| `archive_timeout = 60 s` | `ARCHIVE_TIMEOUT` (domyślnie 60) | 6a ✓ |
+| alarm: WAL zalega / błędy archiwizacji | `python -m app.ops` (usługa `ops`): błąd → log + Sentry; brak sygnału `OPS_HEARTBEAT_URL` → alert u dostawcy monitoringu | 6a ✓ (logika), powiadomienia – 6b |
+| kopie pełne, okno 14 dni | `wyceny-backup.sh` (usługa `pgbackup`): codziennie o `BACKUP_HOUR_UTC`, retencja `BACKUP_RETAIN_FULL=14`; kopia także przed każdą migracją (`deploy.sh`) | 6a ✓ (codziennie pełna zamiast tygodniowej + różnicowych – przy małej bazie prościej) |
+| szyfrowanie, klucz poza serwerem | `WALG_LIBSODIUM_KEY` (szyfrowanie przed wysłaniem); klucz przechowujesz także w menedżerze haseł | 6a ✓ |
+| sumy kontrolne stron | PostgreSQL 18 włącza `data_checksums` domyślnie przy inicjalizacji | ✓ |
+| pliki ofert | `python -m app.ops` co godzinę kopiuje brakujące pliki do magazynu kopii (`MIRROR_S3_*`), nigdy nie nadpisuje | 6a ✓ |
+| automatyczny test odtworzenia z pomiarem | CI (`deploy/ci/e2e.sh`) przy każdym wypchnięciu; na serwerze – ćwiczenie i harmonogram w 6b | 6a ✓ (CI), 6b |
+| codzienny `pg_dump` | nie zrobione – do decyzji w 6b (PITR pokrywa odtworzenie całości) | – |
+
+**Odtworzenie do punktu w czasie** (baza uszkodzona, błędna migracja, utrata serwera – na nowym serwerze
+najpierw katalog `deploy/` z `.env` i kluczem szyfrowania):
+
+```bash
+cd deploy
+docker compose -f compose.prod.yml stop app ops pgbackup db
+docker compose -f compose.prod.yml rm -f db pgbackup
+docker volume rm wyceny_pgdata                     # tylko gdy wolumen jest uszkodzony lub to nowy serwer
+docker compose -f compose.prod.yml run --rm -e TARGET_TIME='2026-12-06 01:23:45+01' restore
+docker compose -f compose.prod.yml up -d db       # odtwarza WAL do celu i przechodzi w tryb normalny
+docker compose -f compose.prod.yml exec db psql -U wyceny -c "SELECT pg_is_in_recovery()"   # f = gotowe
+docker compose -f compose.prod.yml exec db psql -U wyceny -c "ALTER SYSTEM RESET recovery_target_time" \
+  -c "ALTER SYSTEM RESET recovery_target_action"
+docker compose -f compose.prod.yml up -d app ops pgbackup caddy
+docker compose -f compose.prod.yml exec app python -m app.documents check
+```
+
+Bez `TARGET_TIME` – do ostatniego zarchiwizowanego WAL. Po odtworzeniu `app.documents check` może pokazać
+„pliki bez wiersza” – to oferty wystawione po punkcie odtworzenia (plik jest w magazynie, wiersza w bazie
+już nie ma); nie są niebezpieczne, przeglądasz je przed ewentualnym usunięciem.
+
+**Wynik w teście (CI i lokalnie, 2026-12-06):** dwa projekty z ofertami przed punktem T, jeden po T →
+skasowany wolumen bazy → odtworzenie do T w **ok. 20 s** (baza testowa); oba projekty sprzed T są, SHA-256
+ofert zgodne z wystawionymi, projektu po T brak; aplikacja działa i przyjmuje nowe dane. Na serwerze z
+prawdziwą bazą czas zmierzymy w 6b (cel ≤ 4 h, wewnętrznie ≤ 2 h).
+

@@ -4,6 +4,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 
 ## [Niewydane]
 
+### Etap 6a – infrastruktura bez kont dostawców (2026-12-06, gałąź `etap-6`)
+
+#### Dodano
+- Obraz Docker aplikacji (frontend zbudowany w obrazie, użytkownik bez root, healthcheck) i obraz PostgreSQL 18 z WAL-G 3.0.10 (suma kontrolna sprawdzana przy budowie).
+- `deploy/compose.prod.yml`: Caddy z HTTPS i nagłówkami bezpieczeństwa, aplikacja, baza z archiwizacją WAL, kopie bazowe, strażnik kopii, zadania migracji i odtworzenia; każda usługa dostaje tylko potrzebne zmienne (aplikacja nie zna hasła właściciela schematu).
+- PITR: archiwizacja WAL (`archive_timeout` 60 s), dzienna kopia pełna z retencją, szyfrowanie kopii, skrypt odtworzenia do punktu w czasie (tylko do pustego katalogu danych).
+- `deploy/deploy.sh`: kopia przed migracją, migracja, nowa wersja, test dymny, automatyczne wycofanie.
+- `/api/ready` (baza, schemat, magazyn), logi JSON z identyfikatorem żądania (bez parametrów zapytań), Sentry włączane `SENTRY_DSN` z usuwaniem danych osobowych.
+- Strażnik kopii `python -m app.ops` (opóźnienie WAL, wiek kopii pełnej, sygnał „żyję”) i kopia plików ofert do drugiego magazynu `python -m app.documents mirror` (bez nadpisywania, z weryfikacją SHA-256).
+- CI: job `deploy-e2e` (wdrożenie, test dymny, odtworzenie do punktu w czasie, aktualizacja, wycofanie zepsutego obrazu) i publikacja obrazów w GHCR z `main`.
+
+#### Zmieniono
+- Zależności testowe przeniesione do `backend/requirements-dev.txt`.
+- Baza w wersji nowszej niż kod: odmowa startu jak dotąd, chyba że `SCHEMA_ALLOW_NEWER=1` (tylko przy wycofaniu wdrożenia).
+
 ## [0.7.0] – 2026-12-06 (etap 5 zaakceptowany przez Karola)
 
 ### Etap 5b – niezmienność i historia (2026-12-06, gałąź `etap-5`)

@@ -6,7 +6,7 @@
 Sprawdza (rolą właściciela schematu, MIGRATION_DATABASE_URL – widok pg_stat_archiver i pozycja WAL):
 
 * archiwizacja WAL nie zgłasza błędów i nie zalega więcej niż jeden segment dłużej niż ``WAL_MAX_LAG_MIN``
-  (domyślnie 15 min = RPO z D-08),
+  (domyślnie 5 min – próg alarmu z BACKUP_AND_RECOVERY §3.1; RPO z D-08 to 15 min),
 * ostatnia kopia pełna (plik ``/ops/last-base-backup`` zapisywany przez wyceny-backup.sh) nie jest starsza niż
   ``BASE_BACKUP_MAX_AGE_H`` (domyślnie 26 h),
 * kopia plików ofert do magazynu innego dostawcy (``MIRROR_S3_*``) przechodzi bez błędów.
@@ -109,7 +109,7 @@ class Watch:
         self.engine = create_engine(settings.migration_database_url, pool_pre_ping=True)
         self.pending_since: datetime | None = None
         self.backup_file = Path(os.environ.get("OPS_BACKUP_FILE", "/ops/last-base-backup"))
-        self.wal_lag = int(os.environ.get("WAL_MAX_LAG_MIN", "15"))
+        self.wal_lag = int(os.environ.get("WAL_MAX_LAG_MIN", "5"))
         self.backup_age = int(os.environ.get("BASE_BACKUP_MAX_AGE_H", "26"))
 
     def check(self) -> list[str]:
