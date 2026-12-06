@@ -57,6 +57,11 @@ services:
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
       SCHEMA_ALLOW_NEWER: ${SCHEMA_ALLOW_NEWER:-0}
+      # Limity zapytań na proces (2 procesy uvicorn), etap 7a; 0 = bez limitu (tylko testy CI)
+      RATE_LIMIT_USER: ${RATE_LIMIT_USER:-600}
+      RATE_LIMIT_ANON: ${RATE_LIMIT_ANON:-120}
+      RATE_LIMIT_HEAVY: ${RATE_LIMIT_HEAVY:-20}
+      MAX_REQUEST_MB: ${MAX_REQUEST_MB:-25}
     volumes: [documents:/data/documents]
     depends_on:
       db: {condition: service_healthy}

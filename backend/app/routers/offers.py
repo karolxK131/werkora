@@ -213,11 +213,13 @@ def offer_pdf(oid: int, reveal_breakdown: bool | None = None, include_variants: 
                "X-Document-SHA256": doc.sha256}
     if o.reconstructed:
         headers["X-Offer-Reconstructed"] = "1"
+    audit(db, user, "offer_download", "offer", o.id, number=o.number, breakdown=want_breakdown)  # E7-04a
+    db.commit()
     return StreamingResponse(io.BytesIO(pdf), media_type="application/pdf", headers=headers)
 
 
 @router.get("/projects/{pid}/export/xlsx")
-def export_xlsx(pid: int, version_id: int | None = None, _: User = Depends(current_user),
+def export_xlsx(pid: int, version_id: int | None = None, user: User = Depends(current_user),
                 db: Session = Depends(get_db)):
     p = load_project(db, pid)
     if version_id:
@@ -227,6 +229,8 @@ def export_xlsx(pid: int, version_id: int | None = None, _: User = Depends(curre
         data = project_to_dict(p)
     _, calc = calculate_data(data)
     content = build_estimate_xlsx(data, calc)
+    audit(db, user, "export_xlsx", "project", p.id, version_id=version_id)  # E7-04a
+    db.commit()
     return StreamingResponse(io.BytesIO(content),
                              media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f'attachment; filename="{_safe(p.number)}.xlsx"'})

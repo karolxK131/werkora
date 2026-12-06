@@ -402,8 +402,11 @@ def _export_rows(db: Session) -> list[list]:
 
 
 @router.get("/materials/export/{fmt}")
-def export_materials(fmt: str, _: User = Depends(current_user), db: Session = Depends(get_db)):
+def export_materials(fmt: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     rows = _export_rows(db)
+    if fmt in ("csv", "xlsx"):
+        audit(db, user, "export_materials", "material", None, format=fmt, rows=len(rows))  # E7-04a
+        db.commit()
     if fmt == "csv":
         buf = io.StringIO()
         w = csv.writer(buf, delimiter=";")

@@ -2,15 +2,23 @@
 
     python3 smoke.py <adres> <e-mail> <hasło> [nazwa projektu] [nowe hasło]   → JSON z wynikiem na stdout
 
+Od etapu 7a produkcja wymaga TOTP od właściciela: przy pierwszym logowaniu test konfiguruje MFA (jak użytkownik
+w aplikacji), sekret zapisuje w pliku SMOKE_MFA_FILE i przy kolejnych logowaniach podaje kod (drugi krok).
+
 Tylko biblioteka standardowa (uruchamiany na maszynie CI, poza kontenerami). Ciasteczka obsługiwane ręcznie,
 bo w produkcji mają flagę Secure, a test idzie po HTTP w sieci lokalnej.
 """
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import hmac
 import json
+import os
+import struct
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -45,15 +53,51 @@ class Client:
         return (content, resp.headers) if raw else json.loads(content or b"null")
 
 
+MFA_FILE = os.environ.get("SMOKE_MFA_FILE", "/tmp/wyceny-smoke-mfa.json")
+
+
+def _state() -> dict:
+    try:
+        with open(MFA_FILE) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {}
+
+
+def totp(secret: str) -> str:
+    """RFC 6238 (SHA-1, 6 cyfr, 30 s). Kod z kroku nowszego niż ostatnio użyty – serwer odrzuca powtórzenia."""
+    st = _state()
+    while int(time.time()) // 30 <= st.get("last_step", -1):
+        time.sleep(1)
+    step = int(time.time()) // 30
+    key = base64.b32decode(secret.upper() + "=" * (-len(secret) % 8))
+    h = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
+    o = h[-1] & 15
+    code = (struct.unpack(">I", h[o:o + 4])[0] & 0x7FFFFFFF) % 1_000_000
+    st.update(secret=secret, last_step=step)
+    with open(MFA_FILE, "w") as f:
+        json.dump(st, f)
+    return f"{code:06d}"
+
+
 def main() -> None:
     base, email, password = sys.argv[1:4]
     name = sys.argv[4] if len(sys.argv) > 4 else "Projekt testu dymnego"
     new_password = sys.argv[5] if len(sys.argv) > 5 else None
     c = Client(base)
     login = c.req("POST", "/api/auth/login", form={"username": email, "password": password})
-    if login["user"]["must_change_password"]:
+    if login.get("mfa_required"):
+        c.req("POST", "/api/auth/mfa/verify", body={"code": totp(_state()["secret"])})
+    me = c.req("GET", "/api/auth/me")
+    if me["must_change_password"]:
         assert new_password, "konto wymaga zmiany hasła – podaj nowe hasło"
         c.req("POST", "/api/auth/change-password", body={"old_password": password, "new_password": new_password})
+        password = new_password
+        me = c.req("GET", "/api/auth/me")
+    if me.get("mfa_setup_required"):
+        secret = c.req("POST", "/api/auth/mfa/setup", body={"password": password})["secret"]
+        codes = c.req("POST", "/api/auth/mfa/enable", body={"code": totp(secret)})["recovery_codes"]
+        assert len(codes) == 10, "brak kodów zapasowych"
     p = c.req("POST", "/api/projects", body={"name": name, "start": "sections"})
     sec = p["sections"][0]["id"]
     p = c.req("POST", f"/api/projects/{p['id']}/items",

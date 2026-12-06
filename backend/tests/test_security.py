@@ -110,3 +110,53 @@ def test_import_xlsx_zip_bomb(client, auth):
     r = client.post("/api/materials/import?dry_run=true", headers=auth,
                     files={"file": ("bomba.xlsx", data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
     assert r.status_code == 413, r.text
+
+
+def test_spa_static_files_no_path_traversal(tmp_path):
+    """E7-01: zbudowany frontend nie może wydać pliku spoza swojego katalogu (/..%2f..%2fetc/passwd)."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.main import install_spa
+
+    dist = tmp_path / "web" / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<html>spa</html>")
+    (dist / "robots.txt").write_text("User-agent: *")
+    (tmp_path / "web" / "sekret.txt").write_text("TAJNE")
+    app = FastAPI()
+    install_spa(app, dist)
+    c = TestClient(app)
+    assert c.get("/robots.txt").text == "User-agent: *"
+    assert c.get("/projekty/5").text == "<html>spa</html>"
+    for path in ("/..%2fsekret.txt", "/%2e%2e/sekret.txt", "/%2e%2e%2fsekret.txt", "/..%2F..%2Fweb%2Fsekret.txt",
+                 "/assets/..%2f..%2fsekret.txt"):
+        r = c.get(path)
+        assert "TAJNE" not in r.text, path
+    assert c.get("/api").status_code == 404
+    assert c.get("/api/nie-ma").status_code == 404
+
+
+def test_downloads_and_exports_audited(client, auth, db):
+    """E7-04a: pobranie oferty, eksport kosztorysu i cennika zapisują się w dzienniku z adresem i przeglądarką."""
+    from sqlalchemy import select
+
+    from app.models import AuditLog
+
+    p = client.post("/api/projects", headers=auth, json={"name": "Dziennik", "start": "sections"}).json()
+    client.post(f"/api/projects/{p['id']}/items", headers=auth,
+                json={"section_id": p["sections"][0]["id"], "source_type": "manual", "name": "Gniazdo", "unit": "szt",
+                      "quantity": "2", "unit_cost": "10", "labor_hours": "0.5"})
+    r = client.post(f"/api/projects/{p['id']}/offers", headers=auth,
+                    json={"kind": "detailed", "accept_missing_prices": True})
+    oid = int(r.headers["X-Offer-Id"])
+    ua = {**auth, "User-Agent": "Przegladarka-testowa/1.0"}
+    assert client.get(f"/api/offers/{oid}/pdf", headers=ua).status_code == 200
+    assert client.get(f"/api/projects/{p['id']}/export/xlsx", headers=ua).status_code == 200
+    assert client.get("/api/materials/export/csv", headers=ua).status_code == 200
+    db.expire_all()
+    rows = {a.action: a for a in db.scalars(select(AuditLog).where(
+        AuditLog.action.in_(["offer_download", "export_xlsx", "export_materials"])))}
+    assert set(rows) == {"offer_download", "export_xlsx", "export_materials"}
+    assert rows["offer_download"].entity_id == oid
+    assert all(a.user_agent == "Przegladarka-testowa/1.0" and a.ip for a in rows.values())

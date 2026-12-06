@@ -1,5 +1,6 @@
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -189,15 +190,22 @@ def ready():
 
 
 # Serwowanie zbudowanego frontendu (produkcja: jeden proces)
-DIST = cfg.frontend_dist
-if DIST.exists():
-    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+def install_spa(app: FastAPI, dist: Path) -> None:
+    app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+    root = dist.resolve()
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
-        if path.startswith("api/"):
+        if path == "api" or path.startswith("api/"):
             return JSONResponse(status_code=404, content={"detail": "Nie znaleziono"})
-        f = DIST / path
-        if path and f.is_file():
+        # E7-01: ścieżka z adresu jest odkodowana (%2e%2e, %2f) – plik musi leżeć wewnątrz dist, inaczej
+        # „/..%2f..%2fetc/passwd” czytałby dowolny plik serwera (błąd od wersji 0.1.0, znaleziony w etapie 7a).
+        f = (root / path).resolve()
+        if path and f.is_relative_to(root) and f.is_file():
             return FileResponse(f)
-        return FileResponse(DIST / "index.html")
+        return FileResponse(root / "index.html")
+
+
+DIST = cfg.frontend_dist
+if DIST.exists():
+    install_spa(app, DIST)

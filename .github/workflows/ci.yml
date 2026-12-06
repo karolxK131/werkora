@@ -117,14 +117,20 @@ jobs:
         run: |
           docker build -t wyceny:ci .
           docker build -t wyceny-db:ci deploy/postgres
-      - name: Wdrożenie, PITR, wycofanie (deploy/ci/e2e.sh)
+      - name: Wdrożenie, PITR, wycofanie, skan OWASP ZAP (deploy/ci/e2e.sh)
+        env:
+          E2E_ZAP: "1"
+          ZAP_OUT: /tmp/zap
         run: bash deploy/ci/e2e.sh
-      - name: Protokół testu
+      - name: Protokół testu i raporty ZAP
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: protokol-wdrozenia-i-odtworzenia
-          path: /tmp/wyceny-e2e-report.txt
+          path: |
+            /tmp/wyceny-e2e-report.txt
+            /tmp/zap/*.html
+            /tmp/zap/*.json
           if-no-files-found: ignore
 
   # Publikacja obrazów w prywatnym rejestrze GitHub – tylko z main, po zielonych testach
