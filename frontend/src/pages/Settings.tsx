@@ -6,6 +6,7 @@ import { useCanSeeCosts, useIsAdmin, useMe } from '../App'
 import { api, clearSession, download, fmtDateTime, fmtNum, notifyError, notifyOk } from '../api'
 import { SurchargeEditor } from './project/SettingsTab'
 import { MfaPanel, TenantSecurity } from '../components/Mfa'
+import { DeleteAccount, TenantDataPanel } from '../components/TenantData'
 
 function Company({ isAdmin }: { isAdmin: boolean }) {
   const costs = useCanSeeCosts()
@@ -312,6 +313,7 @@ export function Account() {
         Wyloguj wszędzie
       </Button>
       <MfaPanel />
+      <DeleteAccount />
     </Stack>
   )
 }
@@ -437,7 +439,8 @@ export function SettingsHistory() {
 export default function Settings() {
   const isAdmin = useIsAdmin()
   const costs = useCanSeeCosts()
-  const isOwner = useMe().data?.tenant_role === 'owner'
+  const me = useMe()
+  const isOwner = me.data?.tenant_role === 'owner'
   return (
     <Stack>
       <Title order={2}>Ustawienia</Title>
@@ -475,6 +478,7 @@ export default function Settings() {
           {isOwner && (
             <Tabs.Panel value="security">
               <TenantSecurity />
+              <TenantDataPanel tenantName={me.data?.tenants?.find((t: any) => t.id === me.data?.tenant_id)?.name ?? ''} />
             </Tabs.Panel>
           )}
         </Tabs>
