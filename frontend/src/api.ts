@@ -100,6 +100,7 @@ export type User = {
   active: boolean
   must_change_password: boolean
   last_login_at: string | null
+  employee_id: number | null
 }
 
 export type Me = User & { permissions: string[]; company_name: string }

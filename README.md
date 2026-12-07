@@ -13,7 +13,8 @@ System zarządzania pracownikami, ewidencją czasu pracy, urlopami, projektami i
 | 1 | Audyt programu wyceny, architektura, projekt bazy i API | zakończony |
 | 2 | Fundament: konta, role, sesje, firma, święta, waluty, migracje, CI, Docker | w przeglądzie |
 | 3 | Kartoteki pracowników i warunki zatrudnienia | w przeglądzie |
-| 4 | Karty czasu pracy (tydzień) | – |
+| 4a | Tygodniowe karty czasu i zatwierdzanie | w przeglądzie |
+| 4b–4c | Czas projektowy, blokada miesiąca, miesięczna ewidencja (PDF/XLSX) | – |
 
 ## Development
 

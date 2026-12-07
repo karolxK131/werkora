@@ -13,6 +13,8 @@ import {
 } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import {
+  IconCalendarWeek,
+  IconChecklist,
   IconClockHour4,
   IconHome,
   IconId,
@@ -40,10 +42,16 @@ const Users = lazy(() => import('./pages/Users'))
 const Employees = lazy(() => import('./pages/Employees'))
 const EmployeeDetail = lazy(() => import('./pages/EmployeeDetail'))
 const Organization = lazy(() => import('./pages/Organization'))
+const MyTimesheet = lazy(() => import('./pages/MyTimesheet'))
+const Approvals = lazy(() => import('./pages/Approvals'))
+const TimesheetReview = lazy(() => import('./pages/TimesheetReview'))
 
 // Menu zależy od uprawnień z /me – to wygoda; ochroną jest serwer (require w każdej trasie).
-const NAV = [
+type NavItem = { to: string; label: string; icon: typeof IconHome; perm?: string; employee?: boolean }
+const NAV: NavItem[] = [
   { to: '/', label: 'Start', icon: IconHome },
+  { to: '/karta', label: 'Moja karta', icon: IconCalendarWeek, employee: true },
+  { to: '/zatwierdzanie', label: 'Zatwierdzanie kart', icon: IconChecklist, perm: 'timesheet.approve' },
   { to: '/pracownicy', label: 'Pracownicy', icon: IconId },
   { to: '/organizacja', label: 'Organizacja', icon: IconSitemap, perm: 'employee.manage' },
   { to: '/uzytkownicy', label: 'Użytkownicy', icon: IconUsers, perm: 'user.manage' },
@@ -68,7 +76,7 @@ function Shell() {
     )
   if (me.must_change_password) return <ForcePasswordChange email={me.email} />
 
-  const items = NAV.filter((n) => !n.perm || can(me, n.perm))
+  const items = NAV.filter((n) => (!n.perm || can(me, n.perm)) && (!n.employee || me.employee_id))
   return (
     <AppShell header={{ height: 56 }} navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="md">
       <AppShell.Header>
@@ -112,7 +120,7 @@ function Shell() {
             key={n.to}
             label={n.label}
             leftSection={<n.icon size={18} />}
-            active={n.to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(n.to)}
+            active={n.to === '/' ? loc.pathname === '/' : loc.pathname === n.to || loc.pathname.startsWith(n.to + '/')}
             onClick={() => {
               nav(n.to)
               close()
@@ -125,6 +133,10 @@ function Shell() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/konto" element={<Account />} />
+          <Route path="/karta" element={<MyTimesheet />} />
+          <Route path="/karta/:week" element={<MyTimesheet />} />
+          <Route path="/karty/:id" element={<TimesheetReview />} />
+          {can(me, 'timesheet.approve') && <Route path="/zatwierdzanie" element={<Approvals />} />}
           <Route path="/pracownicy" element={<Employees />} />
           <Route path="/pracownicy/:id" element={<EmployeeDetail />} />
           {can(me, 'employee.manage') && <Route path="/organizacja" element={<Organization />} />}

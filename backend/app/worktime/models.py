@@ -1,0 +1,115 @@
+"""Tygodniowe karty czasu pracy (DATABASE_SCHEMA.md §5).
+
+Ten sam dzień pracownika może być tylko w jednej karcie (UNIQUE company, employee, work_date), więc
+godzin nie da się rozliczyć dwa razy. Każda zmiana statusu i korekta zostawia rewizję z migawką.
+Czas projektowy (time_allocations), blokady okresów i miesięczna ewidencja – kolejne części etapu 4.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime, time
+
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Date,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    Time,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from ..core.columns import TS, CompanyMixin, TimestampMixin, now
+from ..core.db import Base
+from .rules import DAY_TYPES, WORK_TYPES
+
+STATUSES = ("draft", "submitted", "approved", "rejected")
+REJECTION_TYPES = ("rejected", "correction_requested")
+
+
+def _in(col: str, values: tuple[str, ...]) -> str:
+    return f"{col} IN (" + ", ".join(f"'{v}'" for v in values) + ")"
+
+
+class Timesheet(CompanyMixin, TimestampMixin, Base):
+    __tablename__ = "timesheets"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    employee_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("employees.id"), index=True)
+    week_start: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(12), default="draft")
+    submitted_at: Mapped[datetime | None] = mapped_column(TS)
+    approved_at: Mapped[datetime | None] = mapped_column(TS)
+    approved_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+    rejected_at: Mapped[datetime | None] = mapped_column(TS)
+    rejected_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+    rejection_reason: Mapped[str | None] = mapped_column(String(1000))
+    rejection_type: Mapped[str | None] = mapped_column(String(25))
+    employee_comment: Mapped[str | None] = mapped_column(String(1000))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    total_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    warnings_count: Mapped[int] = mapped_column(Integer, default=0)
+
+    days: Mapped[list[TimesheetDay]] = relationship(
+        back_populates="timesheet", order_by="TimesheetDay.work_date", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        UniqueConstraint("company_id", "employee_id", "week_start", name="uq_timesheets_week"),
+        CheckConstraint("extract(isodow from week_start) = 1", name="ck_timesheets_monday"),
+        CheckConstraint(_in("status", STATUSES), name="ck_timesheets_status"),
+        CheckConstraint("status <> 'rejected' OR rejection_reason IS NOT NULL", name="ck_timesheets_reason"),
+        CheckConstraint("rejection_type IS NULL OR " + _in("rejection_type", REJECTION_TYPES),
+                        name="ck_timesheets_rejection_type"),
+    )
+
+
+class TimesheetDay(CompanyMixin, Base):
+    __tablename__ = "timesheet_days"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    timesheet_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("timesheets.id", ondelete="CASCADE"),
+                                              index=True)
+    employee_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("employees.id"))
+    work_date: Mapped[date] = mapped_column(Date)
+    day_type: Mapped[str] = mapped_column(String(20))
+    start_time: Mapped[time | None] = mapped_column(Time)
+    end_time: Mapped[time | None] = mapped_column(Time)
+    break_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    worked_minutes: Mapped[int] = mapped_column(Integer, default=0)   # zawsze wyliczane przez serwer
+    night_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    comment: Mapped[str | None] = mapped_column(String(500))
+
+    timesheet: Mapped[Timesheet] = relationship(back_populates="days")
+
+    __table_args__ = (
+        UniqueConstraint("company_id", "employee_id", "work_date", name="uq_timesheet_days_employee_date"),
+        CheckConstraint(_in("day_type", DAY_TYPES), name="ck_timesheet_days_type"),
+        CheckConstraint(
+            f"({_in('day_type', WORK_TYPES)} AND start_time IS NOT NULL AND end_time IS NOT NULL) OR "
+            f"(NOT {_in('day_type', WORK_TYPES)} AND start_time IS NULL AND end_time IS NULL)",
+            name="ck_timesheet_days_hours"),
+        CheckConstraint("break_minutes >= 0 AND worked_minutes >= 0 AND night_minutes >= 0",
+                        name="ck_timesheet_days_minutes"),
+    )
+
+
+class TimesheetRevision(CompanyMixin, Base):
+    __tablename__ = "timesheet_revisions"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    timesheet_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("timesheets.id", ondelete="CASCADE"),
+                                              index=True)
+    revision_no: Mapped[int] = mapped_column(Integer)
+    changed_at: Mapped[datetime] = mapped_column(TS, default=now)
+    changed_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+    action: Mapped[str] = mapped_column(String(20))
+    reason: Mapped[str | None] = mapped_column(Text)
+    status_before: Mapped[str | None] = mapped_column(String(12))
+    status_after: Mapped[str] = mapped_column(String(12))
+    snapshot: Mapped[dict] = mapped_column(JSONB)   # dni karty PRZED zmianą
+
+    __table_args__ = (
+        UniqueConstraint("timesheet_id", "revision_no", name="uq_timesheet_revisions_no"),
+        CheckConstraint("action <> 'correct' OR reason IS NOT NULL", name="ck_timesheet_revisions_reason"),
+    )

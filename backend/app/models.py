@@ -4,7 +4,7 @@ from .core.audit import AuditLog  # noqa: F401
 from .currency.models import Currency  # noqa: F401
 from .employees.models import Employee, EmploymentTerms  # noqa: F401
 from .identity.models import LoginAttempt, User, UserSession  # noqa: F401
-from .org.models import (  # noqa: F401  # noqa: F401
+from .org.models import (  # noqa: F401
     Company,
     CompanySettings,
     Position,
@@ -14,3 +14,4 @@ from .org.models import (  # noqa: F401  # noqa: F401
     WorkScheduleDay,
 )
 from .pay.models import PayTerms  # noqa: F401
+from .worktime.models import Timesheet, TimesheetDay, TimesheetRevision  # noqa: F401
