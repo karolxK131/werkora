@@ -40,7 +40,7 @@ Menu **Urlopy**.
 
 ## Zadania
 
-Menu **Moje zadania** pokazuje zadania przypisane Ci w projektach. Zmieniaj ich status (w toku, do sprawdzenia, zrobione) i dodawaj komentarze. Czas pracy wpisujesz w karcie tygodniowej, nie w zadaniach.
+Menu **Moje zadania** pokazuje zadania przypisane Ci w projektach. Zmieniaj ich status (w toku, do sprawdzenia, zrobione) i dodawaj komentarze. Przełącznik **Kalendarz** pokazuje terminy w miesiącu. W projekcie jest też **Tablica**: na komputerze przeciągasz na niej swoje zadania między kolumnami. Czas pracy wpisujesz w karcie tygodniowej, nie w zadaniach.
 
 ## Ekran startowy
 

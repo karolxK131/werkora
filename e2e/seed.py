@@ -7,6 +7,7 @@ Uruchamiane przez start.sh z katalogu backend (DATABASE_URL wskazuje bazę E2E, 
 import os
 import subprocess
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
@@ -66,4 +67,16 @@ with TestClient(app) as c:
     ts = c.post(f"/api/v1/me/timesheets/{W1}/submit", headers=e, json={"version": ts["version"]}).json()
     r = c.post(f"/api/v1/timesheets/{ts['id']}/approve", headers=m, json={"version": ts["version"]})
     assert r.status_code == 200, r.text
+    # projekt z zadaniami do tablicy Kanban i kalendarza (termin „Dokumentacji” za 2 dni od dziś);
+    # wstrzymany, żeby karta tygodniowa w main-path nie wymagała podziału godzin na projekty
+    r = c.post("/api/v1/projects", headers=m, json={"number": "P-1", "name": "Hala A", "status": "on_hold"})
+    assert r.status_code == 201, r.text
+    proj = r.json()["id"]
+    assert c.post(f"/api/v1/projects/{proj}/members", headers=m, json={"employee_id": emp}).status_code == 201
+    due = (date.today() + timedelta(days=2)).isoformat()
+    for title, status, due_date in (("Montaż rozdzielnicy", "todo", None), ("Pomiary", "todo", None),
+                                    ("Dokumentacja", "in_progress", due)):
+        r = c.post(f"/api/v1/projects/{proj}/tasks", headers=m, json={
+            "title": title, "status": status, "due_date": due_date, "assignee_employee_id": emp})
+        assert r.status_code == 201, r.text
 print("seed E2E: ok")

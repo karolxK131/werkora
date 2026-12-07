@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
@@ -5,7 +7,7 @@ from ..core.db import get_db
 from ..core.security import require
 from ..identity.models import User
 from . import tasks
-from .schemas import CommentIn, TaskDetail, TaskIn, TaskOut, TaskStatusIn
+from .schemas import CommentIn, TaskDetail, TaskIn, TaskMoveIn, TaskOut, TaskStatusIn
 from .service import get_project
 
 router = APIRouter(prefix="/api/v1", tags=["zadania"])
@@ -33,6 +35,13 @@ def create_task(project_id: int, body: TaskIn, user: User = Depends(AUTH), db: S
     return tasks.detail(db, user, t, p)
 
 
+@router.get("/tasks/calendar", response_model=list[TaskOut])
+def tasks_calendar(date_from: date, date_to: date, project_id: int | None = None, mine: bool = False,
+                   user: User = Depends(AUTH), db: Session = Depends(get_db)):
+    """Kalendarz: zadania z terminem w zakresie (najwyżej 100 dni), z widocznych projektów."""
+    return tasks.calendar(db, user, date_from, date_to, project_id, mine)
+
+
 @router.get("/tasks/{task_id}", response_model=TaskDetail)
 def get_task(task_id: int, user: User = Depends(AUTH), db: Session = Depends(get_db)):
     return tasks.detail(db, user, *tasks.get_task(db, user, task_id))
@@ -52,6 +61,15 @@ def task_status(task_id: int, body: TaskStatusIn, user: User = Depends(AUTH), db
     tasks.change_status(db, user, t, p, body.status)
     db.commit()
     return tasks.detail(db, user, t, p)
+
+
+@router.post("/tasks/{task_id}/move", response_model=TaskOut)
+def move_task(task_id: int, body: TaskMoveIn, user: User = Depends(AUTH), db: Session = Depends(get_db)):
+    """Kanban: przeniesienie do kolumny (status) i na miejsce w kolumnie."""
+    t, p = tasks.get_task(db, user, task_id)
+    tasks.move(db, user, t, p, body.status, body.position)
+    db.commit()
+    return tasks.task_out(db, user, t)
 
 
 @router.delete("/tasks/{task_id}", status_code=204)

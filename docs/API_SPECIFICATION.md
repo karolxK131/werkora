@@ -171,7 +171,8 @@ Odpowiedź zawiera wyliczone `worked_minutes`, `night_minutes`, `unallocated_min
 | GET | `/me/projects` | projekty do wyboru w karcie (aktywne, gdzie jestem członkiem) |
 | GET/POST | `/tasks?project_id=&assignee=&status=&due_from=&due_to=` | lista (widoki: lista, Kanban, kalendarz, moje, projektu – ten sam endpoint z filtrami) |
 | GET/PATCH/DELETE | `/tasks/{id}` | |
-| POST | `/tasks/{id}/move` | `{status, sort_order}` – Kanban |
+| POST | `/tasks/{id}/move` | `{status, position}` – Kanban (etap 6b): kolumna i miejsce w kolumnie od 0 |
+| GET | `/tasks/calendar?date_from=&date_to=&project_id=&mine=` | kalendarz (etap 6b): zadania z terminem w zakresie ≤ 100 dni, z widocznych projektów |
 | GET/POST | `/tasks/{id}/comments` | |
 | POST | `/tasks/{id}/attachments` | multipart → S3 |
 | GET | `/tasks/{id}/history` | z `audit_log` |

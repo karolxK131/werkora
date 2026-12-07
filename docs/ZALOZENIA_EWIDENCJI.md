@@ -117,3 +117,14 @@ Sprawdzają: **szef, księgowość / biuro rachunkowe**. Kod w `backend/app/work
 | PL4 | Plik da się pobrać także przed blokadą i potwierdzeniem, ale wtedy ma na górze ostrzeżenie. | | |
 | PL5 | Godziny dziesiętne z dwoma miejscami po przecinku (7 h 30 min = 7,50). CSV: średnik, przecinek dziesiętny, UTF-8 z BOM. Czy biuro potrzebuje innego układu (np. import do konkretnego programu płacowego)? | | |
 | PL6 | Każde pobranie jest w dzienniku zdarzeń (kto, kiedy, miesiąc, czy z kwotami). | | |
+
+## Kanban i kalendarz zadań (etap 6b)
+
+Sprawdzają: **szef, kierownik**. Reguły w `backend/app/projects/tasks.py`.
+
+| Nr | Założenie | Przykład | Decyzja |
+|---|---|---|---|
+| KB1 | Tablica ma cztery kolumny: do zrobienia, w toku, do sprawdzenia i zrobione. Zadania anulowane nie są na tablicy (widać je na liście „Wszystkie”). | | |
+| KB2 | Przeciągać może ten, kto może zmienić status (Z4). Przeniesienie do innej kolumny to zmiana statusu i trafia do historii zadania. Sama zmiana kolejności w kolumnie nie trafia do historii. | | |
+| KB3 | Nowe zadanie i zadanie, którego status zmieniono inaczej niż przeciąganiem, trafia na koniec kolumny. | | |
+| KB4 | Kalendarz pokazuje zadania z terminem (bez anulowanych) ze wszystkich projektów, które użytkownik widzi. W „Moich zadaniach” są tylko moje. Zakres jednego zapytania to najwyżej 100 dni. | | |

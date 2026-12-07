@@ -6,9 +6,19 @@ Założenia (docs/ZALOZENIA_EWIDENCJI.md, Z1–Z5):
 - Z3: wykonawcą może być tylko członek zespołu projektu (jedna osoba albo nikt).
 - Z4: wykonawca zmienia sam status swojego zadania (do zrobienia, w toku, do sprawdzenia, zrobione), anulować nie może.
 - Z5: komentować może każdy, kto widzi projekt; komentarz poprawia lub usuwa autor, usuwa też zarządzający projektem.
+
+Po MVP (etap 6b, założenia KB1–KB4):
+- KB1: tablica Kanban ma kolumny statusów; kolejność w kolumnie (position) ustala przeciąganie.
+- KB2: przeciągać może ten, kto może zmienić status (Z4); zmiana kolumny = zmiana statusu (w historii),
+  sama zmiana kolejności nie trafia do historii.
+- KB3: zadanie, które trafia do kolumny inaczej niż przeciągnięciem (nowe, zmiana statusu), ląduje na jej końcu.
+- KB4: kalendarz pokazuje zadania z terminem w wybranym zakresie (bez anulowanych) ze wszystkich projektów,
+  które użytkownik widzi; zakres najwyżej 100 dni.
 """
 
 from __future__ import annotations
+
+from datetime import date
 
 from fastapi import HTTPException
 from sqlalchemy import case, func, select
@@ -20,7 +30,7 @@ from ..employees.models import Employee
 from ..employees.service import today
 from ..identity.models import User
 from .models import OPEN_TASK_STATUSES, Project, ProjectMember, Task, TaskComment
-from .service import can_manage, get_project
+from .service import _visible_stmt, can_manage, get_project
 
 ASSIGNEE_STATUSES = ("todo", "in_progress", "review", "done")
 FIELDS = ("title", "description", "due_date", "priority", "status", "assignee_employee_id")
@@ -64,7 +74,7 @@ def many_out(db: Session, user: User, tasks: list[Task], projects: dict[int, Pro
         out.append({
             "id": t.id, "project_id": p.id, "project_name": p.name, "project_number": p.number,
             "title": t.title, "description": t.description, "due_date": t.due_date, "priority": t.priority,
-            "status": t.status, "assignee_employee_id": t.assignee_employee_id,
+            "status": t.status, "position": t.position, "assignee_employee_id": t.assignee_employee_id,
             "assignee_name": emp.get(t.assignee_employee_id), "created_by_name": users.get(t.created_by),
             "created_at": t.created_at, "completed_at": t.completed_at, "comments_count": counts.get(t.id, 0),
             "overdue": bool(t.due_date and t.due_date < d and t.status in OPEN_TASK_STATUSES),
@@ -125,11 +135,14 @@ def _check_assignee(db: Session, p: Project, employee_id: int | None) -> None:
         raise HTTPException(422, "Wykonawca musi należeć do zespołu projektu")
 
 
-def _set_status(t: Task, status: str) -> None:
+def _set_status(t: Task, status: str, db: Session | None = None) -> None:
     if status == "done" and t.status != "done":
         t.completed_at = now()
     elif status != "done":
         t.completed_at = None
+    if db is not None and status != t.status:          # KB3: nowa kolumna → na koniec
+        t.position = (db.scalar(select(func.max(Task.position)).where(
+            Task.project_id == t.project_id, Task.status == status, Task.id != t.id)) or -1) + 1
     t.status = status
 
 
@@ -138,8 +151,8 @@ def create(db: Session, user: User, p: Project, data: dict) -> Task:
         raise HTTPException(403, "Zadania dodaje kierownik projektu, administrator albo szef")
     _check_assignee(db, p, data.get("assignee_employee_id"))
     status = data.pop("status")
-    t = Task(company_id=p.company_id, project_id=p.id, created_by=user.id, **data)
-    _set_status(t, status)
+    t = Task(company_id=p.company_id, project_id=p.id, created_by=user.id, status=None, **data)
+    _set_status(t, status, db)
     db.add(t)
     db.flush()
     audit(db, user, "create", "task", t.id, project_id=p.id, title=t.title)
@@ -154,22 +167,59 @@ def update(db: Session, user: User, t: Task, p: Project, data: dict) -> None:
     changes = {k: [_s(getattr(t, k)), _s(v)] for k, v in data.items() if getattr(t, k) != v}
     for k, v in data.items():
         if k == "status":
-            _set_status(t, v)
+            _set_status(t, v, db)
         else:
             setattr(t, k, v)
     if changes:
         audit(db, user, "update", "task", t.id, **changes)
 
 
-def change_status(db: Session, user: User, t: Task, p: Project, status: str) -> None:
+def _check_status_right(user: User, t: Task, p: Project, status: str) -> None:
     if not can_manage(user, p):
         if not is_assignee(user, t):
             raise HTTPException(403, "Status zmienia wykonawca albo kierownik projektu")
         if status not in ASSIGNEE_STATUSES:
             raise HTTPException(403, "Zadanie anuluje kierownik projektu")
+
+
+def change_status(db: Session, user: User, t: Task, p: Project, status: str) -> None:
+    _check_status_right(user, t, p, status)
+    if status != t.status:
+        audit(db, user, "update", "task", t.id, status=[t.status, status])
+        _set_status(t, status, db)
+
+
+def move(db: Session, user: User, t: Task, p: Project, status: str, position: int) -> None:
+    """Kanban (KB1–KB2): przenosi zadanie do kolumny `status` na miejsce `position` (od 0) i numeruje kolumnę."""
+    _check_status_right(user, t, p, status)
     if status != t.status:
         audit(db, user, "update", "task", t.id, status=[t.status, status])
         _set_status(t, status)
+    column = [x for x in db.scalars(select(Task).where(Task.project_id == p.id, Task.status == status,
+                                                     Task.id != t.id).order_by(Task.position, Task.id))]
+    column.insert(max(0, min(position, len(column))), t)
+    for i, x in enumerate(column):
+        x.position = i
+
+
+MAX_CALENDAR_DAYS = 100
+
+
+def calendar(db: Session, user: User, date_from: date, date_to: date, project_id: int | None,
+             mine: bool) -> list[dict]:
+    """KB4: zadania z terminem w zakresie, z projektów widocznych dla użytkownika."""
+    if date_to < date_from:
+        raise HTTPException(422, "Koniec zakresu przed początkiem")
+    if (date_to - date_from).days > MAX_CALENDAR_DAYS:
+        raise HTTPException(422, f"Zakres kalendarza najwyżej {MAX_CALENDAR_DAYS} dni")
+    visible = _visible_stmt(user).with_only_columns(Project.id)
+    stmt = select(Task).where(Task.company_id == user.company_id, Task.project_id.in_(visible),
+                              Task.status != "cancelled", Task.due_date.between(date_from, date_to))
+    if project_id is not None:
+        stmt = stmt.where(Task.project_id == project_id)
+    if mine:
+        stmt = stmt.where(Task.assignee_employee_id == (user.employee_id or -1))
+    return many_out(db, user, list(db.scalars(stmt.order_by(Task.due_date, _PRIORITY_ORDER, Task.id))))
 
 
 def delete(db: Session, user: User, t: Task, p: Project) -> None:

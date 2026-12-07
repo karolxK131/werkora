@@ -43,4 +43,4 @@ Menu **Miesiąc i ewidencja**, wybierz miesiąc strzałkami.
 
 - **Start**: pulpit z nieobecnymi, kartami do zatwierdzenia, nadgodzinami, projektami blisko budżetu i kosztami pracy.
 - **Koszty pracy**: koszty w PLN według pracowników i projektów, z kursem NBP. Po blokadzie miesiąca są zamrożone. Eksport do XLSX.
-- **Projekty**: budżet godzin, zespół, czas rzeczywisty i zadania.
+- **Projekty**: budżet godzin, zespół, czas rzeczywisty i zadania. Zadania można oglądać jako listę, tablicę Kanban (przeciąganie kart zmienia status i kolejność) albo kalendarz terminów.

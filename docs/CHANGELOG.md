@@ -1,5 +1,15 @@
 # Zmiany
 
+## 0.13.0 – Kanban i kalendarz zadań (etap 6b, w przeglądzie)
+
+- W projekcie zadania mają trzy widoki: **Lista**, **Tablica** i **Kalendarz**. W „Moich zadaniach” są lista i kalendarz.
+- Tablica Kanban ma kolumny: do zrobienia, w toku, do sprawdzenia i zrobione. Kartę przeciąga się myszą do innej kolumny (zmienia to status i trafia do historii zadania) albo w górę i w dół kolumny (kolejność). Przeciągać może ten, kto może zmienić status (Z4). Na telefonie status zmienia się w karcie zadania.
+- Kalendarz pokazuje terminy zadań w miesiącu. Zadania po terminie są czerwone, a zrobione przekreślone. Na telefonie zamiast siatki jest lista dni z zadaniami.
+- API: `POST /api/v1/tasks/{id}/move` (`{status, position}`) i `GET /api/v1/tasks/calendar?date_from&date_to[&project_id][&mine]`. Migracja `0009_kanban` dodaje kolumnę `tasks.position`.
+- Załączniki do zadań nadal są odłożone, bo wymagają magazynu plików (S3), który powstanie przy wdrożeniu.
+- Założenia KB1–KB4: `docs/ZALOZENIA_EWIDENCJI.md`.
+- Testy: 290 backend, 20 frontend, 8 E2E (nowe: przeciąganie na tablicy i kalendarz).
+
 ## 0.12.0 – eksport do płac (po MVP, w przeglądzie)
 
 - Zestawienie miesięczne dla biura rachunkowego: ekran „Miesiąc i ewidencja” → przycisk „Do płac” (XLSX albo CSV), trasa `GET /api/v1/periods/{miesiąc}/payroll-export?format=xlsx|csv`.

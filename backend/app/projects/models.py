@@ -12,6 +12,7 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -84,8 +85,10 @@ class Task(CompanyMixin, TimestampMixin, Base):
         BigInteger, ForeignKey("employees.id", ondelete="SET NULL"), index=True)
     created_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
     completed_at: Mapped[datetime | None] = mapped_column(TS)
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")   # kolejność w kolumnie Kanban
 
     __table_args__ = (
+        Index("ix_tasks_board", "project_id", "status", "position"),
         CheckConstraint("status IN ('todo', 'in_progress', 'review', 'done', 'cancelled')", name="ck_tasks_status"),
         CheckConstraint("priority IN ('low', 'normal', 'high', 'urgent')", name="ck_tasks_priority"),
     )
