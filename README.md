@@ -5,6 +5,7 @@ System zarządzania pracownikami, ewidencją czasu pracy, urlopami, projektami i
 - Backend: Python 3.12, FastAPI, SQLAlchemy 2, Alembic, PostgreSQL (tylko – ADR-03).
 - Frontend: React 19 + TypeScript, Vite, Mantine 7, React Query (mobile-first).
 - Projekt i decyzje: [`docs/`](docs/) – zacznij od [`docs/ANALIZA_I_REKOMENDACJE.md`](docs/ANALIZA_I_REKOMENDACJE.md).
+- Instrukcje dla użytkowników: [`docs/INSTRUKCJA_PRACOWNIKA.md`](docs/INSTRUKCJA_PRACOWNIKA.md) i [`docs/INSTRUKCJA_PRZELOZONEGO.md`](docs/INSTRUKCJA_PRZELOZONEGO.md).
 
 ## Stan
 

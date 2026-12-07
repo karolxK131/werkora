@@ -8,6 +8,8 @@
 - Wynagrodzenie zasadnicze, rodzaj stawki i waluta pojawiają się tylko w pliku pobranym przez szefa (D-06). Administrator i księgowość dostają plik bez kwot.
 - Gdy miesiąc nie jest zablokowany albo ewidencje są niepotwierdzone, plik ma na górze czerwoną uwagę. Każde pobranie jest zapisywane w dzienniku zdarzeń.
 - Założenia PL1–PL6 do sprawdzenia: `docs/ZALOZENIA_EWIDENCJI.md`.
+- Instrukcje do pilotażu: `docs/INSTRUKCJA_PRACOWNIKA.md` (jedna strona: logowanie, karta tygodniowa, urlopy, zadania) i `docs/INSTRUKCJA_PRZELOZONEGO.md` (zatwierdzanie kart i urlopów, zamknięcie miesiąca, eksport do płac, konta).
+- Testy: 285 backend, 17 frontend.
 
 ## 0.11.0 – etap 9b: wdrożenie na VPS (w przeglądzie)
 
