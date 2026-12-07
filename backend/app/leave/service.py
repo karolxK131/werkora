@@ -16,7 +16,7 @@ from ..core.permissions import MANAGER, OWNER, allowed
 from ..employees.models import Employee, EmploymentTerms
 from ..employees.service import employee_scope, today
 from ..identity.models import User
-from ..worktime import rules
+from ..worktime import periods, rules
 from ..worktime.models import Timesheet, TimesheetDay
 from ..worktime.service import WeekInfo, _revise, _snapshot
 from . import accrual
@@ -279,6 +279,7 @@ def _check_conflicts(db: Session, employee: Employee, days: list[tuple[date, int
 
 def _apply_to_timesheets(db: Session, actor: User, req: LeaveRequest) -> None:
     """Zatwierdzony wniosek → dni nieobecności w kartach (tylko do odczytu dla pracownika)."""
+    periods.check_open(db, req.company_id, [d.work_date for d in req.days], "Zmiana nieobecności")
     t = req.leave_type
     by_week: dict[date, list[LeaveRequestDay]] = defaultdict(list)
     for d in req.days:
@@ -312,6 +313,7 @@ def _apply_to_timesheets(db: Session, actor: User, req: LeaveRequest) -> None:
 
 def _remove_from_timesheets(db: Session, actor: User, req: LeaveRequest) -> None:
     rows = list(db.scalars(select(TimesheetDay).where(TimesheetDay.leave_request_id == req.id)))
+    periods.check_open(db, req.company_id, [r.work_date for r in rows], "Anulowanie nieobecności")
     sheets = {r.timesheet_id for r in rows}
     for ts_id in sheets:
         ts = db.get(Timesheet, ts_id)
@@ -366,6 +368,7 @@ def create_request(db: Session, actor: User, employee: Employee, t: LeaveType, d
     if t.staff_only and not staff:
         raise HTTPException(403, f"„{t.name}” wpisują kadry")
     days = plan_days(db, employee, date_from, date_to, t, partial)
+    periods.check_open(db, employee.company_id, [d for d, _ in days], "Wniosek")
     _check_conflicts(db, employee, days)
     _check_balance(db, employee, t, days)
     auto = staff or not t.requires_approval

@@ -28,10 +28,19 @@ type Props = {
   onChange?: (rows: Rows) => void
   serverDays?: DayOut[]
   warnings?: TsWarning[]
+  lockedDates?: string[]
 }
 
 /** Tydzień jako lista dni – na telefonie jedna kolumna, każdy dzień w osobnej karcie. */
-export default function WeekEditor({ calendar, rows, onChange, serverDays = [], warnings = [], projects = [] }: Props) {
+export default function WeekEditor({
+  calendar,
+  rows,
+  onChange,
+  serverDays = [],
+  warnings = [],
+  projects = [],
+  lockedDates = [],
+}: Props) {
   const readOnly = !onChange
   const byDate = Object.fromEntries(serverDays.map((d) => [d.work_date, d]))
   const set = (date: string, r: DayRow | null) => {
@@ -51,7 +60,9 @@ export default function WeekEditor({ calendar, rows, onChange, serverDays = [], 
         const dayWarnings = warnings.filter((w) => w.work_date === c.work_date)
         const prev = i > 0 ? rows[calendar[i - 1].work_date] : undefined
         const isWork = r && WORK_TYPES.includes(r.day_type)
-        const locked = !!server?.leave_request_id // dzień z zatwierdzonego wniosku – zmienia się przez wniosek
+        const fromLeave = !!server?.leave_request_id // dzień z zatwierdzonego wniosku – zmienia się przez wniosek
+        const monthLocked = lockedDates.includes(c.work_date) // zablokowany miesiąc – tylko do odczytu
+        const locked = fromLeave || monthLocked
         const showRead = r && (readOnly || locked)
         return (
           <Card key={c.work_date} withBorder padding="sm" opacity={c.employed ? 1 : 0.5}
@@ -78,9 +89,14 @@ export default function WeekEditor({ calendar, rows, onChange, serverDays = [], 
                     {preview === null ? 'błędne godziny' : fmtMin(server?.worked_minutes ?? preview)}
                   </Text>
                 )}
-                {locked && (
+                {fromLeave && (
                   <Badge variant="light" size="sm">
                     z wniosku
+                  </Badge>
+                )}
+                {monthLocked && (
+                  <Badge variant="light" color="gray" size="sm">
+                    miesiąc zamknięty
                   </Badge>
                 )}
                 {!readOnly && !locked && r && (
@@ -94,7 +110,7 @@ export default function WeekEditor({ calendar, rows, onChange, serverDays = [], 
               </Group>
             </Group>
 
-            {!r && !readOnly && c.employed && (
+            {!r && !readOnly && !locked && c.employed && (
               <Group gap="xs" mt="xs">
                 <Button size="xs" variant="light" leftSection={<IconPlus size={14} />}
                         onClick={() => set(c.work_date, scheduleRow(c))}>

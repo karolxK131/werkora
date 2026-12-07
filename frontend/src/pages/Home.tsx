@@ -1,13 +1,15 @@
-import { Button, Card, Group, Stack, Text, Title } from '@mantine/core'
+import { Alert, Anchor, Button, Card, Group, Stack, Text, Title } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, ROLE_LABELS } from '../api'
 import type { LeaveRequest } from '../leave'
+import { monthLabel, type RecordItem, type Reminder } from '../records'
 import { iso, mondayOf, type Timesheet, type TimesheetListItem, TS_STATUS, fmtMin, weekLabel } from '../timesheet'
 import { can, useMe } from '../useMe'
 
-// Panel startowy: bieżąca karta pracownika i liczba kart do zatwierdzenia. Dashboard administratora – etap 8.
+// Panel startowy: przypomnienia, bieżąca karta pracownika, liczba kart do zatwierdzenia, własne ewidencje.
+// Dashboard administratora – etap 8.
 export default function Home() {
   const { data: me } = useMe()
   const [monday] = useState(() => mondayOf(iso(new Date())))
@@ -29,13 +31,42 @@ export default function Home() {
     queryFn: () => api<LeaveRequest[]>('/leave/requests?status=submitted'),
     enabled: leaveApprover,
   })
+  const reminders = useQuery({ queryKey: ['reminders'], queryFn: () => api<Reminder[]>('/me/reminders') })
+  const myRecords = useQuery({
+    queryKey: ['my-records'],
+    queryFn: () => api<RecordItem[]>('/me/time-records'),
+    enabled: !!me?.employee_id,
+    retry: false,
+  })
   if (!me) return null
+  const COLOR = { error: 'red', warning: 'orange', info: 'blue' } as const
   return (
     <Stack maw={720}>
       <Title order={2}>Dzień dobry, {me.name}</Title>
       <Text c="dimmed">
         {me.company_name} · {ROLE_LABELS[me.role]}
       </Text>
+      {(reminders.data ?? []).length > 0 && (
+        <Alert variant="light" color={reminders.data!.some((r) => r.level !== 'info') ? 'orange' : 'blue'}
+               title="Do zrobienia">
+          <Stack gap={4}>
+            {reminders.data!.map((r) => (
+              <Group key={r.kind + r.message} gap={6} wrap="nowrap">
+                <Text size="sm" c={COLOR[r.level]}>
+                  •
+                </Text>
+                {r.link ? (
+                  <Anchor size="sm" component={Link} to={r.link}>
+                    {r.message}
+                  </Anchor>
+                ) : (
+                  <Text size="sm">{r.message}</Text>
+                )}
+              </Group>
+            ))}
+          </Stack>
+        </Alert>
+      )}
       {me.employee_id && (
         <Card withBorder>
           <Text fw={600}>Karta czasu – {weekLabel(monday)}</Text>
@@ -49,6 +80,18 @@ export default function Home() {
               {mine.data?.can_edit ? 'Uzupełnij tydzień' : 'Otwórz kartę'}
             </Button>
           </Group>
+        </Card>
+      )}
+      {(myRecords.data ?? []).length > 0 && (
+        <Card withBorder>
+          <Text fw={600}>Moja ewidencja czasu pracy</Text>
+          <Stack gap={2} mt={4}>
+            {myRecords.data!.slice(0, 6).map((r) => (
+              <Anchor key={r.id} size="sm" href={`/api/v1/me/time-records/${r.id}/export?format=pdf`}>
+                {monthLabel(r.period_month)} (PDF)
+              </Anchor>
+            ))}
+          </Stack>
         </Card>
       )}
       {approver && (

@@ -1,5 +1,24 @@
 # Zmiany
 
+## 0.6.0 – etap 4c: blokada miesiąca, miesięczna ewidencja, przypomnienia (w przeglądzie)
+
+- Strona „Miesiąc i ewidencja” (szef, administrator, księgowość):
+  - liczba kart według statusu,
+  - lista tego, co blokuje zamknięcie miesiąca (karty niezatwierdzone i brakujące, z linkami),
+  - blokada i odblokowanie z powodem, z historią odblokowań.
+- Po blokadzie dni miesiąca są tylko do odczytu w kartach i wnioskach urlopowych (API zwraca 423). Karta z tygodnia na przełomie miesięcy blokuje się częściowo.
+- Miesięczna ewidencja tworzona przy blokadzie:
+  - wiersz na każdy dzień: godziny od–do, czas pracy, noc, nadgodziny, nieobecność z rodzajem i wymiarem,
+  - podsumowanie: wymiar, nadgodziny dobowe i z przeciętnej tygodniowej, podział na 50% i 100%, niedziele i święta, nieobecności,
+  - uwagi, m.in. praca w niedzielę lub święto, limit roczny nadgodzin, godziny ponad wymiar etatu.
+- Okresy rozliczeniowe 1–12 miesięcy. Reguły w czystym module z przypadkami referencyjnymi T-05…T-10.
+- Kadry potwierdzają ewidencje pojedynczo albo wszystkie naraz. Eksport PDF (dokument z miejscem na podpisy) i XLSX, do tego zestawienie miesiąca w XLSX.
+- Pracownik widzi i pobiera swoje potwierdzone ewidencje na ekranie startowym.
+- Przypomnienia w aplikacji („Do zrobienia” na ekranie startowym), dobrane do roli.
+- Poprawka: po zalogowaniu aplikacja potrafiła wpaść w pętlę przekierowań między „/” a logowaniem i pokazać pustą stronę.
+- Założenia E1–E8, B1–B4 i R1 do sprawdzenia: `docs/ZALOZENIA_EWIDENCJI.md`.
+- Testy: 236 backend, 17 frontend.
+
 ## 0.5.0 – etap 4b: czas pracy przypisany do projektów (w przeglądzie)
 
 - Lista projektów: kod, nazwa, klient, status, termin, kierownik i budżet godzin. Prowadzą ją kierownik, administrator i szef.

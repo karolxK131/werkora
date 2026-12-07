@@ -1,0 +1,110 @@
+"""Przypomnienia w aplikacji (R-04, etap 4c). Liczone na bieżąco przy odczycie – bez workera i bez e-maili
+(e-mail po decyzji o domenie, D-04). Każdy widzi tylko to, co dotyczy jego roli i zakresu.
+
+- pracownik: karta za zakończony tydzień (ostatnie 4) niewysłana albo zwrócona do poprawy,
+- przełożony: karty wysłane i czekające na zatwierdzenie dłużej niż 2 dni; wnioski urlopowe do decyzji,
+- administrator / szef: poprzedni miesiąc niezablokowany,
+- kadry: ewidencje wygenerowane i niepotwierdzone.
+"""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..core.columns import now
+from ..core.permissions import allowed
+from ..employees.models import Employee
+from ..employees.service import today
+from ..identity.models import User
+from . import periods
+from .models import MonthlyTimeRecord, Timesheet
+
+PENDING_DAYS = 2
+
+
+def _week_label(w: date) -> str:
+    e = w + timedelta(days=6)
+    return f"{w:%d.%m}–{e:%d.%m}"
+
+
+def _own(db: Session, user: User) -> list[dict]:
+    from .service import WeekInfo
+
+    e = db.get(Employee, user.employee_id) if user.employee_id else None
+    if e is None or e.company_id != user.company_id:
+        return []
+    monday = today() - timedelta(days=today().weekday())
+    weeks = [monday - timedelta(days=7 * k) for k in range(1, 5)]
+    sheets = {ts.week_start: ts for ts in db.scalars(select(Timesheet).where(
+        Timesheet.employee_id == e.id, Timesheet.week_start.in_(weeks)))}
+    out = []
+    for w in weeks:
+        ts = sheets.get(w)
+        if ts and ts.status in ("submitted", "approved", "locked"):
+            continue
+        if ts and ts.status == "rejected":
+            out.append({"kind": "timesheet_rejected", "level": "error", "link": f"/karta/{w.isoformat()}",
+                        "message": f"Popraw kartę za tydzień {_week_label(w)} – przełożony zwrócił ją do poprawy"})
+            continue
+        info = WeekInfo(db, e, w)
+        if periods.week_fully_locked(db, e.company_id, w):
+            continue
+        if ts is not None or any(info.scheduled(d) for d in info.days):
+            out.append({"kind": "timesheet_missing", "level": "warning", "link": f"/karta/{w.isoformat()}",
+                        "message": f"Wyślij kartę za tydzień {_week_label(w)}"})
+    return out
+
+
+def _approver(db: Session, user: User) -> list[dict]:
+    from ..leave import service as leave_service
+    from . import service
+
+    out = []
+    limit = now() - timedelta(days=PENDING_DAYS)
+    old = [ts for ts in db.scalars(select(Timesheet).where(
+        Timesheet.company_id == user.company_id, Timesheet.status == "submitted", Timesheet.submitted_at < limit))
+        if service.can_approve(db, user, ts)]
+    if old:
+        out.append({"kind": "approvals_pending", "level": "warning", "link": "/zatwierdzanie",
+                    "message": f"Karty czekające na zatwierdzenie dłużej niż {PENDING_DAYS} dni: {len(old)}"})
+    if allowed(user.role, "leave.approve"):
+        pending = [r for r in leave_service.list_requests(db, user, "submitted", None, None)
+                   if leave_service.can_decide(db, user, r)]
+        if pending:
+            out.append({"kind": "leave_pending", "level": "info", "link": "/urlopy-kadry",
+                        "message": f"Wnioski urlopowe do decyzji: {len(pending)}"})
+    return out
+
+
+def _period(db: Session, user: User) -> list[dict]:
+    prev = (today().replace(day=1) - timedelta(days=1)).replace(day=1)
+    if periods.active_lock(db, user.company_id, prev):
+        return []
+    n = len(periods.blockers(db, user.company_id, prev))
+    label = f"{prev:%m.%Y}"
+    msg = (f"Miesiąc {label} gotowy do zablokowania" if n == 0
+           else f"Miesiąc {label} niezablokowany – karty do uzupełnienia lub zatwierdzenia: {n}")
+    return [{"kind": "period_unlocked", "level": "info", "link": f"/miesiac/{periods.month_key(prev)}",
+             "message": msg}]
+
+
+def _records(db: Session, user: User) -> list[dict]:
+    rows = db.execute(select(MonthlyTimeRecord.period_month, func.count()).where(
+        MonthlyTimeRecord.company_id == user.company_id, MonthlyTimeRecord.status == "generated")
+        .group_by(MonthlyTimeRecord.period_month).order_by(MonthlyTimeRecord.period_month)).all()
+    return [{"kind": "records_unconfirmed", "level": "info", "link": f"/miesiac/{periods.month_key(m)}",
+             "message": f"Ewidencje za {m:%m.%Y} do potwierdzenia: {n}"} for m, n in rows]
+
+
+def reminders(db: Session, user: User) -> list[dict]:
+    out = _own(db, user)
+    if allowed(user.role, "timesheet.approve"):
+        out += _approver(db, user)
+    if allowed(user.role, "period.lock"):
+        out += _period(db, user)
+    if allowed(user.role, "records.confirm"):
+        out += _records(db, user)
+    return out

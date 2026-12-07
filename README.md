@@ -15,7 +15,7 @@ System zarządzania pracownikami, ewidencją czasu pracy, urlopami, projektami i
 | 3 | Kartoteki pracowników i warunki zatrudnienia | w przeglądzie |
 | 4a | Tygodniowe karty czasu i zatwierdzanie | w przeglądzie |
 | 4b | Czas pracy przypisany do projektów | w przeglądzie |
-| 4c | Blokada miesiąca, miesięczna ewidencja (PDF/XLSX), przypomnienia | – |
+| 4c | Blokada miesiąca, miesięczna ewidencja (PDF/XLSX), przypomnienia | w przeglądzie |
 | 5 | Urlopy i nieobecności | w przeglądzie |
 
 ## Development
