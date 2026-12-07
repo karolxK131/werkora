@@ -109,11 +109,15 @@ export function Workspace({ children, overlay }: { children?: React.ReactNode; o
   }, [onWheel])
 
   const m = page ? viewMatrix(view, page) : null
+  // Podczas samego przesuwania (bez zmiany zoomu/obrotu) warstwa strony jest osobną warstwą kompozytora –
+  // przeglądarka przesuwa gotowy obraz zamiast rysować nakładkę od nowa. Po 200 ms bezruchu wraca zwykłe
+  // rysowanie (ostre przy każdym zoomie).
+  const moving = usePanCompositing(view)
 
   return (
     <div ref={containerRef} className="workspace" data-testid="workspace" data-zoom={view.zoom.toFixed(4)} data-rotation={view.rotation}>
       {page && m ? (
-        <div className="page-layer" data-testid="page-layer" style={{ width: page.width, height: page.height, transform: toCss(m) }}>
+        <div className={`page-layer${moving ? ' moving' : ''}`} data-testid="page-layer" style={{ width: page.width, height: page.height, transform: toCss(m) }}>
           <canvas ref={baseRef} className="pdf-base" data-testid="pdf-base" data-rendering={rendering ? '1' : '0'} style={{ width: page.width, height: page.height }} />
           <div ref={detailHostRef} className="pdf-detail-host" data-testid="pdf-detail" />
           {children}
@@ -127,4 +131,25 @@ export function Workspace({ children, overlay }: { children?: React.ReactNode; o
       {overlay}
     </div>
   )
+}
+
+function usePanCompositing(view: { zoom: number; rotation: number; panX: number; panY: number }): boolean {
+  const [moving, setMoving] = useState(false)
+  const prev = useRef(view)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useLayoutEffect(() => {
+    const p = prev.current
+    prev.current = view
+    const panned = p.zoom === view.zoom && p.rotation === view.rotation && (p.panX !== view.panX || p.panY !== view.panY)
+    if (!panned) {
+      if (timer.current) clearTimeout(timer.current)
+      setMoving(false)
+      return
+    }
+    setMoving(true)
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => setMoving(false), 200)
+  }, [view.zoom, view.rotation, view.panX, view.panY])
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
+  return moving
 }
