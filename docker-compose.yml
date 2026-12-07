@@ -1,4 +1,4 @@
-# Uruchomienie lokalne / serwerowe.
+# Uruchomienie lokalne (development i testy). Produkcja na VPS: deploy/docker-compose.yml i docs/WDROZENIE.md.
 #   cp .env.example .env    # uzupełnij SECRET_KEY i POSTGRES_PASSWORD
 #   docker compose up -d db
 #   docker compose run --rm migrate

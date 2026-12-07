@@ -1,5 +1,16 @@
 # Zmiany
 
+## 0.11.0 – etap 9b: wdrożenie na VPS (w przeglądzie)
+
+- `deploy/`: docker compose na produkcję. Caddy daje HTTPS z automatycznym certyfikatem i limitem rozmiaru żądań, aplikacja przekazuje prawdziwe IP klienta, a PostgreSQL nie ma portu na zewnątrz.
+- Skrypty:
+  - `backup.sh`: codzienna kopia z retencją i opcjonalnie kopią poza serwerem przez rclone;
+  - `restore-test.sh`: comiesięczna próba odtworzenia;
+  - `restore.sh`: odtworzenie po awarii;
+  - `update.sh`: aktualizacja z kopią i migracjami.
+- `docs/WDROZENIE.md`: instrukcja krok po kroku. Obejmuje zakup serwera i domeny, zabezpieczenie serwera (SSH, firewall, automatyczne łatki), instalację, kopie, aktualizacje i monitoring.
+- Cały stos sprawdzony lokalnie: HTTPS, logowanie, ciasteczka Secure, kopia, próba odtworzenia i pełne odtworzenie.
+
 ## 0.10.0 – etap 9a: testy E2E i przegląd bezpieczeństwa (w przeglądzie)
 
 - Testy całej ścieżki w przeglądarce (Playwright, katalog `e2e/`): pracownik wypełnia i wysyła kartę, kierownik ją zatwierdza, administrator blokuje miesiąc i potwierdza ewidencję, szef widzi zamrożony koszt, a pracownik pobiera PDF ewidencji. Sprawdzane jest też, że pracownik nie widzi kosztów. Testy działają w CI (nowe zadanie `e2e`).

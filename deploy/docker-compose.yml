@@ -1,0 +1,62 @@
+# Produkcja na VPS: Caddy (HTTPS) → aplikacja → PostgreSQL. Opis krok po kroku: docs/WDROZENIE.md.
+#   cd deploy && cp .env.example .env    # uzupełnij DOMAIN, SECRET_KEY, POSTGRES_PASSWORD
+#   docker compose build && docker compose up -d db
+#   docker compose run --rm app python -m app.migrate
+#   docker compose run --rm app python -m app.setup --company "Firma" --owner-email szef@firma.pl --owner-name "Imię Nazwisko"
+#   docker compose up -d
+name: kadry
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: kadry
+      POSTGRES_USER: kadry
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?ustaw POSTGRES_PASSWORD w .env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ${BACKUP_DIR:-/srv/kadry/backups}:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kadry"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+    networks: [internal]          # baza bez portu na zewnątrz
+
+  app:
+    build: ..
+    environment:
+      APP_ENV: production
+      SECRET_KEY: ${SECRET_KEY:?ustaw SECRET_KEY w .env}
+      DATABASE_URL: postgresql+psycopg://kadry:${POSTGRES_PASSWORD}@db:5432/kadry
+      CORS_ORIGINS: https://${DOMAIN:?ustaw DOMAIN w .env}
+      SESSION_HOURS: ${SESSION_HOURS:-12}
+      # Aplikacja jest osiągalna tylko z sieci compose (bez portu na zewnątrz), więc ufamy nagłówkom
+      # X-Forwarded-For od Caddy – dzięki temu limit logowań widzi prawdziwy adres IP klienta.
+      FORWARDED_ALLOW_IPS: "*"
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+    networks: [internal, web]
+
+  caddy:
+    image: caddy:2
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [app]
+    restart: unless-stopped
+    networks: [web]
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+
+networks:
+  internal:
+  web:
