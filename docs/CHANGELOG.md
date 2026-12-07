@@ -1,5 +1,13 @@
 # Zmiany
 
+## 0.10.0 – etap 9a: testy E2E i przegląd bezpieczeństwa (w przeglądzie)
+
+- Testy całej ścieżki w przeglądarce (Playwright, katalog `e2e/`): pracownik wypełnia i wysyła kartę, kierownik ją zatwierdza, administrator blokuje miesiąc i potwierdza ewidencję, szef widzi zamrożony koszt, a pracownik pobiera PDF ewidencji. Sprawdzane jest też, że pracownik nie widzi kosztów. Testy działają w CI (nowe zadanie `e2e`).
+- Nagłówki bezpieczeństwa: Content-Security-Policy, Permissions-Policy, Cross-Origin-Opener-Policy.
+- Test, który dla każdej trasy API sprawdza, że bez logowania zwraca 401 albo 403.
+- Wyniki przeglądu i lista rzeczy do wdrożenia: `docs/BEZPIECZENSTWO.md`.
+- Testy: 279 backend, 17 frontend, 6 E2E.
+
 ## 0.9.0 – pulpit szefa i kadr (w przeglądzie)
 
 - Pulpit na ekranie startowym dla szefa, administratora i księgowości:
