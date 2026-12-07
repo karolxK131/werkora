@@ -1,0 +1,53 @@
+import { SCHEMA_VERSION, type Layer, type NumberingSettings, type Project } from './types'
+
+let counter = 0
+export function newId(prefix = 'e'): string {
+  counter = (counter + 1) % 1_000_000
+  const rnd = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10)
+  return `${prefix}_${rnd}${counter.toString(36)}`
+}
+
+export const pageKey = (sourceId: string, index: number) => `${sourceId}:${index}`
+
+export const DEFAULT_LAYERS: Layer[] = [
+  { id: 'L-elektryka', name: 'Elektryka', visible: true, locked: false },
+  { id: 'L-trasy', name: 'Trasy i połączenia', visible: true, locked: false },
+  { id: 'L-pomocnicze', name: 'Pomocnicze', visible: true, locked: false },
+  { id: 'L-opisy', name: 'Opisy i pomiary', visible: true, locked: false },
+]
+
+export const DEFAULT_NUMBERING: NumberingSettings = {
+  scope: 'project',
+  auto: true,
+  rules: [
+    { countAs: 'outlet', pattern: 'G{n}' },
+    { countAs: 'switch', pattern: 'Ł{n}' },
+    { countAs: 'light', pattern: 'L{n}' },
+    { countAs: 'board', pattern: 'RG{n}' },
+    { countAs: 'sensor', pattern: 'C{n}' },
+    { countAs: 'device', pattern: 'U{n}' },
+    { countAs: 'lowvoltage', pattern: 'T{n}' },
+  ],
+}
+
+export function createProject(name = 'Nowy projekt'): Project {
+  const now = new Date().toISOString()
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    id: newId('p'),
+    name,
+    createdAt: now,
+    updatedAt: now,
+    sources: [],
+    pages: {},
+    pageOrder: [],
+    layers: structuredClone(DEFAULT_LAYERS),
+    elements: {},
+    order: [],
+    circuits: [],
+    rooms: [],
+    parameterSets: [],
+    numbering: structuredClone(DEFAULT_NUMBERING),
+    versions: [],
+  }
+}

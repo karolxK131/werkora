@@ -3,23 +3,29 @@
 ## Poziomy testów
 | Poziom | Narzędzie | Co obejmuje | Gdzie |
 |---|---|---|---|
-| Jednostkowe | Vitest | geometria i przekształcenia współrzędnych, komendy i cofanie, numeracja, zestawienia, pomiary, serializacja i migracje | `src/**/*.test.ts` |
-| Integracyjne | Vitest + jsdom + Testing Library | store + narzędzia + komponenty (np. wstawienie symbolu przez narzędzie zmienia model) | `src/**/*.test.tsx` |
-| End-to-end | Playwright (Chromium) | scenariusze z kryteriów akceptacji MVP na prawdziwych PDF | `e2e/*.spec.ts` |
-| Wydajność | Playwright, osobny projekt `perf` | otwarcie dużego PDF, 2000+ symboli, FPS przy przesuwaniu | `e2e/perf/*.spec.ts` |
+| Jednostkowe | Vitest | macierze i przeliczenia widoku (zoom 0,25–16 × obrót 0/90/180/270), przestrzeń PDF vs pdf.js (/Rotate + CropBox), historia cofania, komendy edycji (każda: wykonanie + cofnięcie = stan wyjściowy), numeracja, biblioteka symboli, pomiary i kalibracja, zestawienia, CSV | `src/**/*.test.ts` |
+| Integracyjne | Vitest (node) | format `.planer` (zapis/odczyt, suma SHA-256, migracje, odrzucanie błędnych plików), eksport PDF (pozycje elementów odczytane przez pdf.js, strony obrócone, nienaruszony oryginał, załącznik projektu, polskie znaki) | `src/io/*.test.ts` |
+| End-to-end | Playwright (Chromium) | przeglądarka PDF, edytor, linie/pomiary/legenda, pełny cykl MVP, wersje, autozapis, menu kontekstowe | `e2e/*.spec.ts` |
+| Wydajność | Playwright, projekt `perf` | 50 stron A1, 2000 symboli (FPS przesuwania, czas cofania) | `e2e/performance.spec.ts` |
 
 ## Zasady
-- Żadnych `skip`/`only` w repo; CI kończy się błędem, gdy je wykryje.
-- Każda komenda edycji ma test: wykonanie, cofnięcie, ponowienie, a stan po cofnięciu jest równy stanowi wyjściowemu.
-- Współrzędne testowane przy zoomie 0,25 / 1 / 4 / 16 i obrocie widoku 0/90/180/270 oraz dla stron z `/Rotate` i przesuniętym CropBox.
-- PDF testowe generowane skryptem (`scripts/make-fixtures`) – brak cudzych dokumentów w repo.
+- Żadnych `skip`/`only` – CI kończy się błędem, gdy je wykryje (`forbidOnly` + grep).
+- Każda komenda edycji ma test cofania.
+- PDF testowe generowane skryptem `npm run fixtures` – brak cudzych dokumentów w repo.
 
 ## Uruchamianie
 ```
-npm test          # Vitest
-npm run e2e       # Playwright
-npm run e2e:perf  # testy wydajności
+npm test            # Vitest (jednostkowe + integracyjne)
+npm run e2e         # Playwright (wymaga: npx playwright install chromium)
+npm run e2e:perf    # testy wydajności
+PW_CHROME_PATH=/usr/bin/google-chrome npm run e2e   # z lokalnie zainstalowanym Chrome
 ```
 
-## Wyniki
-Brak (etap 1, brak kodu).
+## Wyniki (2026-12-06, v0.1.0)
+| Zestaw | Wynik |
+|---|---|
+| Vitest | 58/58 ✔ (13 plików) |
+| Playwright e2e | 29/29 ✔ (27 funkcjonalnych + 2 wydajnościowe) |
+| Wydajność | pierwsza strona z 50×A1: ~0,5 s (próg 3 s); 5 przełączeń stron: ~0,2 s; 2000 symboli: render ~0,27 s, przesuwanie 40–55 FPS (próg 30), cofnięcie ~40 ms |
+
+Pokrycie kryteriów akceptacji MVP (PROJECT_MASTER_PLAN §6): wszystkie 15 punktów mają testy automatyczne; pkt 3 (ostrość przy 800%) sprawdzany przez rozdzielczość warstwy detalu (≥ zoom × DPR), bez porównania obrazów z referencją.
