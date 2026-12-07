@@ -28,6 +28,7 @@ class UserOut(BaseModel):
     active: bool
     must_change_password: bool
     last_login_at: datetime | None
+    employee_id: int | None = None
 
 
 class MeOut(UserOut):

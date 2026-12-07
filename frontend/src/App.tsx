@@ -15,9 +15,11 @@ import { useDisclosure } from '@mantine/hooks'
 import {
   IconClockHour4,
   IconHome,
+  IconId,
   IconLogout,
   IconMoon,
   IconSettings,
+  IconSitemap,
   IconSun,
   IconUser,
   IconUsers,
@@ -35,10 +37,15 @@ import { can, useMe } from './useMe'
 const Account = lazy(() => import('./pages/Account'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Users = lazy(() => import('./pages/Users'))
+const Employees = lazy(() => import('./pages/Employees'))
+const EmployeeDetail = lazy(() => import('./pages/EmployeeDetail'))
+const Organization = lazy(() => import('./pages/Organization'))
 
 // Menu zależy od uprawnień z /me – to wygoda; ochroną jest serwer (require w każdej trasie).
 const NAV = [
   { to: '/', label: 'Start', icon: IconHome },
+  { to: '/pracownicy', label: 'Pracownicy', icon: IconId },
+  { to: '/organizacja', label: 'Organizacja', icon: IconSitemap, perm: 'employee.manage' },
   { to: '/uzytkownicy', label: 'Użytkownicy', icon: IconUsers, perm: 'user.manage' },
   { to: '/ustawienia', label: 'Ustawienia firmy', icon: IconSettings, perm: 'settings.manage' },
   { to: '/konto', label: 'Moje konto', icon: IconUser },
@@ -118,6 +125,9 @@ function Shell() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/konto" element={<Account />} />
+          <Route path="/pracownicy" element={<Employees />} />
+          <Route path="/pracownicy/:id" element={<EmployeeDetail />} />
+          {can(me, 'employee.manage') && <Route path="/organizacja" element={<Organization />} />}
           {can(me, 'user.manage') && <Route path="/uzytkownicy" element={<Users />} />}
           {can(me, 'settings.manage') && <Route path="/ustawienia" element={<Settings />} />}
           <Route path="*" element={<Navigate to="/" replace />} />

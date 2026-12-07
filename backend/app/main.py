@@ -10,8 +10,10 @@ from sqlalchemy.exc import IntegrityError
 from .core.config import settings as cfg
 from .core.db import engine
 from .currency.router import router as currency_router
+from .employees.router import router as employees_router
 from .identity.router import router as identity_router
 from .org.router import router as org_router
+from .pay.router import router as pay_router
 
 log = logging.getLogger("kadry")
 VERSION = "0.1.0"
@@ -77,7 +79,7 @@ async def unhandled(_: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"detail": "Błąd serwera – szczegóły w logach."})
 
 
-for r in (identity_router, org_router, currency_router):
+for r in (identity_router, org_router, currency_router, employees_router, pay_router):
     app.include_router(r)
 
 

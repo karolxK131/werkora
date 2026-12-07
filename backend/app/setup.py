@@ -16,6 +16,8 @@ from pathlib import Path
 
 from sqlalchemy import func, select
 
+from . import models  # noqa: F401  – rejestr wszystkich modeli (relacje między modułami)
+
 
 def ensure_globals(db) -> None:
     from .currency.seed import ensure_currencies
@@ -24,6 +26,17 @@ def ensure_globals(db) -> None:
     ensure_currencies(db)
     y = date.today().year
     ensure_holidays(db, range(y - 2, y + 11))
+
+
+def default_schedule(company_id: int):
+    """Harmonogram startowy: pn–pt 7:00–15:00 (8 h z 15-minutową przerwą wliczaną do czasu pracy)."""
+    from datetime import time
+
+    from .org.models import WorkSchedule, WorkScheduleDay
+
+    days = [WorkScheduleDay(day_index=i, is_working=i < 5, start_time=time(7) if i < 5 else None,
+                            end_time=time(15) if i < 5 else None, break_min=0) for i in range(7)]
+    return WorkSchedule(company_id=company_id, name="Pn–Pt 7:00–15:00", daily_norm_min=480, days=days)
 
 
 def create_company(db, name: str, owner_email: str, owner_name: str, password: str | None = None):
@@ -41,6 +54,7 @@ def create_company(db, name: str, owner_email: str, owner_name: str, password: s
     db.add(c)
     db.flush()
     db.add(CompanySettings(company_id=c.id))
+    db.add(default_schedule(c.id))
     u = User(company_id=c.id, email=owner_email.strip().lower(), name=owner_name, role="OWNER",
              password_hash=hash_password(pw), must_change_password=True)
     db.add(u)

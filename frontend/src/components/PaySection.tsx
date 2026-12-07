@@ -1,0 +1,182 @@
+import { Alert, Badge, Button, Card, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { api, COMPONENT_LABELS, fmtAmount, fmtDate, isoToday, notifyError, PAY_KIND_LABELS, type PayTerms } from '../api'
+import { useDicts } from '../useDicts'
+
+const UNIT_SUFFIX: Record<string, string> = { hour: '/h', month: '/mies.', day: '/dzień', one_time: '' }
+
+function NewPay({ employeeId, onClose }: { employeeId: number; onClose: () => void }) {
+  const qc = useQueryClient()
+  const { currencyOptions } = useDicts()
+  const [f, setF] = useState({
+    component: 'base',
+    pay_kind: 'hourly',
+    amount: '' as string | number,
+    currency: 'PLN',
+    cost_hourly_rate: '' as string | number,
+    employer_cost_factor: '' as string | number,
+    valid_from: isoToday(),
+    label: '',
+  })
+  const save = useMutation({
+    mutationFn: () =>
+      api(`/employees/${employeeId}/pay-terms`, {
+        body: {
+          ...f,
+          amount: String(f.amount),
+          cost_hourly_rate: f.pay_kind !== 'hourly' && f.cost_hourly_rate !== '' ? String(f.cost_hourly_rate) : null,
+          employer_cost_factor: f.employer_cost_factor !== '' ? String(f.employer_cost_factor) : null,
+          label: f.label || null,
+        },
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['pay', employeeId] })
+      onClose()
+    },
+    onError: notifyError,
+  })
+  const kinds = f.component === 'base' ? ['hourly', 'monthly', 'daily'] : ['monthly', 'lump_sum']
+  return (
+    <Modal opened onClose={onClose} title="Nowe warunki wynagrodzenia" size="lg">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          save.mutate()
+        }}
+      >
+        <Stack>
+          <Text size="sm" c="dimmed">
+            Poprzednia stawka zostaje w historii – kończy się dzień przed nową datą.
+          </Text>
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <Select
+              label="Składnik"
+              allowDeselect={false}
+              data={Object.entries(COMPONENT_LABELS).map(([value, label]) => ({ value, label }))}
+              value={f.component}
+              onChange={(v) => v && setF({ ...f, component: v, pay_kind: v === 'base' ? 'hourly' : 'monthly' })}
+            />
+            <Select
+              label="Rodzaj"
+              allowDeselect={false}
+              data={kinds.map((k) => ({ value: k, label: PAY_KIND_LABELS[k] }))}
+              value={f.pay_kind}
+              onChange={(v) => v && setF({ ...f, pay_kind: v })}
+            />
+            <NumberInput label="Kwota" required min={0} decimalScale={4} decimalSeparator="," value={f.amount} onChange={(v) => setF({ ...f, amount: v })} />
+            <Select label="Waluta" allowDeselect={false} searchable data={currencyOptions} value={f.currency} onChange={(v) => v && setF({ ...f, currency: v })} />
+            <TextInput label="Obowiązuje od" type="date" required value={f.valid_from} onChange={(e) => setF({ ...f, valid_from: e.currentTarget.value })} />
+            {f.component === 'base' && f.pay_kind !== 'hourly' && (
+              <NumberInput
+                label="Stawka godzinowa kosztu"
+                description="Do kosztów projektów; puste = pensja / wymiar godzin"
+                min={0}
+                decimalScale={4}
+                decimalSeparator=","
+                value={f.cost_hourly_rate}
+                onChange={(v) => setF({ ...f, cost_hourly_rate: v })}
+              />
+            )}
+            {f.component === 'base' && (
+              <NumberInput
+                label="Mnożnik kosztu pracodawcy"
+                description="Szacunek, np. 1,2048 – system nie liczy składek"
+                min={1}
+                max={5}
+                decimalScale={4}
+                decimalSeparator=","
+                value={f.employer_cost_factor}
+                onChange={(v) => setF({ ...f, employer_cost_factor: v })}
+              />
+            )}
+            {f.component !== 'base' && <TextInput label="Opis" value={f.label} onChange={(e) => setF({ ...f, label: e.currentTarget.value })} />}
+          </SimpleGrid>
+          <Button type="submit" loading={save.isPending}>
+            Zapisz
+          </Button>
+        </Stack>
+      </form>
+    </Modal>
+  )
+}
+
+/** Wynagrodzenie – widoczne i edytowalne tylko dla szefa (D-06). */
+export default function PaySection({ employeeId }: { employeeId: number }) {
+  const qc = useQueryClient()
+  const [adding, setAdding] = useState(false)
+  const pay = useQuery({ queryKey: ['pay', employeeId], queryFn: () => api<PayTerms[]>(`/employees/${employeeId}/pay-terms`) })
+  const today = isoToday()
+  async function cancel(p: PayTerms) {
+    try {
+      await api(`/employees/${employeeId}/pay-terms/${p.id}`, { method: 'DELETE' })
+      qc.invalidateQueries({ queryKey: ['pay', employeeId] })
+    } catch (e) {
+      notifyError(e)
+    }
+  }
+  return (
+    <Card withBorder>
+      <Group justify="space-between" mb="sm">
+        <Title order={4}>Wynagrodzenie</Title>
+        <Button size="xs" variant="light" onClick={() => setAdding(true)}>
+          Nowa stawka od dnia
+        </Button>
+      </Group>
+      <Alert variant="light" color="gray" mb="sm" p="xs">
+        Widoczne tylko dla szefa.
+      </Alert>
+      {pay.data?.length === 0 && <Text c="dimmed">Brak warunków wynagrodzenia.</Text>}
+      {!!pay.data?.length && (
+        <Table.ScrollContainer minWidth={560}>
+          <Table>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>Składnik</Table.Th>
+                <Table.Th>Kwota</Table.Th>
+                <Table.Th>Koszt godziny</Table.Th>
+                <Table.Th>Okres</Table.Th>
+                <Table.Th />
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {pay.data?.map((p) => (
+                <Table.Tr key={p.id} opacity={p.status === 'active' ? 1 : 0.55}>
+                  <Table.Td>
+                    {p.label || COMPONENT_LABELS[p.component]}
+                    <Text size="xs" c="dimmed">
+                      {PAY_KIND_LABELS[p.pay_kind]}
+                    </Text>
+                  </Table.Td>
+                  <Table.Td>
+                    {fmtAmount(p.amount, p.currency)}
+                    {UNIT_SUFFIX[p.unit]}
+                  </Table.Td>
+                  <Table.Td>
+                    {p.pay_kind === 'hourly' ? '= stawka' : p.cost_hourly_rate ? fmtAmount(p.cost_hourly_rate, p.currency) + '/h' : 'pensja / wymiar'}
+                  </Table.Td>
+                  <Table.Td>
+                    {fmtDate(p.valid_from)} – {p.valid_to ? fmtDate(p.valid_to) : 'obecnie'}
+                    {p.status === 'cancelled' && (
+                      <Badge ml="xs" color="gray" size="xs">
+                        anulowana
+                      </Badge>
+                    )}
+                  </Table.Td>
+                  <Table.Td>
+                    {p.status !== 'cancelled' && p.valid_from > today && (
+                      <Button size="compact-xs" variant="subtle" color="red" onClick={() => cancel(p)}>
+                        Anuluj
+                      </Button>
+                    )}
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
+      )}
+      {adding && <NewPay employeeId={employeeId} onClose={() => setAdding(false)} />}
+    </Card>
+  )
+}
