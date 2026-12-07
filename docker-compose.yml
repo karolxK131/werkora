@@ -1,0 +1,42 @@
+# Uruchomienie lokalne / serwerowe.
+#   cp .env.example .env    # uzupełnij SECRET_KEY i POSTGRES_PASSWORD
+#   docker compose up -d db
+#   docker compose run --rm migrate
+#   docker compose run --rm app python -m app.setup --company "Firma" --owner-email szef@firma.pl --owner-name "Imię Nazwisko"
+#   docker compose up -d app            # http://localhost:8000
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: kadry
+      POSTGRES_USER: kadry
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?ustaw POSTGRES_PASSWORD w .env}
+    volumes: [pgdata:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kadry"]
+      interval: 5s
+      retries: 10
+    ports: ["127.0.0.1:5432:5432"]
+
+  migrate:
+    build: .
+    command: python -m app.migrate
+    environment: &appenv
+      APP_ENV: ${APP_ENV:-production}
+      SECRET_KEY: ${SECRET_KEY:?ustaw SECRET_KEY w .env}
+      DATABASE_URL: postgresql+psycopg://kadry:${POSTGRES_PASSWORD}@db:5432/kadry
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8000}
+    depends_on:
+      db: { condition: service_healthy }
+    profiles: [tools]
+
+  app:
+    build: .
+    environment: *appenv
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ["${APP_PORT:-8000}:8000"]
+    restart: unless-stopped
+
+volumes:
+  pgdata:

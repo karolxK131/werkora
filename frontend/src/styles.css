@@ -1,0 +1,13 @@
+/* Mobile-first: wygodne pola dotykowe na telefonie. */
+:root {
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+}
+@media (max-width: 48em) {
+  .mantine-Input-input,
+  .mantine-Button-root {
+    min-height: 44px;
+  }
+}

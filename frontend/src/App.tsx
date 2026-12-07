@@ -1,0 +1,138 @@
+import {
+  ActionIcon,
+  AppShell,
+  Burger,
+  Center,
+  Group,
+  Loader,
+  NavLink,
+  Text,
+  Tooltip,
+  useComputedColorScheme,
+  useMantineColorScheme,
+} from '@mantine/core'
+import { useDisclosure } from '@mantine/hooks'
+import {
+  IconClockHour4,
+  IconHome,
+  IconLogout,
+  IconMoon,
+  IconSettings,
+  IconSun,
+  IconUser,
+  IconUsers,
+} from '@tabler/icons-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { isLoggedIn, logout } from './api'
+import ForcePasswordChange from './components/ForcePasswordChange'
+import { lazy, Suspense } from 'react'
+import Home from './pages/Home'
+import Login from './pages/Login'
+import { can, useMe } from './useMe'
+
+// Ekrany rzadziej używane ładowane osobno (szybszy start na telefonie).
+const Account = lazy(() => import('./pages/Account'))
+const Settings = lazy(() => import('./pages/Settings'))
+const Users = lazy(() => import('./pages/Users'))
+
+// Menu zależy od uprawnień z /me – to wygoda; ochroną jest serwer (require w każdej trasie).
+const NAV = [
+  { to: '/', label: 'Start', icon: IconHome },
+  { to: '/uzytkownicy', label: 'Użytkownicy', icon: IconUsers, perm: 'user.manage' },
+  { to: '/ustawienia', label: 'Ustawienia firmy', icon: IconSettings, perm: 'settings.manage' },
+  { to: '/konto', label: 'Moje konto', icon: IconUser },
+]
+
+function Shell() {
+  const [opened, { toggle, close }] = useDisclosure()
+  const { data: me, isLoading } = useMe()
+  const nav = useNavigate()
+  const loc = useLocation()
+  const qc = useQueryClient()
+  const { setColorScheme } = useMantineColorScheme()
+  const scheme = useComputedColorScheme('light')
+
+  if (isLoading || !me)
+    return (
+      <Center mih="100dvh">
+        <Loader />
+      </Center>
+    )
+  if (me.must_change_password) return <ForcePasswordChange email={me.email} />
+
+  const items = NAV.filter((n) => !n.perm || can(me, n.perm))
+  return (
+    <AppShell header={{ height: 56 }} navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="md">
+      <AppShell.Header>
+        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
+          <Group gap="xs" wrap="nowrap">
+            <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" />
+            <IconClockHour4 color="var(--mantine-color-teal-6)" />
+            <Text fw={600} truncate>
+              {me.company_name}
+            </Text>
+          </Group>
+          <Group gap="xs" wrap="nowrap">
+            <Tooltip label="Tryb jasny / ciemny">
+              <ActionIcon
+                variant="subtle"
+                aria-label="Tryb jasny / ciemny"
+                onClick={() => setColorScheme(scheme === 'dark' ? 'light' : 'dark')}
+              >
+                {scheme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Wyloguj">
+              <ActionIcon
+                variant="subtle"
+                aria-label="Wyloguj"
+                onClick={async () => {
+                  await logout()
+                  qc.clear()
+                  nav('/login', { replace: true })
+                }}
+              >
+                <IconLogout size={18} />
+              </ActionIcon>
+            </Tooltip>
+          </Group>
+        </Group>
+      </AppShell.Header>
+      <AppShell.Navbar p="xs">
+        {items.map((n) => (
+          <NavLink
+            key={n.to}
+            label={n.label}
+            leftSection={<n.icon size={18} />}
+            active={n.to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(n.to)}
+            onClick={() => {
+              nav(n.to)
+              close()
+            }}
+          />
+        ))}
+      </AppShell.Navbar>
+      <AppShell.Main>
+        <Suspense fallback={<Loader />}>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/konto" element={<Account />} />
+          {can(me, 'user.manage') && <Route path="/uzytkownicy" element={<Users />} />}
+          {can(me, 'settings.manage') && <Route path="/ustawienia" element={<Settings />} />}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+        </Suspense>
+      </AppShell.Main>
+    </AppShell>
+  )
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route path="/*" element={isLoggedIn() ? <Shell /> : <Navigate to="/login" replace />} />
+    </Routes>
+  )
+}

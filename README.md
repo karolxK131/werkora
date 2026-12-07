@@ -1,5 +1,56 @@
 # Kadry i czas pracy
 
-System zarządzania pracownikami, ewidencją czasu pracy, urlopami, projektami i kosztami (rynek PL, jedna firma, ręczne karty czasu, wielowalutowość).
+System zarządzania pracownikami, ewidencją czasu pracy, urlopami, projektami i kosztami (rynek PL, jedna firma, ręczne karty czasu, wielowalutowość). Nie jest programem płacowym.
 
-Etap 1 (projekt): dokumenty w [`docs/`](docs/) – zacznij od [`docs/ANALIZA_I_REKOMENDACJE.md`](docs/ANALIZA_I_REKOMENDACJE.md).
+- Backend: Python 3.12, FastAPI, SQLAlchemy 2, Alembic, PostgreSQL (tylko – ADR-03).
+- Frontend: React 19 + TypeScript, Vite, Mantine 7, React Query (mobile-first).
+- Projekt i decyzje: [`docs/`](docs/) – zacznij od [`docs/ANALIZA_I_REKOMENDACJE.md`](docs/ANALIZA_I_REKOMENDACJE.md).
+
+## Stan
+
+| Etap | Zakres | Status |
+|---|---|---|
+| 1 | Audyt programu wyceny, architektura, projekt bazy i API | zakończony |
+| 2 | Fundament: konta, role, sesje, firma, święta, waluty, migracje, CI, Docker | w przeglądzie |
+| 3 | Kartoteki pracowników i warunki zatrudnienia | – |
+
+## Development
+
+```bash
+# Baza: własny PostgreSQL albo `docker compose up -d db` (wymaga .env z POSTGRES_PASSWORD)
+cd backend
+cp .env.example .env                       # uzupełnij SECRET_KEY i DATABASE_URL
+pip install -r requirements-dev.txt
+python -m app.migrate                      # schemat – osobny krok, aplikacja go nie zmienia
+python -m app.setup --company "Moja firma" --owner-email szef@firma.pl --owner-name "Imię Nazwisko"
+uvicorn app.main:app --reload              # http://localhost:8000/api/docs
+
+cd ../frontend
+npm install
+npm run dev                                # http://localhost:5173 (proxy /api → :8000)
+```
+
+`app.setup` wypisuje losowe hasło startowe szefa (raz); przy pierwszym logowaniu program wymusza jego zmianę.
+
+## Testy
+
+```bash
+cd backend && ruff check . && python -m pytest       # PostgreSQL: DATABASE_URL (domyślnie localhost/kadry_test)
+cd frontend && npm run lint && npm test && npm run build
+```
+
+`tests/test_permissions.py` sprawdza, że każda trasa API deklaruje uprawnienie i że macierz trasa × rola zgadza się z `app/core/permissions.py`.
+
+## Uruchomienie w Dockerze
+
+Opis w nagłówku [`docker-compose.yml`](docker-compose.yml). Hosting produkcyjny – decyzja odłożona (D-04).
+
+## Role
+
+| Rola | Zakres |
+|---|---|
+| Szef (OWNER) | wszystko, jako jedyny widzi stawki i koszty (D-06) |
+| Administrator | użytkownicy, ustawienia, kartoteki, zatwierdzanie, blokady okresów |
+| Kierownik | swój zespół: zatwierdzanie kart i urlopów, projekty – bez stawek |
+| Pracownik | własne dane, karta czasu, urlopy, zadania |
+| Księgowość | ewidencja, nieobecności, raporty – bez stawek |
