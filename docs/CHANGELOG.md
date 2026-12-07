@@ -1,5 +1,27 @@
 # Zmiany
 
+## 0.4.0 – etap 5: urlopy i nieobecności (w przeglądzie)
+
+- Słownik rodzajów:
+  - wypoczynkowy, na żądanie, okolicznościowy, art. 188, opiekuńczy, siła wyższa, bezpłatny,
+  - dni wolne według umowy zlecenia, choroba i nieobecności,
+  - limity zapisane jako dane, nie w kodzie.
+- Wymiar urlopu wypoczynkowego z opisem obliczenia (staż, etat, proporcja 1/12) i przypadkami referencyjnymi.
+- Urlop zaległy: przy starcie systemu wpisują go kadry, potem system przenosi go sam.
+- Kadry przeliczają, korygują (zawsze z powodem) i potwierdzają wymiar.
+- Wnioski:
+  - podgląd dni roboczych i salda po wniosku,
+  - rozpisanie według harmonogramu i etatu (dzień przy ½ etatu = 4 h),
+  - akceptacja kierownika w zakresie zespołu, odrzucenie z powodem,
+  - anulowanie przez pracownika przed rozpoczęciem urlopu, później przez przełożonego z powodem.
+- Chorobę (L4) i nieobecności wpisują kadry. Wpis jest od razu zatwierdzony.
+- Zatwierdzone dni nieobecności trafiają do karty czasu i są w niej tylko do odczytu.
+- W karcie nie da się już wpisać urlopu ręcznie.
+- Wniosek na dzień z godzinami pracy w karcie jest blokowany.
+- Kalendarz nieobecności. Współpracownicy widzą nieobecność bez jej rodzaju.
+- Założenia U1–U12 do sprawdzenia: `docs/ZALOZENIA_EWIDENCJI.md`.
+- Testy: 183 backend, 13 frontend.
+
 ## 0.3.0 – etap 4a: tygodniowe karty czasu i zatwierdzanie (w przeglądzie)
 
 - Reguły czasu pracy jako czyste funkcje (`worktime/rules.py`, wersja 2026.1):

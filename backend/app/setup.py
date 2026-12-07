@@ -55,6 +55,9 @@ def create_company(db, name: str, owner_email: str, owner_name: str, password: s
     db.flush()
     db.add(CompanySettings(company_id=c.id))
     db.add(default_schedule(c.id))
+    from .leave.seed import ensure_leave_types
+
+    ensure_leave_types(db, c.id)
     u = User(company_id=c.id, email=owner_email.strip().lower(), name=owner_name, role="OWNER",
              password_hash=hash_password(pw), must_change_password=True)
     db.add(u)

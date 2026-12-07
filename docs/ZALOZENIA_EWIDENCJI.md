@@ -1,4 +1,4 @@
-# Założenia ewidencji czasu pracy do sprawdzenia (D-10)
+# Założenia ewidencji czasu pracy i urlopów do sprawdzenia (D-10)
 
 Sprawdzają: **szef, kierownik, administrator**. Karty działają według poniższych założeń. Każde można zmienić
 bez przebudowy (reguły są w jednym miejscu: `backend/app/worktime/rules.py`, wersja `2026.1`).
@@ -14,6 +14,25 @@ Przy każdym punkcie wpiszcie „OK” albo poprawkę.
 | A6 | Kontrole odpoczynku, nocy i nadgodzin dotyczą tylko **umowy o pracę**. Przy zleceniu liczymy same godziny. | zlecenie: 12 h w sobotę → bez ostrzeżeń | |
 | A7 | Godziny liczone w czasie rzeczywistym, więc zmiana czasu ma znaczenie. | nocka 22–06 w październiku = 9 h, w marcu = 7 h | |
 | A8 | Wysłać można kartę, w której każdy dzień roboczy z harmonogramu ma wpis: pracę, nieobecność albo wolne. Święta i dni poza umową są pomijane. Zlecenie nie ma tego wymogu. | brak czwartku → „Uzupełnij dni robocze: 26.11” | |
-| A9 | Do etapu 5 (urlopy) pracownik sam oznacza w karcie urlop, chorobę czy nieobecność. Potem te dni będą przychodzić z zatwierdzonych wniosków. | | |
+| A9 | Od etapu 5 urlop, choroba i nieobecność trafiają do karty tylko z zatwierdzonego wniosku. W karcie te dni są tylko do odczytu i zmienia się je przez wniosek. | | |
 | A10 | Zatwierdza przełożony z zespołu, administrator albo szef. Nikt nie zatwierdza własnej karty, oprócz szefa. Zbiorczo można zatwierdzić tylko karty **bez ostrzeżeń**. | | |
 | A11 | Zatwierdzoną kartę może poprawić przełożony lub administrator, ale **tylko z powodem**. Stan sprzed zmiany zostaje w historii karty. Pracownik po zatwierdzeniu nic nie zmienia. | | |
+
+## Urlopy i nieobecności (etap 5)
+
+Reguły urlopów są w `backend/app/leave/accrual.py`. Limity poszczególnych rodzajów to dane w słowniku, nie stałe w kodzie.
+
+| Nr | Założenie | Przykład | Decyzja |
+|---|---|---|---|
+| U1 | Wymiar 20 albo 26 dni zależy od stażu. Staż to okresy wpisane w kartotece (poprzednie zatrudnienia, nauka, okresy z zaświadczeń ZUS) plus czas w firmie do końca roku. Kto osiągnie 10 lat w trakcie roku, ma 26 dni za cały rok. | 5 lat wcześniej i 5 lat w firmie w 2027 → 26 dni | |
+| U2 | Przy początku lub końcu pracy w trakcie roku wymiar jest proporcjonalny: 1/12 za każdy miesiąc kalendarzowy, niepełny miesiąc liczony w górę. „Pierwszej pracy w życiu” (1/12 z dołu) system osobno nie liczy, więc kadry robią wtedy korektę z powodem. | start 15.03 → 10/12 × 20 = 16,67 → **17 dni** | |
+| U3 | Przy niepełnym etacie wymiar to wymiar × etat, a niepełny dzień liczy się w górę. Przy zmianie etatu w roku system liczy według etatu na koniec roku, a różnicę kadry korygują z powodem. | ½ etatu → 10 dni | |
+| U4 | Urlop zaległy: przy starcie systemu kadry wpisują go ręcznie. W kolejnych latach system przenosi go sam z salda poprzedniego roku. | | |
+| U5 | Jeden dzień urlopu w wymiarze to 8 h. Dzień wolny zużywa normę dobową pracownika, czyli 8 h × etat. | ½ etatu: 10 dni = 80 h, dzień wolny = 4 h → 20 dni wolnych | |
+| U6 | Limity: na żądanie 4 dni (wlicza się do wypoczynkowego), opieka nad dzieckiem 2 dni, urlop opiekuńczy 5 dni, siła wyższa 2 dni. Liczone w dniach. Wariant godzinowy (16 h) wymaga korekty, bo nie jest jeszcze obsłużony. | | |
+| U7 | Chorobę (L4) i nieobecności wpisują kadry: szef, administrator i księgowość. Wpis jest od razu zatwierdzony. Kierownik L4 nie wpisuje. | | |
+| U8 | Pracownik sam anuluje wniosek, dopóki urlop się nie zaczął. Później anuluje przełożony albo kadry, zawsze z powodem. | | |
+| U9 | Współpracownicy z zespołu widzą w kalendarzu, że ktoś jest nieobecny, ale bez rodzaju nieobecności. Kierownik i kadry widzą rodzaj. | | |
+| U10 | Wniosku nie da się złożyć na dzień, w którym karta czasu ma wpisane godziny pracy. Najpierw trzeba poprawić kartę. | | |
+| U11 | Wnioski zespołu zatwierdza kierownik, a także administrator i szef. Własnego wniosku nie zatwierdza nikt poza szefem. | | |
+| U12 | Zlecenie: dni wolne według umowy, proporcjonalnie do miesięcy współpracy w roku. Dzień liczy się jako 8 h, a dni wolne to pn–pt poza świętami. | 12 dni, start 1.07 → 6 dni | |

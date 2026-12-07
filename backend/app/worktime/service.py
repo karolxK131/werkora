@@ -20,6 +20,7 @@ from .models import Timesheet, TimesheetDay, TimesheetRevision
 from .schemas import DayIn
 
 EDITABLE_BY_EMPLOYEE = ("draft", "rejected")
+ABSENCE_TYPES = ("leave", "sick", "absence_excused", "absence_unexcused")  # tylko z wniosków (etap 5)
 
 
 # ---------------- pomocnicze ----------------
@@ -174,8 +175,11 @@ def evaluate(db: Session, employee: Employee, info: WeekInfo, days: list) -> tup
     return [w.as_dict() for w in warnings], overtime
 
 
-def _validate(db: Session, employee: Employee, info: WeekInfo, days_in: list[DayIn]) -> list[dict]:
-    """Walidacje blokujące (§2.3) i wyliczenie minut po stronie serwera."""
+def _validate(db: Session, employee: Employee, info: WeekInfo, days_in: list[DayIn],
+              locked: set[date] | None = None) -> list[dict]:
+    """Walidacje blokujące (§2.3) i wyliczenie minut po stronie serwera. Dni z wniosków urlopowych
+    (`locked`) są pomijane – zmienia się je przez wniosek."""
+    days_in = [d for d in days_in if d.work_date not in (locked or set())]
     seen: set[date] = set()
     rows = []
     for d in days_in:
@@ -186,6 +190,8 @@ def _validate(db: Session, employee: Employee, info: WeekInfo, days_in: list[Day
         seen.add(d.work_date)
         if not info.employed(d.work_date):
             raise HTTPException(422, f"{d.work_date}: dzień poza okresem współpracy")
+        if d.day_type in ABSENCE_TYPES:
+            raise HTTPException(422, f"{d.work_date}: urlop i nieobecność wpisuje się wnioskiem (zakładka Urlopy)")
         worked = night = 0
         if d.day_type in rules.WORK_TYPES:
             try:
@@ -201,6 +207,10 @@ def _validate(db: Session, employee: Employee, info: WeekInfo, days_in: list[Day
     except rules.RuleError as exc:
         raise HTTPException(422, str(exc)) from None
     return sorted(rows, key=lambda r: r["work_date"])
+
+
+def _locked(ts: Timesheet | None) -> set[date]:
+    return {d.work_date for d in ts.days if d.leave_request_id} if ts else set()
 
 
 def _snapshot(ts: Timesheet) -> dict:
@@ -223,7 +233,9 @@ def _revise(db: Session, ts: Timesheet, user: User, action: str, status_before: 
 
 def _apply_days(db: Session, employee: Employee, info: WeekInfo, ts: Timesheet, rows: list[dict]) -> None:
     by_date = {d.work_date: d for d in ts.days}
-    wanted = {r["work_date"] for r in rows}
+    locked = {d.work_date for d in ts.days if d.leave_request_id}
+    rows = [r for r in rows if r["work_date"] not in locked]  # dni z wniosków zmienia się przez wniosek
+    wanted = {r["work_date"] for r in rows} | locked
     for d in list(ts.days):
         if d.work_date not in wanted:
             ts.days.remove(d)
@@ -237,7 +249,7 @@ def _apply_days(db: Session, employee: Employee, info: WeekInfo, ts: Timesheet, 
                   "comment"):
             setattr(day, k, r[k])
     ts.days.sort(key=lambda d: d.work_date)
-    ts.total_minutes = sum(r["worked_minutes"] for r in rows)
+    ts.total_minutes = sum(d.worked_minutes for d in ts.days)
     warnings, _ = evaluate(db, employee, info, ts.days)
     ts.warnings_count = len(warnings)
     ts.version += 1
@@ -256,7 +268,7 @@ def save_own(db: Session, user: User, employee: Employee, week_start: date, vers
     info = WeekInfo(db, employee, week_start)
     if not any(info.employed(d) for d in info.days):
         raise HTTPException(422, "Tydzień poza okresem współpracy")
-    rows = _validate(db, employee, info, days_in)
+    rows = _validate(db, employee, info, days_in, _locked(ts))
     if ts is None:
         ts = Timesheet(company_id=employee.company_id, employee_id=employee.id, week_start=week_start,
                        status="draft", version=0)
@@ -378,7 +390,7 @@ def correct(db: Session, user: User, ts: Timesheet, version: int, days_in: list[
         raise HTTPException(422, "Korekta zatwierdzonej karty wymaga powodu")
     employee = db.get(Employee, ts.employee_id)
     info = WeekInfo(db, employee, ts.week_start)
-    rows = _validate(db, employee, info, days_in)
+    rows = _validate(db, employee, info, days_in, _locked(ts))
     snap = _snapshot(ts)
     before_total = ts.total_minutes
     _apply_days(db, employee, info, ts, rows)
@@ -486,7 +498,7 @@ def detail(db: Session, user: User, employee: Employee, week_start: date, ts: Ti
         "days": [{"work_date": d.work_date, "day_type": d.day_type, "start_time": d.start_time,
                   "end_time": d.end_time, "break_minutes": d.break_minutes, "worked_minutes": d.worked_minutes,
                   "night_minutes": d.night_minutes, "overtime_minutes": overtime.get(d.work_date, 0),
-                  "comment": d.comment} for d in days],
+                  "comment": d.comment, "leave_request_id": d.leave_request_id} for d in days],
         "calendar": info.calendar(), "warnings": warnings, "revisions": revisions,
         "can_edit": own and status in EDITABLE_BY_EMPLOYEE and any(info.employed(d) for d in info.days),
         "can_approve": bool(ts) and can_approve(db, user, ts),

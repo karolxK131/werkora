@@ -80,6 +80,10 @@ class TimesheetDay(CompanyMixin, Base):
     worked_minutes: Mapped[int] = mapped_column(Integer, default=0)   # zawsze wyliczane przez serwer
     night_minutes: Mapped[int] = mapped_column(Integer, default=0)
     comment: Mapped[str | None] = mapped_column(String(500))
+    # dzień nieobecności z zatwierdzonego wniosku urlopowego – tylko do odczytu w karcie
+    leave_request_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("leave_requests.id", ondelete="SET NULL", name="fk_timesheet_days_leave_request_id"),
+        index=True)
 
     timesheet: Mapped[Timesheet] = relationship(back_populates="days")
 

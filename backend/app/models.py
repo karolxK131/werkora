@@ -4,6 +4,7 @@ from .core.audit import AuditLog  # noqa: F401
 from .currency.models import Currency  # noqa: F401
 from .employees.models import Employee, EmploymentTerms  # noqa: F401
 from .identity.models import LoginAttempt, User, UserSession  # noqa: F401
+from .leave.models import LeaveEntitlement, LeaveRequest, LeaveRequestDay, LeaveType  # noqa: F401
 from .org.models import (  # noqa: F401
     Company,
     CompanySettings,

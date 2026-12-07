@@ -92,9 +92,9 @@ def test_save_computes_minutes_server_side(client, setup):
 def test_prefill_schedule_and_previous_week(client, setup):
     r = client.post(f"/api/v1/me/timesheets/{WEEK}/prefill", headers=setup["e"], json={"source": "schedule"})
     assert r.status_code == 200 and len(r.json()) == 5
-    _save(client, setup["e"], [_day(DAYS[0], "06:00", "14:00"), _day(DAYS[1], kind="sick", start=None, end=None)])
+    _save(client, setup["e"], [_day(DAYS[0], "06:00", "14:00"), _day(DAYS[1], kind="day_off", start=None, end=None)])
     r = client.post("/api/v1/me/timesheets/2026-11-30/prefill", headers=setup["e"], json={"source": "previous_week"})
-    assert [(d["work_date"], d["start_time"]) for d in r.json()] == [("2026-11-30", "06:00:00")]
+    assert [(d["work_date"], d["start_time"]) for d in r.json()] == [("2026-11-30", "06:00:00"), ("2026-12-01", None)]
 
 
 @pytest.mark.parametrize("days,msg", [
@@ -102,6 +102,7 @@ def test_prefill_schedule_and_previous_week(client, setup):
     ([_day(DAYS[0]), _day(DAYS[0])], "dwa razy"),
     ([_day(DAYS[0], "22:00", "06:00"), _day(DAYS[1], "05:00", "13:00")], "nakładają"),
     ([_day(DAYS[0], "07:00", "08:00", 60)], "Przerwa"),
+    ([_day(DAYS[0], kind="sick", start=None, end=None)], "wnioskiem"),
 ])
 def test_blocking_validation(client, setup, days, msg):
     r = _save(client, setup["e"], days)
