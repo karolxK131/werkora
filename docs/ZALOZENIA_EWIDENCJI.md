@@ -36,3 +36,13 @@ Reguły urlopów są w `backend/app/leave/accrual.py`. Limity poszczególnych ro
 | U10 | Wniosku nie da się złożyć na dzień, w którym karta czasu ma wpisane godziny pracy. Najpierw trzeba poprawić kartę. | | |
 | U11 | Wnioski zespołu zatwierdza kierownik, a także administrator i szef. Własnego wniosku nie zatwierdza nikt poza szefem. | | |
 | U12 | Zlecenie: dni wolne według umowy, proporcjonalnie do miesięcy współpracy w roku. Dzień liczy się jako 8 h, a dni wolne to pn–pt poza świętami. | 12 dni, start 1.07 → 6 dni | |
+
+## Czas projektowy (etap 4b)
+
+| Nr | Założenie | Przykład | Decyzja |
+|---|---|---|---|
+| P1 | Godziny przypisuje się tylko do projektów, w których pracownik jest w zespole, ze statusem „planowany” lub „w realizacji”. Zespół projektu ustala kierownik, administrator albo szef. | | |
+| P2 | Poza projektami są dwie pozycje: „Prace wewnętrzne” i „Inne”. Podział dotyczy tylko dni z pracą, nie urlopów i nieobecności. | pn 8 h = 6 h P-2026-07 + 2 h prace wewnętrzne | |
+| P3 | Suma podziału nie może przekroczyć godzin przepracowanych w danym dniu. | 8 h pracy, podział 9 h → błąd | |
+| P4 | Gdy włączone jest „wymagaj pełnego podziału” (Ustawienia firmy, domyślnie włączone), kartę z dniem podzielonym niepełnie można wysłać dopiero po uzupełnieniu podziału. Dotyczy to tylko osób, które należą do co najmniej jednego projektu (D-07). | 8 h, podział 6 h → „Rozdziel cały czas pracy: 30.11” | |
+| P5 | Na projekcie liczą się godziny ze wszystkich kart. Osobno pokazujemy godziny z kart już zatwierdzonych. Budżet godzin jest tylko informacją i nie blokuje wpisów. | 6 h z 400 h, zatwierdzone 0 h | |

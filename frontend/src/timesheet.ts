@@ -45,6 +45,14 @@ export const REVISION_ACTIONS: Record<string, string> = {
   leave: 'wniosek urlopowy',
 }
 
+export type Allocation = {
+  category: 'project' | 'internal' | 'other'
+  project_id: number | null
+  project_name?: string | null
+  minutes: number
+  note?: string | null
+}
+
 export type DayRow = {
   work_date: string
   day_type: DayType
@@ -52,9 +60,13 @@ export type DayRow = {
   end_time: string | null
   break_minutes: number
   comment: string | null
+  allocations?: Allocation[]
 }
 
-export type DayOut = DayRow & {
+export type BookableProject = { id: number; number: string | null; name: string }
+
+export type DayOut = Omit<DayRow, 'allocations'> & {
+  allocations?: Allocation[]
   worked_minutes: number
   night_minutes: number
   overtime_minutes: number
@@ -192,6 +204,7 @@ export function rowsFrom(days: DayRow[]): Rows {
       end_time: hhmm(d.end_time),
       break_minutes: d.break_minutes,
       comment: d.comment,
+      allocations: (d.allocations ?? []).map((a) => ({ category: a.category, project_id: a.project_id, minutes: a.minutes, note: a.note ?? null })),
     }
   return out
 }
@@ -201,7 +214,9 @@ export function rowsBody(rows: Rows): DayRow[] {
   return Object.values(rows)
     .sort((a, b) => a.work_date.localeCompare(b.work_date))
     .map((r) =>
-      WORK_TYPES.includes(r.day_type) ? r : { ...r, start_time: null, end_time: null, break_minutes: 0 },
+      WORK_TYPES.includes(r.day_type)
+        ? { ...r, allocations: (r.allocations ?? []).filter((a) => a.minutes > 0) }
+        : { ...r, start_time: null, end_time: null, break_minutes: 0, allocations: [] },
     )
 }
 
@@ -213,5 +228,8 @@ export function scheduleRow(c: CalendarDay): DayRow {
     end_time: hhmm(c.end_time) ?? '15:00',
     break_minutes: c.break_minutes,
     comment: null,
+    allocations: [],
   }
 }
+
+export const allocated = (r: DayRow) => (r.allocations ?? []).reduce((s, a) => s + (a.minutes || 0), 0)

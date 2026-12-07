@@ -27,12 +27,14 @@ class SettingsOut(BaseModel):
     default_settlement_months: int
     overtime_annual_limit_h: int
     fx_policy: str
+    require_full_allocation: bool
 
 
 class SettingsIn(BaseModel):
     night_start: time | None = None
     default_settlement_months: int | None = Field(default=None, ge=1, le=12)
     overtime_annual_limit_h: int | None = Field(default=None, ge=0, le=416)
+    require_full_allocation: bool | None = None
 
 
 class HolidayOut(BaseModel):

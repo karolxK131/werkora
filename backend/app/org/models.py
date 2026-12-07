@@ -42,6 +42,8 @@ class CompanySettings(TimestampMixin, Base):
     default_settlement_months: Mapped[int] = mapped_column(SmallInteger, default=1)
     overtime_annual_limit_h: Mapped[int] = mapped_column(SmallInteger, default=150)
     fx_policy: Mapped[str] = mapped_column(String(40), default="last_table_before_period_end")
+    # D-07: pełny podział godzin na projekty przy wysyłce karty (dla członków projektów)
+    require_full_allocation: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     company: Mapped[Company] = relationship(back_populates="settings")
 
 

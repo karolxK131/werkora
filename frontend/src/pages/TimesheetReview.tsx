@@ -7,6 +7,13 @@ import RevisionList from '../components/RevisionList'
 import WeekEditor from '../components/WeekEditor'
 import { dayLabel, fmtMin, previewMinutes, rowsBody, rowsFrom, type Rows, type Timesheet, TS_STATUS, weekLabel } from '../timesheet'
 
+/** Projekty z karty – do korekty podziału (przełożony nie zmienia projektu na taki, którego pracownik nie ma). */
+function projectsOf(ts: Timesheet) {
+  const m = new Map<number, string>()
+  for (const d of ts.days) for (const a of d.allocations ?? []) if (a.project_id) m.set(a.project_id, a.project_name ?? '')
+  return [...m].map(([id, name]) => ({ id, name, number: null }))
+}
+
 /** Karta pracownika oczami przełożonego: zatwierdzenie, zwrot z powodem, korekta z powodem. */
 export default function TimesheetReview() {
   const { id } = useParams()
@@ -75,7 +82,8 @@ export default function TimesheetReview() {
             Korekta karty. {reasonRequired ? 'Karta jest zatwierdzona – podaj powód zmiany.' : ''} Pracownik zobaczy
             zmianę w historii karty.
           </Alert>
-          <WeekEditor calendar={ts.calendar} rows={edit} onChange={setEdit} serverDays={ts.days} warnings={ts.warnings} />
+          <WeekEditor calendar={ts.calendar} rows={edit} onChange={setEdit} serverDays={ts.days} warnings={ts.warnings}
+                      projects={projectsOf(ts)} />
           <Textarea label="Powód korekty" required={reasonRequired} value={reason} maxLength={1000}
                     onChange={(e) => setReason(e.currentTarget.value)} />
           <Group>
