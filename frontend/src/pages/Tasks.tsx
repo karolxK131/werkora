@@ -5,6 +5,7 @@ import {
   Card,
   Divider,
   Drawer,
+  FileButton,
   Group,
   Loader,
   SegmentedControl,
@@ -22,8 +23,13 @@ import { Link } from 'react-router-dom'
 import { api, fmtDate, fmtDateTime, notifyError, notifyOk } from '../api'
 import { PRIORITY, TASK_STATUS, type Task, type TaskDetail } from '../tasks'
 import { TaskBoard, TaskCalendar } from '../components/TaskViews'
+import { ACCEPT } from '../components/Documents'
 
 export type { Task } from '../tasks'
+
+function fmtSize(b: number) {
+  return b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
+}
 
 const FIELD_LABELS: Record<string, string> = {
   title: 'tytuł',
@@ -46,6 +52,8 @@ function fmtValue(field: string, v: unknown): string {
 
 function historyText(h: TaskDetail['history'][number]): string {
   if (h.action === 'create') return 'utworzył(a) zadanie'
+  if (h.action === 'attach') return `dodał(a) plik ${h.changes.file}`
+  if (h.action === 'detach') return `usunął(ęła) plik ${h.changes.file}`
   return Object.entries(h.changes)
     .map(([k, v]) => {
       const [from, to] = Array.isArray(v) ? v : [null, v]
@@ -262,6 +270,29 @@ function TaskDrawer({ taskId, projectId, members, onClose }: { taskId: number | 
               </Button>
             </Group>
           )}
+          <Divider label="Załączniki" labelPosition="left" />
+          {t.attachments.map((a) => (
+            <Group key={a.id} justify="space-between" gap="xs" wrap="nowrap" data-testid="attachment">
+              <Anchor size="sm" href={`/api/v1/task-attachments/${a.id}/download`} truncate>
+                {a.file_name}
+              </Anchor>
+              <Group gap={4} wrap="nowrap">
+                <Text size="xs" c="dimmed">{fmtSize(a.file_size)} · {a.uploaded_by_name}</Text>
+                {a.can_delete && (
+                  <Button size="compact-xs" variant="subtle" color="red"
+                          onClick={() => run(() => api<TaskDetail>(`/task-attachments/${a.id}`, { method: 'DELETE' }))}>Usuń</Button>
+                )}
+              </Group>
+            </Group>
+          ))}
+          <FileButton accept={ACCEPT} onChange={(file) => {
+            if (!file) return
+            const fd = new FormData()
+            fd.append('file', file)
+            run(() => api<TaskDetail>(`/tasks/${t.id}/attachments`, { method: 'POST', body: fd }), 'Dodano załącznik')
+          }}>
+            {(props) => <Button {...props} size="xs" variant="light" loading={busy} w="fit-content">Dodaj plik</Button>}
+          </FileButton>
           <Divider label="Komentarze" labelPosition="left" />
           {t.comments.length === 0 && <Text size="sm" c="dimmed">Brak komentarzy.</Text>}
           {t.comments.map((c) => (

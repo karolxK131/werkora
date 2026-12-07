@@ -3,7 +3,7 @@
 {$DOMAIN} {
 	encode zstd gzip
 	request_body {
-		max_size 5MB
+		max_size 12MB   # pliki do 10 MB (MAX_UPLOAD_MB) + formularz
 	}
 	header -Server
 	reverse_proxy app:8000

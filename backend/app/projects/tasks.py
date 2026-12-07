@@ -12,6 +12,8 @@ Po MVP (etap 6b, założenia KB1–KB4):
 - KB2: przeciągać może ten, kto może zmienić status (Z4); zmiana kolumny = zmiana statusu (w historii),
   sama zmiana kolejności nie trafia do historii.
 - KB3: zadanie, które trafia do kolumny inaczej niż przeciągnięciem (nowe, zmiana statusu), ląduje na jej końcu.
+- KB5: załączniki dodaje każdy, kto widzi projekt (jak komentarze); usuwa autor albo zarządzający projektem.
+  Usunięcie zadania usuwa jego załączniki z serwera.
 - KB4: kalendarz pokazuje zadania z terminem w wybranym zakresie (bez anulowanych) ze wszystkich projektów,
   które użytkownik widzi; zakres najwyżej 100 dni.
 """
@@ -28,8 +30,10 @@ from ..core.audit import AuditLog, audit
 from ..core.columns import now
 from ..employees.models import Employee
 from ..employees.service import today
+from ..files import storage
+from ..files.models import StoredFile
 from ..identity.models import User
-from .models import OPEN_TASK_STATUSES, Project, ProjectMember, Task, TaskComment
+from .models import OPEN_TASK_STATUSES, Project, ProjectMember, Task, TaskAttachment, TaskComment
 from .service import _visible_stmt, can_manage, get_project
 
 ASSIGNEE_STATUSES = ("todo", "in_progress", "review", "done")
@@ -222,11 +226,18 @@ def calendar(db: Session, user: User, date_from: date, date_to: date, project_id
     return many_out(db, user, list(db.scalars(stmt.order_by(Task.due_date, _PRIORITY_ORDER, Task.id))))
 
 
-def delete(db: Session, user: User, t: Task, p: Project) -> None:
+def delete(db: Session, user: User, t: Task, p: Project) -> list[str]:
+    """Usuwa zadanie i jego załączniki (KB5). Zwraca klucze plików do skasowania po commit."""
     if not can_manage(user, p):
         raise HTTPException(403, "Brak uprawnień do usunięcia zadania")
     audit(db, user, "delete", "task", t.id, project_id=p.id, title=t.title)
+    files = list(db.scalars(select(StoredFile).join(TaskAttachment, TaskAttachment.file_id == StoredFile.id)
+                            .where(TaskAttachment.task_id == t.id)))
     db.delete(t)
+    db.flush()
+    for f in files:
+        db.delete(f)
+    return [f.storage_key for f in files]
 
 
 def _s(v) -> str | None:
@@ -286,5 +297,42 @@ def history(db: Session, t: Task) -> list[dict]:
     return out
 
 
+# --- załączniki (KB5) ----------------------------------------------------------------------------------------------
+
+
+def attachments(db: Session, user: User, t: Task, p: Project) -> list[dict]:
+    rows = list(db.scalars(select(TaskAttachment).where(TaskAttachment.task_id == t.id).order_by(TaskAttachment.id)))
+    names = _names(db, User, [a.uploaded_by for a in rows])
+    manage = can_manage(user, p)
+    return [{"id": a.id, **storage.file_out(a.file), "uploaded_by_name": names.get(a.uploaded_by),
+             "created_at": a.created_at, "can_delete": manage or a.uploaded_by == user.id} for a in rows]
+
+
+def add_attachment(db: Session, user: User, t: Task, upload) -> None:
+    f = storage.save(db, user, upload)
+    db.add(TaskAttachment(company_id=t.company_id, task_id=t.id, file_id=f.id, uploaded_by=user.id))
+    audit(db, user, "attach", "task", t.id, file=f.original_name)
+
+
+def get_attachment(db: Session, user: User, attachment_id: int) -> tuple[TaskAttachment, Task, Project]:
+    a = db.get(TaskAttachment, attachment_id)
+    if a is None or a.company_id != user.company_id:
+        raise HTTPException(404, "Nie znaleziono załącznika")
+    t, p = get_task(db, user, a.task_id)
+    return a, t, p
+
+
+def delete_attachment(db: Session, user: User, a: TaskAttachment, t: Task, p: Project) -> str:
+    if a.uploaded_by != user.id and not can_manage(user, p):
+        raise HTTPException(403, "Załącznik usuwa autor albo kierownik projektu")
+    f = a.file
+    audit(db, user, "detach", "task", t.id, file=f.original_name)
+    db.delete(a)
+    db.flush()
+    db.delete(f)
+    return f.storage_key
+
+
 def detail(db: Session, user: User, t: Task, p: Project) -> dict:
-    return {**task_out(db, user, t), "comments": comments(db, user, t, p), "history": history(db, t)}
+    return {**task_out(db, user, t), "comments": comments(db, user, t, p), "history": history(db, t),
+            "attachments": attachments(db, user, t, p)}

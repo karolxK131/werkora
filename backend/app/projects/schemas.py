@@ -147,6 +147,17 @@ class HistoryOut(BaseModel):
     changes: dict
 
 
+class AttachmentOut(BaseModel):
+    id: int
+    file_name: str
+    file_size: int
+    content_type: str
+    uploaded_by_name: str | None
+    created_at: datetime
+    can_delete: bool
+
+
 class TaskDetail(TaskOut):
     comments: list[CommentOut]
     history: list[HistoryOut]
+    attachments: list[AttachmentOut]

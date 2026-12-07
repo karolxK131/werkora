@@ -22,6 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..core.columns import TS, CompanyMixin, TimestampMixin, now
 from ..core.db import Base
+from ..files.models import StoredFile
 
 PROJECT_STATUSES = ("planned", "active", "on_hold", "completed", "cancelled")
 BOOKABLE_STATUSES = ("planned", "active")   # na te projekty można wpisywać czas
@@ -102,3 +103,16 @@ class TaskComment(CompanyMixin, Base):
     body: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(TS, default=now)
     edited_at: Mapped[datetime | None] = mapped_column(TS)
+
+
+class TaskAttachment(CompanyMixin, Base):
+    """Załącznik zadania (po MVP, etap 6b). Plik w magazynie (stored_files)."""
+
+    __tablename__ = "task_attachments"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    task_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("tasks.id", ondelete="CASCADE"), index=True)
+    file_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("stored_files.id", ondelete="CASCADE"))
+    uploaded_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(TS, default=now)
+
+    file: Mapped[StoredFile] = relationship()

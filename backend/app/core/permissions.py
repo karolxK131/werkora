@@ -26,6 +26,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "leave.approve": frozenset({OWNER, ADMIN, MANAGER}),
     "leave.record": frozenset({OWNER, ADMIN, ACCOUNTANT}),
     "records.confirm": frozenset({OWNER, ADMIN, ACCOUNTANT}),
+    "documents.manage": frozenset({OWNER, ADMIN, ACCOUNTANT}),   # DP1; umowy i aneksy tylko z pay.view (DP2)
     "project.manage": frozenset({OWNER, ADMIN, MANAGER}),
     "report.export": _ALL,
     "user.manage": frozenset({OWNER, ADMIN}),

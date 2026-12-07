@@ -40,7 +40,11 @@ Menu **Urlopy**.
 
 ## Zadania
 
-Menu **Moje zadania** pokazuje zadania przypisane Ci w projektach. Zmieniaj ich status (w toku, do sprawdzenia, zrobione) i dodawaj komentarze. Przełącznik **Kalendarz** pokazuje terminy w miesiącu. W projekcie jest też **Tablica**: na komputerze przeciągasz na niej swoje zadania między kolumnami. Czas pracy wpisujesz w karcie tygodniowej, nie w zadaniach.
+Menu **Moje zadania** pokazuje zadania przypisane Ci w projektach. Zmieniaj ich status (w toku, do sprawdzenia, zrobione) i dodawaj komentarze. Przełącznik **Kalendarz** pokazuje terminy w miesiącu. W projekcie jest też **Tablica**: na komputerze przeciągasz na niej swoje zadania między kolumnami. Do zadania możesz dodać plik (np. zdjęcie z budowy, protokół), przyciskiem **Dodaj plik** w karcie zadania. Czas pracy wpisujesz w karcie tygodniowej, nie w zadaniach.
+
+## Moje dokumenty
+
+W **Moje konto** widzisz swoje dokumenty z kadr (np. badania lekarskie, szkolenie BHP, uprawnienia) z datą ważności i możesz pobrać skan. Na ekranie startowym przypomnimy Ci, gdy termin badań albo szkolenia będzie się kończył.
 
 ## Ekran startowy
 

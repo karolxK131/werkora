@@ -127,4 +127,19 @@ Sprawdzają: **szef, kierownik**. Reguły w `backend/app/projects/tasks.py`.
 | KB1 | Tablica ma cztery kolumny: do zrobienia, w toku, do sprawdzenia i zrobione. Zadania anulowane nie są na tablicy (widać je na liście „Wszystkie”). | | |
 | KB2 | Przeciągać może ten, kto może zmienić status (Z4). Przeniesienie do innej kolumny to zmiana statusu i trafia do historii zadania. Sama zmiana kolejności w kolumnie nie trafia do historii. | | |
 | KB3 | Nowe zadanie i zadanie, którego status zmieniono inaczej niż przeciąganiem, trafia na koniec kolumny. | | |
+| KB5 | Załączniki zadania dodaje każdy, kto widzi projekt (jak komentarze). Usuwa autor albo kierownik projektu. Usunięcie zadania usuwa jego pliki z serwera. | | |
 | KB4 | Kalendarz pokazuje zadania z terminem (bez anulowanych) ze wszystkich projektów, które użytkownik widzi. W „Moich zadaniach” są tylko moje. Zakres jednego zapytania to najwyżej 100 dni. | | |
+
+## Dokumenty pracownika (po MVP)
+
+Sprawdzają: **szef, administrator**. Reguły w `backend/app/documents/service.py`.
+
+| Nr | Założenie | Przykład | Decyzja |
+|---|---|---|---|
+| DP1 | Dokumenty prowadzą kadry: szef, administrator i księgowość. | | |
+| DP2 | Umowy i aneksy zawierają wynagrodzenie, więc widzi je i dodaje tylko szef (D-06). Pracownik widzi wszystkie swoje dokumenty, także umowy, ale ich nie zmienia. Kierownik nie widzi dokumentów. Czy kierownik powinien widzieć przynajmniej terminy badań i BHP swojego zespołu? | | |
+| DP3 | Przypomnienie przychodzi 30 dni przed końcem ważności i po terminie. Liczy się najnowszy dokument danego rodzaju (badania, BHP) albo o tej samej nazwie (uprawnienia, certyfikaty, inne). Tylko osoby, które nadal współpracują z firmą. | badania do 19.12, nowe do 2028 → przypomnienie znika | |
+| DP4 | Wpis może nie mieć pliku (np. papierowy oryginał w teczce). Plik można dodać później. | | |
+| DP5 | Pliki: PDF, JPG, PNG, DOCX, XLSX, najwyżej 10 MB, typ sprawdzany po zawartości. | zdjęcie z telefonu JPG – tak; HEIC – nie (telefon zwykle zapisuje JPG przy wysyłce) | |
+| DP6 | Dodanie, zmiana, usunięcie i każde pobranie dokumentu zapisują się w dzienniku zdarzeń. | | |
+| DP7 | Usunięcie dokumentu usuwa plik z serwera. Zostaje w kopiach zapasowych z wcześniejszych dni (do 30 dni). | | |

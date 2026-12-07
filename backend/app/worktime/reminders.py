@@ -5,7 +5,8 @@
 - przełożony: karty wysłane i czekające na zatwierdzenie dłużej niż 2 dni; wnioski urlopowe do decyzji,
 - administrator / szef: poprzedni miesiąc niezablokowany,
 - kadry: ewidencje wygenerowane i niepotwierdzone,
-- wykonawca: swoje zadania po terminie (etap 6a).
+- wykonawca: swoje zadania po terminie (etap 6a),
+- kadry i pracownik: dokumenty po terminie ważności albo kończące się w ciągu 30 dni (po MVP, DP3).
 """
 
 from __future__ import annotations
@@ -108,8 +109,27 @@ def _tasks(db: Session, user: User) -> list[dict]:
              "message": f"Zadania po terminie: {n}"}] if n else []
 
 
+def _documents(db: Session, user: User) -> list[dict]:
+    from ..documents.service import expiring
+
+    out = []
+    if user.employee_id:
+        for d in expiring(db, user, employee_id=user.employee_id):
+            when = "po terminie" if d["validity"] == "expired" else "kończy się"
+            out.append({"kind": "document_own", "level": "error" if d["validity"] == "expired" else "warning",
+                        "link": None, "message": f"{d['title']}: ważność {when} ({d['valid_until']:%d.%m.%Y})"})
+    if allowed(user.role, "documents.manage"):
+        rows = expiring(db, user)
+        expired = sum(1 for d in rows if d["validity"] == "expired")
+        if rows:
+            msg = f"Dokumenty pracowników: po terminie {expired}, kończące się w 30 dni {len(rows) - expired}"
+            out.append({"kind": "documents_expiring", "level": "error" if expired else "warning",
+                        "link": "/dokumenty", "message": msg})
+    return out
+
+
 def reminders(db: Session, user: User) -> list[dict]:
-    out = _own(db, user) + _tasks(db, user)
+    out = _own(db, user) + _tasks(db, user) + _documents(db, user)
     if allowed(user.role, "timesheet.approve"):
         out += _approver(db, user)
     if allowed(user.role, "period.lock"):

@@ -1,5 +1,16 @@
 # Zmiany
 
+## 0.14.0 – dokumenty pracownika i załączniki zadań (po MVP, w przeglądzie)
+
+- **Dokumenty w kartotece pracownika**: umowy, aneksy, badania lekarskie, szkolenia BHP, uprawnienia (np. SEP), certyfikaty i inne, z datą wystawienia, datą ważności, uwagami i skanem (albo bez pliku). Plik można dodać lub podmienić później.
+- Kto widzi: kadry (szef, administrator, księgowość). Umowy i aneksy, w których jest wynagrodzenie, widzi tylko szef (D-06). Pracownik widzi swoje dokumenty w „Moim koncie”. Kierownik nie ma dostępu.
+- **Terminy ważności**: nowy ekran „Terminy dokumentów” (po terminie i kończące się w 30/60/90 dni albo w roku). Przypomnienia na ekranie startowym dla kadr i dla samego pracownika, 30 dni przed końcem i po terminie. Liczy się najnowszy dokument danego rodzaju, więc nowe badania „gaszą” stare.
+- **Załączniki do zadań**: w karcie zadania przycisk „Dodaj plik”. Dodaje każdy, kto widzi projekt, usuwa autor albo kierownik projektu. Usunięcie zadania usuwa też jego pliki.
+- Magazyn plików na serwerze (katalog `FILES_DIR`, w produkcji wolumin Dockera `files`), bez zewnętrznej usługi. Pliki: PDF, JPG, PNG, DOCX, XLSX do 10 MB, typ sprawdzany po zawartości.
+- Kopie: `backup.sh` archiwizuje też pliki, `restore.sh` je odtwarza, a `restore-test.sh` sprawdza ich liczbę. Proxy przyjmuje żądania do 12 MB.
+- Migracja `0010_dokumenty`. Założenia DP1–DP7 i KB5: `docs/ZALOZENIA_EWIDENCJI.md`.
+- Testy: 312 backend, 20 frontend, 10 E2E.
+
 ## 0.13.0 – Kanban i kalendarz zadań (etap 6b, w przeglądzie)
 
 - W projekcie zadania mają trzy widoki: **Lista**, **Tablica** i **Kalendarz**. W „Moich zadaniach” są lista i kalendarz.

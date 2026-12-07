@@ -66,7 +66,7 @@ Dalej w aplikacji:
 3. Pracownicy z warunkami zatrudnienia.
 4. Konta użytkowników („Utwórz konto” w kartotece pracownika).
 
-## 4. Kopie bazy
+## 4. Kopie bazy i plików
 
 ```bash
 crontab -e
@@ -75,10 +75,10 @@ crontab -e
 0 4 1 * * /srv/kadry/app/deploy/restore-test.sh >> /srv/kadry/backup.log 2>&1
 ```
 
-- `backup.sh` tworzy `pg_dump` w `/srv/kadry/backups` z uprawnieniami 600 i usuwa kopie starsze niż `BACKUP_KEEP_DAYS` (domyślnie 30 dni).
+- `backup.sh` tworzy `pg_dump` w `/srv/kadry/backups` oraz archiwum plików `kadry-files-…tar.gz` (dokumenty pracowników i załączniki zadań z woluminu `files`), oba z uprawnieniami 600. Usuwa kopie starsze niż `BACKUP_KEEP_DAYS` (domyślnie 30 dni). Archiwum plików to każdorazowo pełna kopia: przy kilkuset skanach to kilkadziesiąt MB dziennie, więc warto co jakiś czas zerknąć na wolne miejsce (`df -h`).
 - **Kopia poza serwerem**: zainstaluj `rclone` (`sudo apt install rclone`) i skonfiguruj zdalne miejsce (`rclone config`). Potem dopisz do `.env` na przykład `RCLONE_REMOTE=b2:kadry-kopie`. Od tej chwili każda kopia trafia też tam. Bez tego awaria dysku albo konta u dostawcy oznacza utratę danych.
-- `restore-test.sh` odtwarza najnowszą kopię do tymczasowej bazy, porównuje liczbę kont, pracowników i kart z produkcją, a potem tymczasową bazę usuwa. Wynik jest w `/srv/kadry/backup.log`. Warto zajrzeć tam po pierwszym miesiącu.
-- **Awaria**: `./restore.sh /srv/kadry/backups/kadry-RRRR-MM-DD_GGMMSS.dump` zastępuje bazę wybraną kopią. Skrypt pyta o potwierdzenie.
+- `restore-test.sh` odtwarza najnowszą kopię do tymczasowej bazy, porównuje liczbę kont, pracowników i kart z produkcją, sprawdza, że archiwum plików ma co najmniej tyle plików, ile jest w bazie, a potem tymczasową bazę usuwa. Wynik jest w `/srv/kadry/backup.log`. Warto zajrzeć tam po pierwszym miesiącu.
+- **Awaria**: `./restore.sh /srv/kadry/backups/kadry-RRRR-MM-DD_GGMMSS.dump` zastępuje bazę wybraną kopią, a pliki archiwum z tej samej chwili (jeśli istnieje). Skrypt pyta o potwierdzenie.
 
 Pierwszą próbę odtworzenia zrób ręcznie od razu po instalacji: `./backup.sh && ./restore-test.sh`.
 

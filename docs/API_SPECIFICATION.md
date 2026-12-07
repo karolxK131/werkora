@@ -210,7 +210,15 @@ Wiersz kosztu w odpowiedzi:
 | GET | `/reports/{report}?format=json|xlsx|csv|pdf&...` | raporty: `time-records`, `weekly-timesheets`, `overtime`, `leave`, `employee-costs`, `project-costs`, `costs-by-currency`, `costs-pln`, `tasks`, `utilization` |
 | GET | `/notifications?unread=true` | |
 | POST | `/notifications/{id}/read`, `/notifications/read-all` | |
-| GET | `/files/{uuid}` | przekierowanie 302 na podpisany URL S3 (po sprawdzeniu uprawnień do encji pliku) |
+| GET | `/files/{uuid}` | (projekt pierwotny: S3) – zrealizowane inaczej, patrz niżej |
+| GET/POST | `/employees/{id}/documents` | dokumenty pracownika (po MVP): lista / dodanie (multipart: `category, title, issued_on?, valid_until?, notes?, file?`); `documents.manage`, umowy i aneksy tylko z `pay.view` |
+| PUT/DELETE | `/documents/{id}` | zmiana danych / usunięcie z plikiem |
+| POST | `/documents/{id}/file` | dodanie lub podmiana pliku |
+| GET | `/documents/{id}/download` | pobranie (kadry albo sam pracownik), wpis w dzienniku |
+| GET | `/documents/expiring?days=30` | po terminie i kończące się (najnowszy dokument z grupy) |
+| GET | `/documents/categories`, `/me/documents` | rodzaje widoczne dla roli; dokumenty zalogowanego pracownika |
+| POST | `/tasks/{id}/attachments` | załącznik zadania (multipart `file`) |
+| GET/DELETE | `/task-attachments/{id}/download`, `/task-attachments/{id}` | pobranie / usunięcie (autor albo kierownik projektu) |
 | GET | `/audit?entity=&entity_id=` | dziennik (`settings.manage`) |
 | GET | `/health` | stan aplikacji, bazy i zgodności schematu (bez danych) |
 

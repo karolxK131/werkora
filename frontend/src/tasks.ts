@@ -34,7 +34,17 @@ export type Comment = {
   can_delete: boolean
 }
 
+export type Attachment = {
+  id: number
+  file_name: string
+  file_size: number
+  uploaded_by_name: string | null
+  created_at: string
+  can_delete: boolean
+}
+
 export type TaskDetail = Task & {
+  attachments: Attachment[]
   comments: Comment[]
   history: { ts: string; user_name: string | null; action: string; changes: Record<string, unknown> }[]
 }

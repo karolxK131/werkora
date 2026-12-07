@@ -17,6 +17,7 @@ os.environ["KADRY_NO_DOTENV"] = "1"
 os.environ["APP_ENV"] = "test"
 os.environ["FRONTEND_DIST"] = "/nonexistent"
 os.environ["NBP_FETCH"] = "0"  # bez sieci: kursy wpisujemy w testach
+os.environ["FILES_DIR"] = __import__("tempfile").mkdtemp(prefix="kadry-files-")
 
 import bcrypt  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

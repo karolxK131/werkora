@@ -1,10 +1,11 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 from sqlalchemy.orm import Session
 
 from ..core.db import get_db
 from ..core.security import require
+from ..files import storage
 from ..identity.models import User
 from . import tasks
 from .schemas import CommentIn, TaskDetail, TaskIn, TaskMoveIn, TaskOut, TaskStatusIn
@@ -75,9 +76,35 @@ def move_task(task_id: int, body: TaskMoveIn, user: User = Depends(AUTH), db: Se
 @router.delete("/tasks/{task_id}", status_code=204)
 def delete_task(task_id: int, user: User = Depends(AUTH), db: Session = Depends(get_db)):
     t, p = tasks.get_task(db, user, task_id)
-    tasks.delete(db, user, t, p)
+    keys = tasks.delete(db, user, t, p)
     db.commit()
+    for k in keys:
+        storage.discard(k)
     return Response(status_code=204)
+
+
+@router.post("/tasks/{task_id}/attachments", response_model=TaskDetail, status_code=201)
+def add_attachment(task_id: int, file: UploadFile = File(), user: User = Depends(AUTH),
+                   db: Session = Depends(get_db)):
+    t, p = tasks.get_task(db, user, task_id)
+    tasks.add_attachment(db, user, t, file)
+    db.commit()
+    return tasks.detail(db, user, t, p)
+
+
+@router.get("/task-attachments/{attachment_id}/download")
+def download_attachment(attachment_id: int, user: User = Depends(AUTH), db: Session = Depends(get_db)):
+    a, _, _ = tasks.get_attachment(db, user, attachment_id)
+    return storage.download(a.file)
+
+
+@router.delete("/task-attachments/{attachment_id}", response_model=TaskDetail)
+def delete_attachment(attachment_id: int, user: User = Depends(AUTH), db: Session = Depends(get_db)):
+    a, t, p = tasks.get_attachment(db, user, attachment_id)
+    key = tasks.delete_attachment(db, user, a, t, p)
+    db.commit()
+    storage.discard(key)
+    return tasks.detail(db, user, t, p)
 
 
 @router.post("/tasks/{task_id}/comments", response_model=TaskDetail, status_code=201)

@@ -88,6 +88,8 @@ class Settings:
     cors_origins: tuple[str, ...]
     frontend_dist: Path
     schema_check: str
+    files_dir: Path
+    max_upload_mb: int
 
     @property
     def is_production(self) -> bool:
@@ -130,6 +132,8 @@ def load_settings() -> Settings:
         session_hours=_int("SESSION_HOURS", 12, 1, 168),
         cors_origins=origins,
         frontend_dist=Path(os.environ.get("FRONTEND_DIST") or BACKEND_DIR.parent / "frontend" / "dist"),
+        files_dir=Path(os.environ.get("FILES_DIR") or BACKEND_DIR / "var" / "files"),
+        max_upload_mb=_int("MAX_UPLOAD_MB", 10, 1, 50),
         schema_check=_choice("SCHEMA_CHECK", "strict" if env == "production" else "warn", ("strict", "warn", "off")),
     )
 

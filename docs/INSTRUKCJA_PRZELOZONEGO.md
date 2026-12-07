@@ -39,6 +39,12 @@ Menu **Miesiąc i ewidencja**, wybierz miesiąc strzałkami.
 - **Pracownicy**: kartoteka, warunki zatrudnienia z historią (zmianę wpisuje się jako nowy okres „obowiązuje od”, z powodem), a u szefa również wynagrodzenie.
 - **Użytkownicy**: konto do logowania dla pracownika. Hasło tymczasowe przekaż osobiście. Przy pierwszym logowaniu pracownik ustawi własne. Zapomniane hasło administrator zmienia tutaj (menu przy koncie → **Nowe hasło startowe**).
 
+## Dokumenty pracowników (kadry)
+
+- W kartotece pracownika sekcja **Dokumenty** → **Dodaj dokument**: rodzaj, nazwa, daty wystawienia i ważności, skan (PDF albo zdjęcie, do 10 MB). Skan można dodać później.
+- Umowy i aneksy dodaje i widzi tylko szef, bo zawierają wynagrodzenie.
+- Menu **Terminy dokumentów**: badania, szkolenia BHP i uprawnienia po terminie albo kończące się. Gdy pracownik zrobi nowe badania, dodaj je jako nowy dokument. Stare zostają w historii, ale znikają z listy terminów.
+
 ## Szef
 
 - **Start**: pulpit z nieobecnymi, kartami do zatwierdzenia, nadgodzinami, projektami blisko budżetu i kosztami pracy.

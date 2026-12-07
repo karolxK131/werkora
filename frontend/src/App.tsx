@@ -22,6 +22,7 @@ import {
   IconClockHour4,
   IconCoin,
   IconHome,
+  IconFileCertificate,
   IconId,
   IconListCheck,
   IconLogout,
@@ -57,6 +58,7 @@ const Projects = lazy(() => import('./pages/Projects'))
 const MyTasks = lazy(() => import('./pages/Tasks'))
 const Costs = lazy(() => import('./pages/Costs'))
 const Month = lazy(() => import('./pages/Month'))
+const DocumentsExpiring = lazy(() => import('./components/Documents'))
 const RecordView = lazy(() => import('./pages/Month').then((m) => ({ default: m.RecordView })))
 const ProjectDetail = lazy(() => import('./pages/Projects').then((m) => ({ default: m.ProjectDetail })))
 
@@ -73,6 +75,7 @@ const NAV: NavItem[] = [
   { to: '/miesiac', label: 'Miesiąc i ewidencja', icon: IconCalendarStats, perm: 'records.confirm' },
   { to: '/koszty', label: 'Koszty pracy', icon: IconCoin, perm: 'cost.view' },
   { to: '/pracownicy', label: 'Pracownicy', icon: IconId },
+  { to: '/dokumenty', label: 'Terminy dokumentów', icon: IconFileCertificate, perm: 'documents.manage' },
   { to: '/organizacja', label: 'Organizacja', icon: IconSitemap, perm: 'employee.manage' },
   { to: '/uzytkownicy', label: 'Użytkownicy', icon: IconUsers, perm: 'user.manage' },
   { to: '/ustawienia', label: 'Ustawienia firmy', icon: IconSettings, perm: 'settings.manage' },
@@ -167,6 +170,7 @@ function Shell() {
           {can(me, 'records.confirm') && <Route path="/miesiac/:month" element={<Month />} />}
           {can(me, 'records.confirm') && <Route path="/ewidencja/:id" element={<RecordView />} />}
           {can(me, 'cost.view') && <Route path="/koszty" element={<Costs />} />}
+          {can(me, 'documents.manage') && <Route path="/dokumenty" element={<DocumentsExpiring />} />}
           {can(me, 'cost.view') && <Route path="/koszty/:month" element={<Costs />} />}
           <Route path="/pracownicy" element={<Employees />} />
           <Route path="/pracownicy/:id" element={<EmployeeDetail />} />
