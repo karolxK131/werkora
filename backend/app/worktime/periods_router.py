@@ -10,18 +10,21 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from ..core.audit import audit
 from ..core.db import get_db
 from ..core.security import require
 from ..employees.models import Employee
 from ..identity.models import User
 from ..org.models import Company
-from . import export, periods, reminders
+from . import export, payroll, periods, reminders
 from .service import own_employee
 
 router = APIRouter(prefix="/api/v1", tags=["miesiąc i ewidencja"])
 MonthPath = str
 FormatQ = Query(default="pdf", pattern="^(pdf|xlsx)$")
-MEDIA = {"pdf": "application/pdf", "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+MEDIA = {"pdf": "application/pdf", "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+         "csv": "text/csv; charset=utf-8"}
+PayrollFormatQ = Query(default="xlsx", pattern="^(xlsx|csv)$")
 
 
 class UnlockIn(BaseModel):
@@ -123,6 +126,20 @@ def month_export(month: MonthPath, user: User = Depends(require("records.confirm
     company = db.get(Company, user.company_id).name
     return _file(export.month_xlsx(items, periods.month_key(m), company), "xlsx",
                  f"ewidencja_{periods.month_key(m)}_zestawienie")
+
+
+@router.get("/periods/{month}/payroll-export")
+def payroll_export(month: MonthPath, format: str = PayrollFormatQ, user: User = Depends(require("records.confirm")),
+                   db: Session = Depends(get_db)):
+    """Zestawienie do płac (XLSX/CSV): godziny, nadgodziny, nieobecności wg rodzaju; stawki tylko dla szefa."""
+    m = periods.parse_month(month)
+    data = payroll.build(db, user, m)
+    company = db.get(Company, user.company_id).name
+    content = payroll.xlsx(data, company) if format == "xlsx" else payroll.csv_bytes(data)
+    audit(db, user, "payroll.export", "period", None, month=data["month"], format=format,
+          with_pay=data["with_pay"], employees=data["employees"])
+    db.commit()
+    return _file(content, format, f"place_{data['month']}")
 
 
 # ---------------- ewidencja ----------------

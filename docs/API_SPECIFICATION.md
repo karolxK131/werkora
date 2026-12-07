@@ -135,6 +135,7 @@ Odpowiedź zawiera wyliczone `worked_minutes`, `night_minutes`, `unallocated_min
 | GET | `/periods/{yyyy-mm}/status` | stan miesiąca: karty wg statusu, brakujące, ostrzeżenia, gotowość do blokady |
 | POST | `/periods/{yyyy-mm}/lock` | `period.lock`; 409 gdy są karty niezatwierdzone (lista) |
 | POST | `/periods/{yyyy-mm}/unlock` | `period.lock`, `{reason}` |
+| GET | `/periods/{yyyy-mm}/payroll-export?format=xlsx\|csv` | `records.confirm`; zestawienie do płac (godziny, nadgodziny, nieobecności wg rodzaju); kolumny wynagrodzenia tylko z `pay.view` (szef); wpis w dzienniku |
 | POST | `/time-records/generate` | `{month, employee_ids?}` – generuje rewizję ewidencji |
 | GET | `/time-records?month=&employee_id=` | lista (zakres) |
 | GET | `/time-records/{id}` | szczegóły dzienne + podsumowanie |

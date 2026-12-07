@@ -104,3 +104,16 @@ Sprawdza: **szef**. Liczenie w `backend/app/dashboard/service.py`. Pulpit widzą
 | PU1 | Nadgodziny miesiąca bierzemy z ewidencji, gdy miesiąc jest zablokowany. W otwartym miesiącu to szacunek z zatwierdzonych kart (te same reguły E1–E7). | | |
 | PU2 | „Blisko budżetu” to projekty, które mają ≥ 80% budżetu godzin. Liczą się godziny ze wszystkich kart, także niezatwierdzonych. | 330 h z 400 h → 83%, na pulpicie | |
 | PU3 | Pulpit nie pobiera kursów z NBP, żeby ekran startowy się nie zawieszał. Przy braku kursu pokazuje ostrzeżenie, a kurs pobiera się w raporcie kosztów. | | |
+
+## Eksport do płac (po MVP)
+
+Sprawdzają: **szef, księgowość / biuro rachunkowe**. Kod w `backend/app/worktime/payroll.py`. Pobierają szef, administrator i księgowość, kwoty wynagrodzeń widzi tylko szef (D-06).
+
+| Nr | Założenie | Przykład | Decyzja |
+|---|---|---|---|
+| PL1 | Jeden wiersz na pracownika, który ma ewidencję w miesiącu. Liczby są te same co w ewidencji (PDF/XLSX). Ewidencje powstają przy blokadzie miesiąca, więc w otwartym miesiącu plik jest pusty. | | |
+| PL2 | Każdy rodzaj nieobecności, który wystąpił w miesiącu, ma dwie kolumny: dni i godziny. | L4 26–27.10 → „Choroba (L4) [dni]” = 2, „[h]” = 16 | |
+| PL3 | Wynagrodzenie to składnik podstawowy ważny na koniec miesiąca (przy zmianie w trakcie miesiąca: późniejszy). Dodatki i premie nie wchodzą do zestawienia. | | |
+| PL4 | Plik da się pobrać także przed blokadą i potwierdzeniem, ale wtedy ma na górze ostrzeżenie. | | |
+| PL5 | Godziny dziesiętne z dwoma miejscami po przecinku (7 h 30 min = 7,50). CSV: średnik, przecinek dziesiętny, UTF-8 z BOM. Czy biuro potrzebuje innego układu (np. import do konkretnego programu płacowego)? | | |
+| PL6 | Każde pobranie jest w dzienniku zdarzeń (kto, kiedy, miesiąc, czy z kwotami). | | |

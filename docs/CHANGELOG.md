@@ -1,5 +1,14 @@
 # Zmiany
 
+## 0.12.0 – eksport do płac (po MVP, w przeglądzie)
+
+- Zestawienie miesięczne dla biura rachunkowego: ekran „Miesiąc i ewidencja” → przycisk „Do płac” (XLSX albo CSV), trasa `GET /api/v1/periods/{miesiąc}/payroll-export?format=xlsx|csv`.
+- Jeden wiersz na pracownika: nr ewidencyjny, nazwisko, imię, forma umowy, etat, dni pracy, norma, godziny przepracowane, nadgodziny 50% i 100%, noc, niedziele, święta, a także każdy rodzaj nieobecności osobno w dniach i godzinach (np. urlop wypoczynkowy, L4).
+- Godziny jako liczby dziesiętne (7,50), żeby dało się je przepisać lub zaimportować do programu płacowego. CSV ma średniki, przecinek dziesiętny i UTF-8 z BOM, więc otwiera się poprawnie w polskim Excelu.
+- Wynagrodzenie zasadnicze, rodzaj stawki i waluta pojawiają się tylko w pliku pobranym przez szefa (D-06). Administrator i księgowość dostają plik bez kwot.
+- Gdy miesiąc nie jest zablokowany albo ewidencje są niepotwierdzone, plik ma na górze czerwoną uwagę. Każde pobranie jest zapisywane w dzienniku zdarzeń.
+- Założenia PL1–PL6 do sprawdzenia: `docs/ZALOZENIA_EWIDENCJI.md`.
+
 ## 0.11.0 – etap 9b: wdrożenie na VPS (w przeglądzie)
 
 - `deploy/`: docker compose na produkcję. Caddy daje HTTPS z automatycznym certyfikatem i limitem rozmiaru żądań, aplikacja przekazuje prawdziwe IP klienta, a PostgreSQL nie ma portu na zewnątrz.
