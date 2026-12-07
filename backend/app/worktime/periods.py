@@ -166,9 +166,13 @@ def status(db: Session, user: User, m: date) -> dict:
     blocking = [] if lock else blockers(db, cid, m)
     counts["missing"] = sum(1 for b in blocking if b["status"] is None)
     past = R.month_end(m) < today()
+    from ..costs import service as costs
+
+    missing_rates = [] if lock or not past else costs.missing_rates(db, cid, m)
     return {
         "month": month_key(m), "locked": lock is not None, "past": past,
-        "can_lock": lock is None and past and not blocking,
+        "can_lock": lock is None and past and not blocking and not missing_rates,
+        "missing_rates": missing_rates,
         "lock": {"locked_at": lock.locked_at, "locked_by": names.get(lock.locked_by)} if lock else None,
         "history": [{"locked_at": x.locked_at, "locked_by": names.get(x.locked_by), "unlocked_at": x.unlocked_at,
                      "unlocked_by": names.get(x.unlocked_by), "unlock_reason": x.unlock_reason} for x in history],
@@ -200,12 +204,15 @@ def lock(db: Session, user: User, m: date) -> dict:
             ts.status = "locked"
             ts.version += 1
             _revise(db, ts, user, "lock", "approved", f"blokada miesiąca {month_key(m)}")
+    from ..costs import service as costs  # koszty: zamrożenie z kursem (C-05); brak kursu = 409 (C-07)
+
+    frozen = costs.freeze(db, user, m)
     generated = 0
     terms = _terms_in(db, cid, m, R.month_end(m))
     for emp_id in terms:
         generate(db, user, db.get(Employee, emp_id), m)
         generated += 1
-    audit(db, user, "lock", "period", None, month=month_key(m), records=generated)
+    audit(db, user, "lock", "period", None, month=month_key(m), records=generated, cost_rows=frozen)
     return {"locked": True, "records": generated}
 
 
@@ -227,6 +234,9 @@ def unlock(db: Session, user: User, m: date, reason: str) -> dict:
             ts.status = "approved"
             ts.version += 1
             _revise(db, ts, user, "unlock", "locked", reason)
+    from ..costs import service as costs
+
+    costs.unfreeze(db, user, m, reason)
     superseded = 0
     for r, _ in current_records(db, cid, m):
         r.status = "superseded"

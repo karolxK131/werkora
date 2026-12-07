@@ -17,6 +17,7 @@ System zarządzania pracownikami, ewidencją czasu pracy, urlopami, projektami i
 | 4b | Czas pracy przypisany do projektów | w przeglądzie |
 | 4c | Blokada miesiąca, miesięczna ewidencja (PDF/XLSX), przypomnienia | w przeglądzie |
 | 5 | Urlopy i nieobecności | w przeglądzie |
+| 7 | Wielowalutowość i koszty pracy | w przeglądzie |
 
 ## Development
 

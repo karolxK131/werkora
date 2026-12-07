@@ -1,5 +1,15 @@
 # Zmiany
 
+## 0.7.0 – etap 7: waluty i koszty pracy (w przeglądzie)
+
+- Kursy walut: średnie kursy NBP (tabele A i B) pobierane na żądanie oraz kursy ręczne firmy. Lista kursów, pobieranie z NBP za wybrany okres (do roku) i wpis ręczny w nowej stronie „Koszty pracy”.
+- Koszty pracy za miesiąc z zatwierdzonych kart i warunków zatrudnienia: stawka godzinowa, dzienna, pensja miesięczna (koszt godziny od pracodawcy albo domyślny), składniki stałe i jednorazowe.
+- Raport kosztów (tylko szef): według pracowników, projektów i szczegółowo, w walucie umowy i w PLN, z kosztem pracodawcy i kursem użytym do przeliczenia. Eksport XLSX.
+- Przy blokadzie miesiąca koszty są zamrażane razem z kursem. Brak kursu blokuje zamknięcie miesiąca (widać to na stronie „Miesiąc i ewidencja”). Odblokowanie oznacza zamrożone koszty jako nieaktualne.
+- Bieżący miesiąc i miesiące niezablokowane pokazujemy jako szacunek.
+- Założenia K1–K9 do sprawdzenia przez szefa: `docs/ZALOZENIA_EWIDENCJI.md`.
+- Testy: 256 backend, 17 frontend.
+
 ## 0.6.0 – etap 4c: blokada miesiąca, miesięczna ewidencja, przypomnienia (w przeglądzie)
 
 - Strona „Miesiąc i ewidencja” (szef, administrator, księgowość):

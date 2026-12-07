@@ -1,7 +1,8 @@
 """Rejestr wszystkich modeli (Alembic, testy). Każdy nowy moduł dopisuje tu swój import."""
 
 from .core.audit import AuditLog  # noqa: F401
-from .currency.models import Currency  # noqa: F401
+from .costs.models import LaborCost  # noqa: F401
+from .currency.models import Currency, ExchangeRate  # noqa: F401
 from .employees.models import Employee, EmploymentTerms  # noqa: F401
 from .identity.models import LoginAttempt, User, UserSession  # noqa: F401
 from .leave.models import LeaveEntitlement, LeaveRequest, LeaveRequestDay, LeaveType  # noqa: F401

@@ -16,6 +16,7 @@ os.environ["SECRET_KEY"] = "test-secret-key-for-pytest-only-0123456789"
 os.environ["KADRY_NO_DOTENV"] = "1"
 os.environ["APP_ENV"] = "test"
 os.environ["FRONTEND_DIST"] = "/nonexistent"
+os.environ["NBP_FETCH"] = "0"  # bez sieci: kursy wpisujemy w testach
 
 import bcrypt  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
