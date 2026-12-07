@@ -2,7 +2,8 @@
 
 DP1  Dokumenty prowadzą kadry: szef, administrator, księgowość (uprawnienie documents.manage).
 DP2  Umowy i aneksy zawierają wynagrodzenie, więc widzi je i dodaje tylko szef (D-06). Pracownik widzi
-     wszystkie swoje dokumenty (także umowy), bez możliwości zmian. Kierownik nie widzi dokumentów.
+     wszystkie swoje dokumenty (także umowy), bez możliwości zmian. Kierownik (decyzja Karola 2026-12-07)
+     widzi tylko terminy badań lekarskich i szkoleń BHP swojego zespołu – bez plików i bez kartoteki dokumentów.
 DP3  Termin ważności: przypomnienie 30 dni przed końcem i po terminie, liczone z najnowszego dokumentu
      danego rodzaju (badania, BHP) albo o tym samym tytule (uprawnienia, certyfikaty, inne); tylko dla
      osób, które nadal współpracują z firmą.
@@ -23,13 +24,14 @@ from sqlalchemy.orm import Session
 from ..core.audit import audit
 from ..core.permissions import allowed
 from ..employees.models import Employee
-from ..employees.service import today
+from ..employees.service import employee_scope, today
 from ..files import storage
 from ..identity.models import User
 from .models import CATEGORIES, CONFIDENTIAL, EmployeeDocument
 
 WARN_DAYS = 30
 BY_CATEGORY = ("medical", "bhp")          # DP3: grupowanie po rodzaju; pozostałe po tytule
+MANAGER_CATEGORIES = ("medical", "bhp")   # DP2: co z terminów widzi kierownik
 
 
 def can_manage(user: User) -> bool:
@@ -187,9 +189,18 @@ def expiring(db: Session, user: User, days: int = WARN_DAYS, employee_id: int | 
                    Employee.archived_at.is_(None)))
     if employee_id is not None:
         stmt = stmt.where(EmployeeDocument.employee_id == employee_id)
-    else:
+    elif can_manage(user):
         stmt = _visible(user, stmt)
+    else:                                   # kierownik: zespół, tylko badania i BHP (DP2)
+        scope = employee_scope(db, user) or set()
+        scope.discard(user.employee_id)
+        stmt = stmt.where(EmployeeDocument.employee_id.in_(scope or {-1}),
+                          EmployeeDocument.category.in_(MANAGER_CATEGORIES))
     rows = _current(list(db.execute(stmt).all()))
     limit = d + timedelta(days=days)
     hits = sorted(((doc, e) for doc, e in rows if doc.valid_until <= limit), key=lambda r: r[0].valid_until)
-    return [out(doc, user, d, e.full_name) for doc, e in hits]
+    rows = [out(doc, user, d, e.full_name) for doc, e in hits]
+    if employee_id is None and not can_manage(user):
+        for r in rows:                      # kierownik nie dostaje danych pliku ani uwag
+            r.update(notes=None, has_file=False, file_name=None, file_size=None, content_type=None, can_edit=False)
+    return rows

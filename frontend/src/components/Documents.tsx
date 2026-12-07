@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, fmtDate, notifyError, notifyOk } from '../api'
+import { can, useMe } from '../useMe'
 
 export type EmployeeDocument = {
   id: number
@@ -197,6 +198,7 @@ export function MyDocuments() {
 
 /** Strona „Terminy dokumentów”: po terminie i kończące się w wybranym okresie. */
 export default function DocumentsExpiring() {
+  const { data: me } = useMe()
   const [days, setDays] = useState('60')
   const q = useQuery({ queryKey: ['documents', 'expiring', days], queryFn: () => api<EmployeeDocument[]>(`/documents/expiring?days=${days}`) })
   return (
@@ -208,8 +210,9 @@ export default function DocumentsExpiring() {
                   { value: '90', label: 'najbliższe 90 dni' }, { value: '365', label: 'najbliższy rok' }]} />
       </Group>
       <Text size="sm" c="dimmed">
-        Badania lekarskie, szkolenia BHP i uprawnienia po terminie albo kończące się w wybranym okresie. Liczy się najnowszy dokument danego
-        rodzaju, więc po dodaniu nowych badań stare znikają z listy. Dokumenty dodaje się w kartotece pracownika.
+        {can(me, 'documents.manage')
+          ? 'Badania lekarskie, szkolenia BHP i uprawnienia po terminie albo kończące się w wybranym okresie. Liczy się najnowszy dokument danego rodzaju, więc po dodaniu nowych badań stare znikają z listy. Dokumenty dodaje się w kartotece pracownika.'
+          : 'Badania lekarskie i szkolenia BHP Twojego zespołu po terminie albo kończące się w wybranym okresie. Nowe badania dopisują kadry.'}
       </Text>
       {q.isLoading && <Loader />}
       {q.data?.length === 0 && <Text c="dimmed">Nic nie wymaga uwagi.</Text>}

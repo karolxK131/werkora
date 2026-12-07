@@ -91,6 +91,25 @@ def test_manager_and_others_have_no_access(client, s):
     assert _add(client, s, h=s["e"]).status_code == 403
 
 
+def test_manager_sees_team_medical_and_bhp_deadlines_only(client, s):
+    soon = (date.today() + timedelta(days=7)).isoformat()
+    _add(client, s, title="Badania okresowe", valid_until=soon)
+    _add(client, s, category="bhp", title="BHP", file=None, valid_until=soon)
+    _add(client, s, category="qualification", title="SEP E", valid_until=soon)
+    rows = client.get("/api/v1/documents/expiring", headers=s["m"]).json()
+    assert sorted(x["title"] for x in rows) == ["BHP", "Badania okresowe"]
+    assert all(not x["has_file"] and x["file_name"] is None and not x["can_edit"] for x in rows)
+    rem = [r for r in client.get("/api/v1/me/reminders", headers=s["m"]).json() if r["kind"] == "documents_expiring"]
+    assert rem and rem[0]["message"].startswith("Badania i BHP zespołu: po terminie 0, kończące się w 30 dni 2")
+    # kierownik spoza zespołu nie widzi nic
+    other = client.post("/api/v1/employees", headers=s["o"], json={
+        "first_name": "Ewa", "last_name": "Inna", "cooperation_start": str(START),
+        "terms": {"valid_from": str(START), "contract_type": "UOP"}}).json()["id"]
+    client.post(f"/api/v1/employees/{other}/documents", headers=s["a"],
+                data={"category": "medical", "title": "Badania Ewy", "valid_until": soon})
+    assert "Badania Ewy" not in [x["title"] for x in client.get("/api/v1/documents/expiring", headers=s["m"]).json()]
+
+
 def test_update_and_delete_removes_file(client, s):
     d = _add(client, s).json()
     r = client.put(f"/api/v1/documents/{d['id']}", headers=s["a"], json={

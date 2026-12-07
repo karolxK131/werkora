@@ -137,7 +137,7 @@ Sprawdzają: **szef, administrator**. Reguły w `backend/app/documents/service.p
 | Nr | Założenie | Przykład | Decyzja |
 |---|---|---|---|
 | DP1 | Dokumenty prowadzą kadry: szef, administrator i księgowość. | | |
-| DP2 | Umowy i aneksy zawierają wynagrodzenie, więc widzi je i dodaje tylko szef (D-06). Pracownik widzi wszystkie swoje dokumenty, także umowy, ale ich nie zmienia. Kierownik nie widzi dokumentów. Czy kierownik powinien widzieć przynajmniej terminy badań i BHP swojego zespołu? | | |
+| DP2 | Umowy i aneksy zawierają wynagrodzenie, więc widzi je i dodaje tylko szef (D-06). Pracownik widzi wszystkie swoje dokumenty, także umowy, ale ich nie zmienia. Kierownik widzi tylko terminy badań lekarskich i szkoleń BHP swojego zespołu (ekran „Terminy dokumentów” i przypomnienie), bez plików i bez listy dokumentów w kartotece. | | Karol 2026-12-07: kierownik widzi terminy badań i BHP zespołu |
 | DP3 | Przypomnienie przychodzi 30 dni przed końcem ważności i po terminie. Liczy się najnowszy dokument danego rodzaju (badania, BHP) albo o tej samej nazwie (uprawnienia, certyfikaty, inne). Tylko osoby, które nadal współpracują z firmą. | badania do 19.12, nowe do 2028 → przypomnienie znika | |
 | DP4 | Wpis może nie mieć pliku (np. papierowy oryginał w teczce). Plik można dodać później. | | |
 | DP5 | Pliki: PDF, JPG, PNG, DOCX, XLSX, najwyżej 10 MB, typ sprawdzany po zawartości. | zdjęcie z telefonu JPG – tak; HEIC – nie (telefon zwykle zapisuje JPG przy wysyłce) | |

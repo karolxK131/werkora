@@ -118,11 +118,12 @@ def _documents(db: Session, user: User) -> list[dict]:
             when = "po terminie" if d["validity"] == "expired" else "kończy się"
             out.append({"kind": "document_own", "level": "error" if d["validity"] == "expired" else "warning",
                         "link": None, "message": f"{d['title']}: ważność {when} ({d['valid_until']:%d.%m.%Y})"})
-    if allowed(user.role, "documents.manage"):
+    if allowed(user.role, "documents.deadlines"):
         rows = expiring(db, user)
         expired = sum(1 for d in rows if d["validity"] == "expired")
         if rows:
-            msg = f"Dokumenty pracowników: po terminie {expired}, kończące się w 30 dni {len(rows) - expired}"
+            what = "Dokumenty pracowników" if allowed(user.role, "documents.manage") else "Badania i BHP zespołu"
+            msg = f"{what}: po terminie {expired}, kończące się w 30 dni {len(rows) - expired}"
             out.append({"kind": "documents_expiring", "level": "error" if expired else "warning",
                         "link": "/dokumenty", "message": msg})
     return out

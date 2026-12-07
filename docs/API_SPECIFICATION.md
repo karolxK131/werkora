@@ -215,7 +215,7 @@ Wiersz kosztu w odpowiedzi:
 | PUT/DELETE | `/documents/{id}` | zmiana danych / usunięcie z plikiem |
 | POST | `/documents/{id}/file` | dodanie lub podmiana pliku |
 | GET | `/documents/{id}/download` | pobranie (kadry albo sam pracownik), wpis w dzienniku |
-| GET | `/documents/expiring?days=30` | po terminie i kończące się (najnowszy dokument z grupy) |
+| GET | `/documents/expiring?days=30` | po terminie i kończące się (najnowszy dokument z grupy); `documents.deadlines` – kierownik tylko badania i BHP zespołu, bez danych pliku |
 | GET | `/documents/categories`, `/me/documents` | rodzaje widoczne dla roli; dokumenty zalogowanego pracownika |
 | POST | `/tasks/{id}/attachments` | załącznik zadania (multipart `file`) |
 | GET/DELETE | `/task-attachments/{id}/download`, `/task-attachments/{id}` | pobranie / usunięcie (autor albo kierownik projektu) |

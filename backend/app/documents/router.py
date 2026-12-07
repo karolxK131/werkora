@@ -136,8 +136,8 @@ def download(doc_id: int, user: User = Depends(AUTH), db: Session = Depends(get_
 
 @router.get("/documents/expiring", response_model=list[DocumentOut])
 def expiring(days: int = Query(default=service.WARN_DAYS, ge=0, le=365),
-             user: User = Depends(require("documents.manage")), db: Session = Depends(get_db)):
-    """Terminy ważności: po terminie i kończące się w ciągu `days` dni (DP3)."""
+             user: User = Depends(require("documents.deadlines")), db: Session = Depends(get_db)):
+    """Terminy ważności: po terminie i kończące się w ciągu `days` dni (DP3); kierownik – badania i BHP zespołu."""
     return service.expiring(db, user, days)
 
 
