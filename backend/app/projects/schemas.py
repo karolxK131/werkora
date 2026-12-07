@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -65,3 +65,82 @@ class BookableProject(BaseModel):
     id: int
     number: str | None
     name: str
+
+
+TaskStatus = "^(todo|in_progress|review|done|cancelled)$"
+
+
+class TaskIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=5000)
+    due_date: date | None = None
+    priority: str = Field(default="normal", pattern="^(low|normal|high|urgent)$")
+    status: str = Field(default="todo", pattern=TaskStatus)
+    assignee_employee_id: int | None = None
+
+    @model_validator(mode="after")
+    def _clean(self):
+        self.title = self.title.strip()
+        if not self.title:
+            raise ValueError("Podaj tytuł zadania")
+        self.description = (self.description or "").strip() or None
+        return self
+
+
+class TaskStatusIn(BaseModel):
+    status: str = Field(pattern=TaskStatus)
+
+
+class CommentIn(BaseModel):
+    body: str = Field(min_length=1, max_length=5000)
+
+    @model_validator(mode="after")
+    def _clean(self):
+        self.body = self.body.strip()
+        if not self.body:
+            raise ValueError("Komentarz jest pusty")
+        return self
+
+
+class TaskOut(BaseModel):
+    id: int
+    project_id: int
+    project_name: str
+    project_number: str | None
+    title: str
+    description: str | None
+    due_date: date | None
+    priority: str
+    status: str
+    assignee_employee_id: int | None
+    assignee_name: str | None
+    created_by_name: str | None
+    created_at: datetime
+    completed_at: datetime | None
+    comments_count: int
+    overdue: bool
+    can_edit: bool
+    can_change_status: bool
+
+
+class CommentOut(BaseModel):
+    id: int
+    author_user_id: int
+    author_name: str | None
+    body: str
+    created_at: datetime
+    edited_at: datetime | None
+    can_edit: bool
+    can_delete: bool
+
+
+class HistoryOut(BaseModel):
+    ts: datetime
+    user_name: str | None
+    action: str
+    changes: dict
+
+
+class TaskDetail(TaskOut):
+    comments: list[CommentOut]
+    history: list[HistoryOut]

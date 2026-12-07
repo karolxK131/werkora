@@ -4,7 +4,8 @@
 - pracownik: karta za zakończony tydzień (ostatnie 4) niewysłana albo zwrócona do poprawy,
 - przełożony: karty wysłane i czekające na zatwierdzenie dłużej niż 2 dni; wnioski urlopowe do decyzji,
 - administrator / szef: poprzedni miesiąc niezablokowany,
-- kadry: ewidencje wygenerowane i niepotwierdzone.
+- kadry: ewidencje wygenerowane i niepotwierdzone,
+- wykonawca: swoje zadania po terminie (etap 6a).
 """
 
 from __future__ import annotations
@@ -99,8 +100,16 @@ def _records(db: Session, user: User) -> list[dict]:
              "message": f"Ewidencje za {m:%m.%Y} do potwierdzenia: {n}"} for m, n in rows]
 
 
+def _tasks(db: Session, user: User) -> list[dict]:
+    from ..projects.tasks import overdue_count
+
+    n = overdue_count(db, user)
+    return [{"kind": "tasks_overdue", "level": "warning", "link": "/moje-zadania",
+             "message": f"Zadania po terminie: {n}"}] if n else []
+
+
 def reminders(db: Session, user: User) -> list[dict]:
-    out = _own(db, user)
+    out = _own(db, user) + _tasks(db, user)
     if allowed(user.role, "timesheet.approve"):
         out += _approver(db, user)
     if allowed(user.role, "period.lock"):

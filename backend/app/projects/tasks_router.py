@@ -1,0 +1,86 @@
+from fastapi import APIRouter, Depends, Query, Response
+from sqlalchemy.orm import Session
+
+from ..core.db import get_db
+from ..core.security import require
+from ..identity.models import User
+from . import tasks
+from .schemas import CommentIn, TaskDetail, TaskIn, TaskOut, TaskStatusIn
+from .service import get_project
+
+router = APIRouter(prefix="/api/v1", tags=["zadania"])
+AUTH = require("authenticated")
+
+
+@router.get("/me/tasks", response_model=list[TaskOut])
+def my_tasks(include_done: bool = False, user: User = Depends(AUTH), db: Session = Depends(get_db)):
+    """Zadania, których jestem wykonawcą – domyślnie tylko otwarte."""
+    return tasks.my_tasks(db, user, include_done)
+
+
+@router.get("/projects/{project_id}/tasks", response_model=list[TaskOut])
+def project_tasks(project_id: int,
+                  status: str | None = Query(default=None, pattern="^(open|todo|in_progress|review|done|cancelled)$"),
+                  assignee: int | None = None, user: User = Depends(AUTH), db: Session = Depends(get_db)):
+    return tasks.list_for_project(db, user, get_project(db, user, project_id), status, assignee)
+
+
+@router.post("/projects/{project_id}/tasks", response_model=TaskDetail, status_code=201)
+def create_task(project_id: int, body: TaskIn, user: User = Depends(AUTH), db: Session = Depends(get_db)):
+    p = get_project(db, user, project_id)
+    t = tasks.create(db, user, p, body.model_dump())
+    db.commit()
+    return tasks.detail(db, user, t, p)
+
+
+@router.get("/tasks/{task_id}", response_model=TaskDetail)
+def get_task(task_id: int, user: User = Depends(AUTH), db: Session = Depends(get_db)):
+    return tasks.detail(db, user, *tasks.get_task(db, user, task_id))
+
+
+@router.put("/tasks/{task_id}", response_model=TaskDetail)
+def update_task(task_id: int, body: TaskIn, user: User = Depends(AUTH), db: Session = Depends(get_db)):
+    t, p = tasks.get_task(db, user, task_id)
+    tasks.update(db, user, t, p, body.model_dump())
+    db.commit()
+    return tasks.detail(db, user, t, p)
+
+
+@router.post("/tasks/{task_id}/status", response_model=TaskDetail)
+def task_status(task_id: int, body: TaskStatusIn, user: User = Depends(AUTH), db: Session = Depends(get_db)):
+    t, p = tasks.get_task(db, user, task_id)
+    tasks.change_status(db, user, t, p, body.status)
+    db.commit()
+    return tasks.detail(db, user, t, p)
+
+
+@router.delete("/tasks/{task_id}", status_code=204)
+def delete_task(task_id: int, user: User = Depends(AUTH), db: Session = Depends(get_db)):
+    t, p = tasks.get_task(db, user, task_id)
+    tasks.delete(db, user, t, p)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/tasks/{task_id}/comments", response_model=TaskDetail, status_code=201)
+def add_comment(task_id: int, body: CommentIn, user: User = Depends(AUTH), db: Session = Depends(get_db)):
+    t, p = tasks.get_task(db, user, task_id)
+    tasks.add_comment(db, user, t, body.body)
+    db.commit()
+    return tasks.detail(db, user, t, p)
+
+
+@router.put("/task-comments/{comment_id}", response_model=TaskDetail)
+def edit_comment(comment_id: int, body: CommentIn, user: User = Depends(AUTH), db: Session = Depends(get_db)):
+    c, t, p = tasks.get_comment(db, user, comment_id)
+    tasks.edit_comment(user, c, body.body)
+    db.commit()
+    return tasks.detail(db, user, t, p)
+
+
+@router.delete("/task-comments/{comment_id}", response_model=TaskDetail)
+def delete_comment(comment_id: int, user: User = Depends(AUTH), db: Session = Depends(get_db)):
+    c, t, p = tasks.get_comment(db, user, comment_id)
+    tasks.delete_comment(db, user, c, p)
+    db.commit()
+    return tasks.detail(db, user, t, p)

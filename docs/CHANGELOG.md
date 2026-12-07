@@ -1,5 +1,15 @@
 # Zmiany
 
+## 0.8.0 – etap 6a: zadania w projektach (w przeglądzie)
+
+- Zadania w szczegółach projektu: tytuł, opis, wykonawca z zespołu, termin, priorytet, status. Filtr otwarte i wszystkie.
+- Strona „Moje zadania” dla pracownika: otwarte zadania ze wszystkich projektów, z terminami i oznaczeniem „po terminie”.
+- Wykonawca zmienia status swojego zadania. Kierownik projektu, administrator i szef zarządzają wszystkimi zadaniami projektu.
+- Komentarze (poprawa przez autora, usuwanie przez autora albo kierownika) i historia zmian zadania.
+- Przypomnienie na ekranie startowym o zadaniach po terminie.
+- Założenia Z1–Z5 do sprawdzenia: `docs/ZALOZENIA_EWIDENCJI.md`.
+- Testy: 272 backend, 17 frontend.
+
 ## 0.7.0 – etap 7: waluty i koszty pracy (w przeglądzie)
 
 - Kursy walut: średnie kursy NBP (tabele A i B) pobierane na żądanie oraz kursy ręczne firmy. Lista kursów, pobieranie z NBP za wybrany okres (do roku) i wpis ręczny w nowej stronie „Koszty pracy”.
@@ -8,7 +18,7 @@
 - Przy blokadzie miesiąca koszty są zamrażane razem z kursem. Brak kursu blokuje zamknięcie miesiąca (widać to na stronie „Miesiąc i ewidencja”). Odblokowanie oznacza zamrożone koszty jako nieaktualne.
 - Bieżący miesiąc i miesiące niezablokowane pokazujemy jako szacunek.
 - Założenia K1–K9 do sprawdzenia przez szefa: `docs/ZALOZENIA_EWIDENCJI.md`.
-- Testy: 256 backend, 17 frontend.
+- Testy: 266 backend, 17 frontend.
 
 ## 0.6.0 – etap 4c: blokada miesiąca, miesięczna ewidencja, przypomnienia (w przeglądzie)
 

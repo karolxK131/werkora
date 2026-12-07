@@ -23,6 +23,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, type EmployeeListItem, fmtDate, notifyError, notifyOk } from '../api'
 import { fmtMin } from '../timesheet'
 import { can, useMe } from '../useMe'
+import { ProjectTasks } from './Tasks'
 
 export type Project = {
   id: number
@@ -67,7 +68,7 @@ function Budget({ p }: { p: Project }) {
   )
 }
 
-/** Projekty: godziny z kart względem budżetu godzinowego (koszty – etap 7, tylko szef). */
+/** Projekty: godziny z kart względem budżetu godzinowego, zadania (etap 6a). */
 export default function Projects() {
   const { data: me } = useMe()
   const nav = useNavigate()
@@ -176,6 +177,7 @@ export function ProjectDetail() {
           )}
         </Stack>
       </Card>
+      <ProjectTasks projectId={p.id} members={p.members ?? []} canManage={p.can_manage} />
       {editing && <ProjectModal project={p} onClose={() => setEditing(false)} onSaved={refresh} />}
     </Stack>
   )

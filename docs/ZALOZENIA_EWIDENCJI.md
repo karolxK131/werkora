@@ -82,3 +82,15 @@ Sprawdza: **szef** (tylko on widzi stawki i kwoty, D-06). Obliczenia są w `back
 | K7 | Kursy NBP pobieramy na żądanie (przy raporcie albo przyciskiem), bez zadań w tle. Gdy brak kursu przy blokadzie miesiąca, blokada się nie uda, aż ktoś pobierze kurs albo wpisze go ręcznie. | | |
 | K8 | Przy blokadzie miesiąca koszty są zamrażane razem z kursem. Zmiana stawek lub kursów potem ich nie zmienia. Odblokowanie oznacza je jako nieaktualne, a ponowna blokada liczy je od nowa. | | |
 | K9 | Koszt pracodawcy (narzut z warunków zatrudnienia) liczymy w PLN od kwoty po przeliczeniu. System nie liczy listy płac ani składek. | 7480 zł × 1,20 = 8976 zł | |
+
+## Zadania w projektach (etap 6a)
+
+Sprawdzają: **szef, kierownik**. Reguły są w `backend/app/projects/tasks.py`.
+
+| Nr | Założenie | Przykład | Decyzja |
+|---|---|---|---|
+| Z1 | Zadanie zawsze należy do projektu. Widzi je każdy, kto widzi projekt (zespół, kierownik projektu, szef, administrator, księgowość). Zadań „wewnętrznych” bez projektu w MVP nie ma. | | |
+| Z2 | Zadania tworzy, zmienia i usuwa kierownik projektu, administrator albo szef. | | |
+| Z3 | Wykonawca to jedna osoba z zespołu projektu albo nikt. | osoba spoza zespołu → „Wykonawca musi należeć do zespołu projektu” | |
+| Z4 | Wykonawca sam zmienia status swojego zadania (do zrobienia, w toku, do sprawdzenia, zrobione). Anulować może tylko kierownik. Czasu nie wpisuje się na zadania, tylko na projekty (karta tygodniowa). | | |
+| Z5 | Komentuje każdy, kto widzi projekt. Komentarz poprawia autor, usuwa autor albo kierownik projektu. Historia zmian zadania (kto, kiedy, co) jest zapisywana automatycznie. Wykonawca dostaje przypomnienie o zadaniach po terminie na ekranie startowym. | | |

@@ -23,6 +23,7 @@ import {
   IconCoin,
   IconHome,
   IconId,
+  IconListCheck,
   IconLogout,
   IconMoon,
   IconSettings,
@@ -53,6 +54,7 @@ const TimesheetReview = lazy(() => import('./pages/TimesheetReview'))
 const Leave = lazy(() => import('./pages/Leave'))
 const LeaveManage = lazy(() => import('./pages/LeaveManage'))
 const Projects = lazy(() => import('./pages/Projects'))
+const MyTasks = lazy(() => import('./pages/Tasks'))
 const Costs = lazy(() => import('./pages/Costs'))
 const Month = lazy(() => import('./pages/Month'))
 const RecordView = lazy(() => import('./pages/Month').then((m) => ({ default: m.RecordView })))
@@ -66,6 +68,7 @@ const NAV: NavItem[] = [
   { to: '/zatwierdzanie', label: 'Zatwierdzanie kart', icon: IconChecklist, perm: 'timesheet.approve' },
   { to: '/urlopy', label: 'Urlopy', icon: IconBeach },
   { to: '/urlopy-kadry', label: 'Urlopy – decyzje', icon: IconClipboardCheck, perm: ['leave.approve', 'leave.record'] },
+  { to: '/moje-zadania', label: 'Moje zadania', icon: IconListCheck, employee: true },
   { to: '/projekty', label: 'Projekty', icon: IconBriefcase },
   { to: '/miesiac', label: 'Miesiąc i ewidencja', icon: IconCalendarStats, perm: 'records.confirm' },
   { to: '/koszty', label: 'Koszty pracy', icon: IconCoin, perm: 'cost.view' },
@@ -157,6 +160,7 @@ function Shell() {
           {can(me, 'timesheet.approve') && <Route path="/zatwierdzanie" element={<Approvals />} />}
           <Route path="/urlopy" element={<Leave />} />
           {allowed(['leave.approve', 'leave.record']) && <Route path="/urlopy-kadry" element={<LeaveManage />} />}
+          <Route path="/moje-zadania" element={<MyTasks />} />
           <Route path="/projekty" element={<Projects />} />
           <Route path="/projekty/:id" element={<ProjectDetail />} />
           {can(me, 'records.confirm') && <Route path="/miesiac" element={<Month />} />}

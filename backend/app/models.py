@@ -16,7 +16,7 @@ from .org.models import (  # noqa: F401
     WorkScheduleDay,
 )
 from .pay.models import PayTerms  # noqa: F401
-from .projects.models import Project, ProjectMember  # noqa: F401
+from .projects.models import Project, ProjectMember, Task, TaskComment  # noqa: F401
 from .worktime.models import (  # noqa: F401
     MonthlyTimeRecord,
     PeriodLock,
