@@ -13,6 +13,7 @@ export default defineConfig({
   projects: [
     { name: 'chromium', testIgnore: /performance\.spec/, use: { ...browser } },
     // testy wydajności uruchamiane osobno i sekwencyjnie, żeby inne testy nie zaburzały pomiarów
-    { name: 'perf', testMatch: /performance\.spec/, fullyParallel: false, use: { ...browser, trace: 'off' } // śledzenie zawyża czas klatek – pomiary bez niego },
+    // śledzenie zawyża czasy klatek – pomiary wydajności bez niego
+    { name: 'perf', testMatch: /performance\.spec/, fullyParallel: false, use: { ...browser, trace: 'off' } },
   ],
 })
