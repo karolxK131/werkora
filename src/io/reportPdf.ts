@@ -98,10 +98,10 @@ export function drawReportPages(doc: PDFDocument, r: Report, projectName: string
   if (r.rooms.length) {
     w.text('Wg pomieszczeń', 11, true)
     w.table(
-      [{ title: 'Pomieszczenie', width: 135 }, { title: 'Gniazda', width: 55, align: 'right' }, { title: 'Łączniki', width: 55, align: 'right' }, { title: 'Oświetl.', width: 55, align: 'right' }, { title: 'Urządz.', width: 55, align: 'right' }, { title: 'Inne', width: 55, align: 'right' }, { title: 'Razem', width: 105, align: 'right' }],
+      [{ title: 'Pomieszczenie', width: 125 }, { title: 'Pow. [m²]', width: 70, align: 'right' }, { title: 'Gniazda', width: 52, align: 'right' }, { title: 'Łączniki', width: 52, align: 'right' }, { title: 'Oświetl.', width: 52, align: 'right' }, { title: 'Urządz.', width: 52, align: 'right' }, { title: 'Inne', width: 52, align: 'right' }, { title: 'Razem', width: 58, align: 'right' }],
       r.rooms.map((x) => {
         const other = (x.counts.board ?? 0) + (x.counts.sensor ?? 0) + (x.counts.lowvoltage ?? 0)
-        return [x.room, String(x.counts.outlet ?? 0), String(x.counts.switch ?? 0), String(x.counts.light ?? 0), String(x.counts.device ?? 0), String(other), String(x.total)]
+        return [x.room, x.areaM2 === null ? '' : `${x.areaAccuracy === 'declared' ? '≈' : ''}${nf(x.areaM2)}`, String(x.counts.outlet ?? 0), String(x.counts.switch ?? 0), String(x.counts.light ?? 0), String(x.counts.device ?? 0), String(other), String(x.total)]
       }),
     )
   }
@@ -113,8 +113,12 @@ export function drawReportPages(doc: PDFDocument, r: Report, projectName: string
 
   if (r.routes.length) {
     w.text('Trasy i przewody', 11, true)
-    w.table([{ title: 'Obwód', width: 50 }, { title: 'Przewód', width: 95 }, { title: 'Od', width: 60 }, { title: 'Do', width: 60 }, { title: 'Dł. [m]', width: 60, align: 'right' }, { title: 'Zapas', width: 50, align: 'right' }, { title: 'Razem', width: 60, align: 'right' }, { title: 'Dokł.', width: 80 }], r.routes.map((t) => [t.circuit, t.cable, t.from, t.to, nf(t.lengthM), nf(t.reserveM), nf(t.totalM), ACC[t.accuracy]]))
+    w.table([{ title: 'Obwód', width: 45 }, { title: 'Przewód', width: 90 }, { title: 'Od', width: 50 }, { title: 'Do', width: 50 }, { title: 'Rzut [m]', width: 55, align: 'right' }, { title: 'Piony', width: 50, align: 'right' }, { title: 'Zapas', width: 45, align: 'right' }, { title: 'Razem', width: 55, align: 'right' }, { title: 'Dokł.', width: 75 }], r.routes.map((t) => [t.circuit, t.cable, t.from, t.to, nf(t.lengthM), nf(t.verticalM), nf(t.reserveM), nf(t.totalM), ACC[t.accuracy]]))
     w.table([{ title: 'Przewód', width: 255 }, { title: 'Trasy', width: 60, align: 'right' }, { title: 'Razem [m]', width: 100, align: 'right' }, { title: 'Dokładność', width: 100 }], r.cables.map((c) => [c.cable, String(c.routes), nf(c.totalM), ACC[c.accuracy]]))
+  }
+  if (r.materials.length) {
+    w.text('Zestawienie materiałów', 11, true)
+    w.table([{ title: 'Materiał', width: 200 }, { title: 'Ilość', width: 60, align: 'right' }, { title: 'J.m.', width: 40 }, { title: 'Uwagi', width: 215 }], r.materials.map((m) => [m.name, m.qty === null ? '?' : String(m.qty), m.unit, m.note]))
   }
   if (r.warnings.length) {
     w.text('Uwagi', 11, true)

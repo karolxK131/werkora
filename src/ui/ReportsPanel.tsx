@@ -37,8 +37,8 @@ export function ReportsPanel() {
         <>
           <h4>Pomieszczenia</h4>
           <table className="rtable" data-testid="report-rooms">
-            <thead><tr><th>Pomieszczenie</th><th>G</th><th>Ł</th><th>L</th><th>Razem</th></tr></thead>
-            <tbody>{r.rooms.map((x) => <tr key={x.room}><td>{x.room}</td><td>{x.counts.outlet ?? 0}</td><td>{x.counts.switch ?? 0}</td><td>{x.counts.light ?? 0}</td><td>{x.total}</td></tr>)}</tbody>
+            <thead><tr><th>Pomieszczenie</th><th title="Powierzchnia z obrysu">m²</th><th>G</th><th>Ł</th><th>L</th><th>Razem</th></tr></thead>
+            <tbody>{r.rooms.map((x) => <tr key={x.room}><td>{x.room}</td><td>{x.areaM2 === null ? '' : `${x.areaAccuracy === 'declared' ? '≈' : ''}${nf(x.areaM2)}`}</td><td>{x.counts.outlet ?? 0}</td><td>{x.counts.switch ?? 0}</td><td>{x.counts.light ?? 0}</td><td>{x.total}</td></tr>)}</tbody>
           </table>
         </>
       ) : null}
@@ -55,10 +55,20 @@ export function ReportsPanel() {
         <>
           <h4>Przewody</h4>
           <table className="rtable" data-testid="report-cables">
-            <thead><tr><th>Przewód</th><th>Trasy</th><th>Razem [m]</th></tr></thead>
-            <tbody>{r.cables.map((c) => <tr key={c.cable}><td>{c.cable}</td><td>{c.routes}</td><td>{ACC[c.accuracy]}{nf(c.totalM)}</td></tr>)}</tbody>
+            <thead><tr><th>Przewód</th><th>Trasy</th><th title="W tym piony do punktów">Piony</th><th>Razem [m]</th></tr></thead>
+            <tbody>{r.cables.map((c) => <tr key={c.cable}><td>{c.cable}</td><td>{c.routes}</td><td>{nf(c.verticalM)}</td><td>{ACC[c.accuracy]}{nf(c.totalM)}</td></tr>)}</tbody>
           </table>
-          <p className="pad-x muted small">≈ – długość szacunkowa (skala z opisu), ? – brak skali na stronie.</p>
+          <p className="pad-x muted small">Razem = rzut + piony + zapasy. ≈ – długość szacunkowa (skala z opisu), ? – brak skali na stronie.</p>
+        </>
+      ) : null}
+      {r.materials.length ? (
+        <>
+          <h4>Materiały</h4>
+          <table className="rtable" data-testid="report-materials">
+            <thead><tr><th>Materiał</th><th>Ilość</th></tr></thead>
+            <tbody>{r.materials.map((m, i) => <tr key={i} title={m.note}><td>{m.name}</td><td>{m.qty === null ? '?' : `${m.qty} ${m.unit}`}</td></tr>)}</tbody>
+          </table>
+          <p className="pad-x muted small">Przewody z naddatkiem {project.settings.cableWastePercent}% (zaokrąglone w górę do pełnego metra) – zmień w ustawieniach projektu (panel Właściwości, nic nie zaznaczone).</p>
         </>
       ) : null}
     </div>

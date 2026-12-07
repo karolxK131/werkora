@@ -25,6 +25,7 @@ test('menu kontekstowe: obrót, duplikowanie, zaznaczenie wszystkich tego typu, 
 
 test('okno skrótów klawiaturowych (F1)', async ({ page }) => {
   await page.goto('/')
+  await expect(page.locator('html')).toHaveAttribute('data-ready', '1')
   await page.keyboard.press('F1')
   await expect(page.getByTestId('shortcuts-help')).toContainText('Cofnij')
   await expect(page.getByTestId('shortcuts-help')).toContainText('Trasa przewodu')

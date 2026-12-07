@@ -112,4 +112,25 @@ describe('eksport PDF', () => {
     expect(all).toContain('Żółć ąęśćńółźż')
     expect(all).toContain('Gniazdo podwójne z uziemieniem')
   })
+
+  it('obrys pomieszczenia: nazwa w środku obrysu, materiały w zestawieniu', async () => {
+    const { project, bytes } = await projectFor('plan-a3.pdf')
+    const key = project.pageOrder[0]!
+    const p = produce(project, (d) => {
+      d.rooms.push({ id: 'room_k', name: 'Kuchnia' })
+      addElements(d, [
+        { id: 'r1', type: 'room', page: key, layerId: 'L-pomieszczenia', roomId: 'room_k', points: [{ x: 100, y: 100 }, { x: 300, y: 100 }, { x: 300, y: 200 }, { x: 100, y: 200 }] },
+        createSymbol('el.gn.1', key, { x: 150, y: 150 }),
+      ])
+    })
+    const out = await exportProjectPdf(p, { src: bytes }, fonts, { projectName: 'Test', report: buildReport(p) })
+    const { items, numPages } = await textPositions(out)
+    const name = items.find((i) => i.str === 'Kuchnia')!
+    expect(name.x).toBeGreaterThan(150)
+    expect(name.x).toBeLessThan(200)
+    expect(name.y).toBeCloseTo(149, 0)
+    const rep = (await textPositions(out, numPages)).items.map((i) => i.str).join(' ')
+    expect(rep).toContain('Zestawienie materiałów')
+    expect(rep).toContain('Puszka instalacyjna podtynkowa')
+  })
 })

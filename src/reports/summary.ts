@@ -1,7 +1,9 @@
 import { getSymbol, allCategories } from '../symbols/library'
 import { polylineLength, realLengthMm, scaleOf, type ScaleAccuracy } from '../geometry/measure'
 import type { CountAs } from '../symbols/types'
-import type { LineElement, Project, SymbolElement } from '../model/types'
+import { polygonArea } from '../geometry/measure'
+import { DEFAULT_SETTINGS } from '../model/factory'
+import type { Element, LineElement, Project, SymbolElement } from '../model/types'
 
 export const CATEGORY_LABELS: Record<CountAs, string> = {
   outlet: 'Gniazda',
@@ -21,10 +23,20 @@ export interface ReportScope {
 
 export interface TypeRow { symbolId: string; name: string; category: CountAs; count: number; modules: number }
 export interface CategoryRow { category: CountAs; label: string; points: number; modules: number }
-export interface RoomRow { room: string; counts: Partial<Record<CountAs, number>>; total: number }
+export interface RoomRow { room: string; counts: Partial<Record<CountAs, number>>; total: number; areaM2: number | null; areaAccuracy: ScaleAccuracy | null }
 export interface CircuitRow { label: string; name: string; points: number; byCategory: Partial<Record<CountAs, number>>; routeLengthM: number | null; accuracy: ScaleAccuracy; cables: string[] }
-export interface RouteRow { id: string; page: string; circuit: string; cable: string; from: string; to: string; lengthM: number | null; reserveM: number; totalM: number | null; accuracy: ScaleAccuracy; lengthPt: number }
-export interface CableRow { cable: string; totalM: number | null; accuracy: ScaleAccuracy; routes: number }
+export interface RouteRow {
+  id: string; page: string; circuit: string; cable: string; from: string; to: string
+  /** długość w rzucie */
+  lengthM: number | null
+  /** piony do punktów na końcach (różnica wysokości trasy i montażu) */
+  verticalM: number
+  /** zapas: na podłączonych końcach + ręczny zapas trasy */
+  reserveM: number
+  totalM: number | null; accuracy: ScaleAccuracy; lengthPt: number
+}
+export interface CableRow { cable: string; totalM: number | null; verticalM: number; accuracy: ScaleAccuracy; routes: number }
+export interface MaterialRow { group: 'przewody' | 'puszki' | 'osprzęt'; name: string; unit: 'm' | 'szt.'; qty: number | null; note: string }
 
 export interface Report {
   scopeLabel: string
@@ -35,12 +47,16 @@ export interface Report {
   circuits: CircuitRow[]
   routes: RouteRow[]
   cables: CableRow[]
+  /** zestawienie materiałów do zamówienia */
+  materials: MaterialRow[]
   /** ostrzeżenia, np. trasy na stronach bez skali */
   warnings: string[]
 }
 
 const worst = (a: ScaleAccuracy, b: ScaleAccuracy): ScaleAccuracy => (a === 'none' || b === 'none' ? 'none' : a === 'declared' || b === 'declared' ? 'declared' : 'calibrated')
 const round2 = (n: number) => Math.round(n * 100) / 100
+/** Kategorie montowane w puszce podtynkowej (1 puszka na moduł). */
+const BOX_CATEGORIES: CountAs[] = ['outlet', 'switch', 'lowvoltage']
 
 /** Zestawienie generowane w całości z modelu projektu (czysta funkcja – zawsze aktualne). */
 export function buildReport(project: Project, scope: ReportScope = { page: null }): Report {
@@ -76,23 +92,48 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
     const def = getSymbol(s.symbolId)
     if (!def) continue
     const name = roomName(s.props.roomId)
-    const row = roomMap.get(name) ?? { room: name, counts: {}, total: 0 }
+    const row = roomMap.get(name) ?? { room: name, counts: {}, total: 0, areaM2: null, areaAccuracy: null }
     row.counts[def.countAs] = (row.counts[def.countAs] ?? 0) + 1
     row.total++
+    roomMap.set(name, row)
+  }
+  // powierzchnie z obrysów (także pomieszczenia bez punktów)
+  for (const el of inScope) {
+    if (el.type !== 'room' || el.points.length < 3) continue
+    const name = roomName(el.roomId)
+    const row = roomMap.get(name) ?? { room: name, counts: {}, total: 0, areaM2: null, areaAccuracy: null }
+    const sc = scaleOf(project.pages[el.page]?.calibration)
+    const a = sc.mmPerPt === null ? null : (polygonArea(el.points) * sc.mmPerPt * sc.mmPerPt) / 1e6
+    row.areaAccuracy = row.areaAccuracy === null ? sc.accuracy : worst(row.areaAccuracy, sc.accuracy)
+    row.areaM2 = a === null || (row.areaAccuracy === 'none') ? null : round2((row.areaM2 ?? 0) + a)
     roomMap.set(name, row)
   }
   const rooms = [...roomMap.values()].sort((a, b) => (a.room.startsWith('(') ? 1 : b.room.startsWith('(') ? -1 : a.room.localeCompare(b.room, 'pl')))
 
   // trasy
+  const settings = project.settings ?? DEFAULT_SETTINGS
+  let missingHeights = 0
   const routeRows: RouteRow[] = routes.map((r) => {
     const sc = scaleOf(project.pages[r.page]?.calibration)
+    const routeH = r.routeHeightCm ?? settings.routeHeightCm
+    let verticalCm = 0
+    let connected = 0
+    for (const id of [r.fromElementId, r.toElementId]) {
+      const el: Element | undefined = id ? project.elements[id] : undefined
+      if (el?.type !== 'symbol') continue
+      connected++
+      const h = el.props.mountingHeightCm
+      if (h === undefined) missingHeights++
+      else verticalCm += Math.abs(routeH - h)
+    }
+    const verticalM = round2(verticalCm / 100)
     const lengthPt = polylineLength(r.points)
     const mm = realLengthMm(lengthPt, sc)
     const label = (id?: string) => {
       const el = id ? project.elements[id] : undefined
       return el?.type === 'symbol' ? (el.number ?? getSymbol(el.symbolId)?.name ?? '') : ''
     }
-    const reserveM = (r.reserveMm ?? 0) / 1000
+    const reserveM = round2((r.reserveMm ?? 0) / 1000 + (connected * settings.endReserveCm) / 100)
     return {
       id: r.id,
       page: r.page,
@@ -101,13 +142,15 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
       from: label(r.fromElementId),
       to: label(r.toElementId),
       lengthM: mm === null ? null : round2(mm / 1000),
+      verticalM,
       reserveM,
-      totalM: mm === null ? null : round2(mm / 1000 + reserveM),
+      totalM: mm === null ? null : round2(mm / 1000 + verticalM + reserveM),
       accuracy: sc.accuracy,
       lengthPt,
     }
   })
   if (routeRows.some((r) => r.accuracy === 'none')) warnings.push('Część tras leży na stronach bez skali – ich długość nie jest liczona. Skalibruj te strony.')
+  if (missingHeights) warnings.push(`${missingHeights} ${missingHeights === 1 ? 'koniec trasy prowadzi' : 'końców tras prowadzi'} do punktu bez wysokości montażu – pion nie został doliczony. Uzupełnij wysokość w Właściwościach.`)
   if (routeRows.some((r) => r.accuracy === 'declared')) warnings.push('Część długości wynika ze skali deklarowanej (szacunkowo). Dla dokładnych wyników użyj kalibracji dwupunktowej.')
 
   // obwody
@@ -131,12 +174,32 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
   const cableMap = new Map<string, CableRow>()
   for (const r of routeRows) {
     const key = r.cable || '(nie określono)'
-    const row = cableMap.get(key) ?? { cable: key, totalM: 0, accuracy: 'calibrated' as ScaleAccuracy, routes: 0 }
+    const row = cableMap.get(key) ?? { cable: key, totalM: 0, verticalM: 0, accuracy: 'calibrated' as ScaleAccuracy, routes: 0 }
     row.routes++
+    row.verticalM = round2(row.verticalM + r.verticalM)
     row.accuracy = worst(row.accuracy, r.accuracy)
     row.totalM = row.totalM === null || r.totalM === null ? null : round2(row.totalM + r.totalM)
     cableMap.set(key, row)
   }
+
+  const cables = [...cableMap.values()].sort((a, b) => a.cable.localeCompare(b.cable, 'pl'))
+
+  // materiały: przewody z naddatkiem (zaokrąglone w górę do pełnych metrów), puszki, osprzęt
+  const materials: MaterialRow[] = []
+  const waste = settings.cableWastePercent
+  for (const c of cables) {
+    const qty = c.totalM === null ? null : Math.ceil(c.totalM * (1 + waste / 100) - 1e-9)
+    const note = c.totalM === null
+      ? 'brak skali na części stron – długość nieznana'
+      : `${String(c.totalM).replace('.', ',')} m z rzutu, pionów i zapasów + ${waste}% naddatku${c.accuracy === 'declared' ? ' (szacunkowo – skala deklarowana)' : ''}`
+    materials.push({ group: 'przewody', name: c.cable, unit: 'm', qty, note })
+  }
+  const boxes = symbols.reduce((n, s) => {
+    const def = getSymbol(s.symbolId)
+    return def && def.wall && BOX_CATEGORIES.includes(def.countAs) ? n + (s.props.modules ?? 1) : n
+  }, 0)
+  if (boxes) materials.push({ group: 'puszki', name: 'Puszka instalacyjna podtynkowa Ø60', unit: 'szt.', qty: boxes, note: '1 na moduł gniazda, łącznika i gniazda teletechnicznego' })
+  for (const t of types) materials.push({ group: 'osprzęt', name: t.name, unit: 'szt.', qty: t.count, note: t.modules !== t.count ? `${t.modules} modułów` : '' })
 
   const pageLabel = scope.page ? (() => {
     const p = project.pages[scope.page!]
@@ -152,7 +215,8 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
     rooms,
     circuits,
     routes: routeRows,
-    cables: [...cableMap.values()].sort((a, b) => a.cable.localeCompare(b.cable, 'pl')),
+    cables,
+    materials,
     warnings,
   }
 }

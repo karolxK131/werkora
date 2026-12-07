@@ -20,6 +20,48 @@ export function polygonArea(points: Point[]): number {
   return Math.abs(a) / 2
 }
 
+/** Środek ciężkości wielokąta (dla zdegenerowanych – średnia wierzchołków). */
+export function polygonCentroid(points: Point[]): Point {
+  let a = 0
+  let cx = 0
+  let cy = 0
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i]!
+    const q = points[(i + 1) % points.length]!
+    const f = p.x * q.y - q.x * p.y
+    a += f
+    cx += (p.x + q.x) * f
+    cy += (p.y + q.y) * f
+  }
+  if (Math.abs(a) < 1e-9) return { x: points.reduce((s, p) => s + p.x, 0) / points.length, y: points.reduce((s, p) => s + p.y, 0) / points.length }
+  return { x: cx / (3 * a), y: cy / (3 * a) }
+}
+
+export function pointInPolygon(p: Point, poly: Point[]): boolean {
+  let inside = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!
+    const b = poly[j]!
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside
+  }
+  return inside
+}
+
+export function distToSegment(p: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const len2 = dx * dx + dy * dy
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2))
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+}
+
+/** Odległość punktu od brzegu wielokąta (zamkniętego). */
+export function distToPolygonEdge(p: Point, poly: Point[]): number {
+  let d = Infinity
+  for (let i = 0; i < poly.length; i++) d = Math.min(d, distToSegment(p, poly[i]!, poly[(i + 1) % poly.length]!))
+  return d
+}
+
 export type ScaleAccuracy = 'calibrated' | 'declared' | 'none'
 
 export interface PageScale {

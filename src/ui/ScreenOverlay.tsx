@@ -30,6 +30,7 @@ export function ScreenOverlay() {
           <circle cx={geo.rotate.x} cy={geo.rotate.y} r={5.5} fill="#fff" stroke="#3d8bfd" strokeWidth={1.5} data-testid="handle-rotate" />
         </>
       ) : null}
+      {geo.vertices?.map((v, i) => <rect key={`v${i}`} x={v.x - 3.5} y={v.y - 3.5} width={7} height={7} fill="#fff" stroke="#3d8bfd" strokeWidth={1.2} data-testid="handle-vertex" />)}
       {geo.scale ? <rect x={geo.scale.x - 4.5} y={geo.scale.y - 4.5} width={9} height={9} fill="#fff" stroke="#3d8bfd" strokeWidth={1.5} data-testid="handle-scale" /> : null}
       {mq ? (
         <rect

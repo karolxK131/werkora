@@ -2,6 +2,18 @@
 
 Format wg Keep a Changelog, wersjonowanie SemVer.
 
+## [0.2.0] – 2026-12-06 – Etap 12: pomieszczenia, piony, materiały
+### Added
+- Obrysy pomieszczeń (narzędzie ⌂, skrót U): nazwa, wysokość, powierzchnia i obwód z kalibracji; kolor pomieszczenia; warstwa „Pomieszczenia”; obrysy w eksporcie PDF.
+- Automatyczne przypisanie punktów do pomieszczeń z obrysów (przy wstawianiu, przesuwaniu, zmianie kształtu i usuwaniu obrysu); ręczny wybór pomieszczenia ma pierwszeństwo, wyczyszczenie pola wraca do automatu.
+- Długości przewodów z pionami: wysokość prowadzenia tras (projekt i pojedyncza trasa) kontra wysokość montażu punktów; zapas na podłączonych końcach; ostrzeżenie o punktach bez wysokości.
+- Zestawienie materiałów: przewody z naddatkiem (zaokrąglone w górę do metra), puszki podtynkowe wg modułów, osprzęt; powierzchnie pomieszczeń; nowe kolumny w CSV i PDF.
+- Ustawienia projektu (panel Właściwości, nic nie zaznaczone): wysokość tras, zapas na końcach, naddatek, skala symboli z przyciskiem „Zastosuj do wszystkich symboli”.
+- Edycja kształtu: przeciąganie wierzchołków linii, tras (koniec przykleja się do portu symbolu lub odkleja), pomiarów i obrysów.
+### Changed
+- Schemat projektu v2 (migracja v1 → v2 automatyczna przy otwarciu: ustawienia domyślne i warstwa pomieszczeń).
+- Testy: 74 jednostkowe/integracyjne, 32 e2e + 2 wydajnościowe.
+
 ## [0.1.0] – 2026-12-06 – MVP
 ### Added
 - Import PDF (wielostronicowe, wiele plików w projekcie), miniatury stron, przełączanie stron, zoom do kursora 5–6400%, przesuwanie, dopasowanie do strony/szerokości, obrót widoku, ostre renderowanie przy dużym zoomie.

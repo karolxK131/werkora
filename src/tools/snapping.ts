@@ -14,7 +14,7 @@ export function snapCandidates(pageKey: string, exclude: Set<Id> = new Set()): {
   for (const el of Object.values(project.elements)) {
     if (el.page !== pageKey || exclude.has(el.id)) continue
     if (el.type === 'symbol') out.push({ p: symbolPortPoint(el), id: el.id, kind: 'port' })
-    else if (el.type === 'line' || el.type === 'measure') for (const p of el.points) out.push({ p, id: el.id, kind: 'vertex' })
+    else if (el.type === 'line' || el.type === 'measure' || el.type === 'room') for (const p of el.points) out.push({ p, id: el.id, kind: 'vertex' })
   }
   return out
 }

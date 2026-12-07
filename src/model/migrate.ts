@@ -1,5 +1,5 @@
 import { SCHEMA_VERSION, type Project } from './types'
-import { DEFAULT_LAYERS, DEFAULT_NUMBERING } from './factory'
+import { DEFAULT_LAYERS, DEFAULT_NUMBERING, DEFAULT_SETTINGS } from './factory'
 
 export class ProjectFormatError extends Error {}
 
@@ -27,8 +27,11 @@ export function migrateProject(raw: unknown): Project {
     rooms: p.rooms ?? [],
     parameterSets: p.parameterSets ?? [],
     numbering: p.numbering ?? structuredClone(DEFAULT_NUMBERING),
+    // v1 -> v2: ustawienia projektu i warstwa pomieszczeń
+    settings: { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) },
     versions: p.versions ?? [],
   }
+  for (const l of DEFAULT_LAYERS) if (!out.layers.some((x) => x.id === l.id)) out.layers.push({ ...l })
   // spójność: kolejność rysowania zawiera dokładnie istniejące elementy
   const ids = new Set(Object.keys(out.elements))
   out.order = [...new Set(out.order.filter((id) => ids.has(id)))]

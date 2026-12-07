@@ -14,6 +14,7 @@ addShortcuts([
   { keys: 'C', label: 'Połączenie punktów', match: (e) => plain(e, 'KeyC'), run: tool('connection') },
   { keys: 'M', label: 'Pomiar odległości', match: (e) => plain(e, 'KeyM'), run: tool('measure') },
   { keys: 'P', label: 'Pomiar powierzchni', match: (e) => plain(e, 'KeyP'), run: tool('area') },
+  { keys: 'U', label: 'Obrys pomieszczenia', match: (e) => plain(e, 'KeyU'), run: tool('room') },
   { keys: 'K', label: 'Kalibracja skali', match: (e) => plain(e, 'KeyK'), run: tool('calibrate') },
   { keys: 'O', label: 'Opis tekstowy', match: (e) => plain(e, 'KeyO'), run: tool('text') },
   { keys: 'Delete / Backspace', label: 'Usuń zaznaczone', match: (e) => e.key === 'Delete' || e.key === 'Backspace', run: deleteSelection },

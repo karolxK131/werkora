@@ -8,6 +8,7 @@ import type { Element, LineElement, Project, SymbolElement, TextElement } from '
 import { SymbolGlyph } from './SymbolGlyph'
 import { LegendView } from './LegendView'
 import { MeasureView } from './MeasureView'
+import { RoomView } from './RoomView'
 
 export const DASH: Record<LineElement['style']['dash'], string | undefined> = {
   solid: undefined,
@@ -96,6 +97,8 @@ export function ElementView({ el, project }: { el: Element; project: Project }) 
       return <LegendView el={el} project={project} />
     case 'measure':
       return <MeasureView el={el} project={project} />
+    case 'room':
+      return <RoomView el={el} project={project} />
   }
 }
 
@@ -113,11 +116,14 @@ export function ElementsOverlay({ extra }: { extra?: React.ReactNode }) {
   const ghostDef = ghost ? getSymbol(ghost.symbolId) : undefined
   return (
     <svg className="overlay-page" width={page.width} height={page.height} viewBox={`0 0 ${page.width} ${page.height}`} data-testid="elements-overlay">
-      {p.order.map((id) => {
-        const el = p.elements[id]
-        if (!el || el.page !== page.key || hidden.has(el.layerId)) return null
-        return <ElementView key={id} el={el} project={p} />
-      })}
+      {[0, 1].map((pass) =>
+        p.order.map((id) => {
+          const el = p.elements[id]
+          // przebieg 0: obrysy pomieszczeń (pod spodem), przebieg 1: reszta
+          if (!el || el.page !== page.key || hidden.has(el.layerId) || (el.type === 'room') !== (pass === 0)) return null
+          return <ElementView key={id} el={el} project={p} />
+        }),
+      )}
       {extra}
       {draft && draft.points.length ? (
         <path

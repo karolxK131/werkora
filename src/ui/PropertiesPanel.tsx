@@ -11,6 +11,8 @@ import { insertLegend } from '../tools/text'
 import { polygonArea, polylineLength } from '../geometry/measure'
 import { formatArea, formatLength, pageScale } from './units'
 import { LegendPropsSection, LinePropsSection, TextPropsSection } from './LineProps'
+import { ProjectSettingsSection, RoomPropsSection } from './RoomProps'
+import { setSymbolRoom } from '../commands/rooms'
 
 const st = () => getEditorStore().getState()
 
@@ -42,9 +44,10 @@ function CommonSymbolFields({ els }: { els: SymbolElement[] }) {
       <Row label="Obwód" hint="Wpisz oznaczenie, np. O3 – nowy obwód zostanie utworzony">
         <TextField value={circuitLabel} list="dl-circuits" testId="prop-circuit" placeholder={many ? 'różne' : 'np. O1'} onCommit={(v) => st().exec('Obwód', (d) => updateSymbolProps(d, ids, { circuitId: ensureCircuit(d, v) }))} />
       </Row>
-      <Row label="Pomieszczenie" hint="Wpisz nazwę – nowe pomieszczenie zostanie dodane do listy">
-        <TextField value={roomName} list="dl-rooms" testId="prop-room" placeholder={many ? 'różne' : 'np. Kuchnia'} onCommit={(v) => st().exec('Pomieszczenie', (d) => updateSymbolProps(d, ids, { roomId: ensureRoom(d, v) }))} />
+      <Row label="Pomieszczenie" hint="Przypisywane automatycznie z obrysów pomieszczeń. Wpisana nazwa ustawia pomieszczenie ręcznie; wyczyszczenie pola wraca do przypisania automatycznego.">
+        <TextField value={roomName} list="dl-rooms" testId="prop-room" placeholder={many ? 'różne' : 'np. Kuchnia'} onCommit={(v) => st().exec('Pomieszczenie', (d) => setSymbolRoom(d, ids, v, ensureRoom))} />
       </Row>
+      {roomName ? <div className="pad-x muted small" data-testid="prop-room-mode">{same((e) => !!e.props.roomManual) === false ? 'z obrysu (automatycznie)' : same((e) => !!e.props.roomManual) ? 'wybrane ręcznie' : ''}</div> : null}
       <Row label="Uwagi">
         <TextField multiline value={same((e) => e.props.notes)} testId="prop-notes" onCommit={(v) => st().exec('Uwagi', (d) => updateSymbolProps(d, ids, { notes: v || undefined }))} />
       </Row>
@@ -123,6 +126,7 @@ export function PropertiesPanel() {
           <button onClick={insertLegend} data-testid="btn-legend" title="Wstaw legendę użytych symboli na bieżącej stronie">Wstaw legendę</button>
         </div>
         <PageScaleSection />
+        <ProjectSettingsSection />
       </div>
     )
   if (els.length === 1) {
@@ -131,8 +135,8 @@ export function PropertiesPanel() {
     if (el.type === 'line') return <LinePropsSection el={el} />
     if (el.type === 'text') return <TextPropsSection el={el} />
     if (el.type === 'legend') return <LegendPropsSection el={el} />
+    if (el.type === 'room') return <RoomPropsSection el={el} />
     return <MeasureProps el={el} />
-    return null
   }
   const syms = els.filter((e): e is SymbolElement => e.type === 'symbol')
   return (

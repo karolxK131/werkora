@@ -51,7 +51,10 @@ export function App() {
       if (s.currentPage !== prev.currentPage) useTransient.getState().set({ preview: null, marquee: null, draft: null })
     })
     const stopAutosave = startAutosave()
+    // sygnał gotowości (skróty klawiaturowe aktywne) – używany przez testy e2e
+    document.documentElement.dataset.ready = '1'
     return () => {
+      delete document.documentElement.dataset.ready
       window.removeEventListener('keydown', kd)
       unsub()
       stopAutosave()
@@ -74,7 +77,7 @@ export function App() {
     >
       <header className="app-header">
         <span className="brand">Planer Instalacji</span>
-        <Toolbar onOpen={open} extra={<ToolButtons more={[...LINE_TOOLS, { id: 'text', label: 'A', title: 'Opis tekstowy (O)' }, { id: 'measure', label: '📏', title: 'Pomiar odległości (M) – Enter/dwuklik kończy' }, { id: 'area', label: '▱', title: 'Pomiar powierzchni (P)' }, { id: 'calibrate', label: '⇔', title: 'Kalibracja skali (K) – wskaż odcinek o znanej długości' }]} />} />
+        <Toolbar onOpen={open} extra={<ToolButtons more={[...LINE_TOOLS, { id: 'text', label: 'A', title: 'Opis tekstowy (O)' }, { id: 'measure', label: '📏', title: 'Pomiar odległości (M) – Enter/dwuklik kończy' }, { id: 'area', label: '▱', title: 'Pomiar powierzchni (P)' }, { id: 'room', label: '⌂', title: 'Obrys pomieszczenia (U) – punkty w obrysie przypisują się automatycznie; Enter/dwuklik zamyka' }, { id: 'calibrate', label: '⇔', title: 'Kalibracja skali (K) – wskaż odcinek o znanej długości' }]} />} />
       </header>
       <aside className="panel panel-left">
         <Tabs testId="left-tabs" tabs={[{ id: 'library', label: 'Biblioteka', content: <LibraryPanel /> }, { id: 'pages', label: 'Strony', content: <PagesPanel /> }]} />
