@@ -19,6 +19,7 @@ System zarządzania pracownikami, ewidencją czasu pracy, urlopami, projektami i
 | 5 | Urlopy i nieobecności | w przeglądzie |
 | 6a | Zadania w projektach | w przeglądzie |
 | 7 | Wielowalutowość i koszty pracy | w przeglądzie |
+| 8a | Pulpit szefa i kadr (podstawowe raporty) | w przeglądzie |
 
 ## Development
 

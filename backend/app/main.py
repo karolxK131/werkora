@@ -11,6 +11,7 @@ from .core.config import settings as cfg
 from .core.db import engine
 from .costs.router import router as costs_router
 from .currency.router import router as currency_router
+from .dashboard.router import router as dashboard_router
 from .employees.router import router as employees_router
 from .identity.router import router as identity_router
 from .leave.router import me as my_leave_router
@@ -90,7 +91,8 @@ async def unhandled(_: Request, exc: Exception):
 
 for r in (identity_router, org_router, currency_router, employees_router, pay_router,
           my_timesheets_router, timesheets_router, my_leave_router, leave_router,
-          my_projects_router, projects_router, periods_router, costs_router, tasks_router):
+          my_projects_router, projects_router, periods_router, costs_router, tasks_router,
+          dashboard_router):
     app.include_router(r)
 
 
