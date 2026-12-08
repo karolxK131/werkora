@@ -22,12 +22,16 @@ import { ShortcutsHelp, useHelp } from './ShortcutsHelp'
 import { AutosaveBanner } from './FileMenu'
 import { ReportsPanel } from './ReportsPanel'
 import { Icon } from './icons'
+import { InstallButton, UpdateBanner } from './PwaBanner'
 import { startAutosave } from '../io/projectFile'
 import { getEditorStore } from '../store/editor'
 import { useTransient } from '../store/transient'
 
 export function App() {
   const [dragOver, setDragOver] = useState(false)
+  // na węższych ekranach (tablet) panele boczne są wysuwane nad obszar roboczy
+  const [drawer, setDrawer] = useState<'left' | 'right' | null>(null)
+  const toggle = (d: 'left' | 'right') => setDrawer((cur) => (cur === d ? null : d))
   const open = async () => openFiles(await pickFiles())
 
   useEffect(() => {
@@ -48,6 +52,8 @@ export function App() {
     // wyjście z narzędzia wstawiania usuwa podgląd symbolu
     const unsub = getEditorStore().subscribe((s, prev) => {
       if (s.tool !== prev.tool && s.tool !== 'place') useTransient.getState().set({ ghost: null, snapPoint: null })
+      // wybranie narzędzia lub symbolu w wysuniętej bibliotece chowa ją, żeby od razu wstawiać na planie
+      if (s.tool !== prev.tool || s.activeSymbolId !== prev.activeSymbolId) setDrawer((d) => (d === 'left' ? null : d))
       if (s.currentPage !== prev.currentPage) useTransient.getState().set({ preview: null, marquee: null, draft: null })
     })
     const stopAutosave = startAutosave()
@@ -63,7 +69,7 @@ export function App() {
 
   return (
     <div
-      className={`app ${dragOver ? 'drag-over' : ''}`}
+      className={`app ${dragOver ? 'drag-over' : ''}${drawer ? ` show-${drawer}` : ''}`}
       onDragOver={(e) => {
         e.preventDefault()
         setDragOver(true)
@@ -76,14 +82,19 @@ export function App() {
       }}
     >
       <header className="app-header">
+        <button className="icon-btn drawer-btn" onClick={() => toggle('left')} aria-pressed={drawer === 'left'} title="Biblioteka i strony" aria-label="Biblioteka i strony" data-testid="btn-drawer-left"><Icon name="sidebarLeft" /></button>
         <span className="brand"><span className="brand-mark"><Icon name="bolt" size={16} /></span>Planer Instalacji</span>
         <Toolbar onOpen={open} extra={<ToolButtons />} />
+        <InstallButton />
+        <button className="icon-btn drawer-btn drawer-btn-right" onClick={() => toggle('right')} aria-pressed={drawer === 'right'} title="Właściwości, warstwy, zestawienie" aria-label="Właściwości, warstwy, zestawienie" data-testid="btn-drawer-right"><Icon name="sidebarRight" /></button>
       </header>
       <aside className="panel panel-left">
         <Tabs testId="left-tabs" tabs={[{ id: 'library', label: 'Biblioteka', content: <LibraryPanel /> }, { id: 'pages', label: 'Strony', content: <PagesPanel /> }]} />
       </aside>
+      {drawer && <div className="drawer-scrim" onClick={() => setDrawer(null)} data-testid="drawer-scrim" />}
       <main className="center">
         <AutosaveBanner />
+        <UpdateBanner />
         <CalibrationDialog />
         <ChoiceDialog />
         <ContextMenu />

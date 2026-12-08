@@ -57,6 +57,25 @@ test('2000 symboli na stronie: przesuwanie widoku ≥ 30 FPS, cofanie natychmias
   })
   console.log(`Przesuwanie widoku z 2000 symbolami: ${fps.toFixed(1)} FPS`)
   expect(fps).toBeGreaterThanOrEqual(30)
+  // powiększanie klatka po klatce – tak działa szczypanie dwoma palcami na tablecie
+  const zoomFps = await page.evaluate(async () => {
+    const st = (window as any).__planer.getState()
+    let frames = 0
+    const start = performance.now()
+    await new Promise<void>((resolve) => {
+      const step = () => {
+        const t = performance.now() - start
+        st.zoomBy(t < 750 ? 1.01 : 1 / 1.01, { x: 400, y: 300 })
+        frames++
+        if (t < 1500) requestAnimationFrame(step)
+        else resolve()
+      }
+      requestAnimationFrame(step)
+    })
+    return (frames * 1000) / (performance.now() - start)
+  })
+  console.log(`Powiększanie (szczypanie) z 2000 symbolami: ${zoomFps.toFixed(1)} FPS`)
+  expect(zoomFps).toBeGreaterThanOrEqual(30)
   const tUndo = await page.evaluate(async () => {
     const t = performance.now()
     ;(window as any).__planer.getState().undo()

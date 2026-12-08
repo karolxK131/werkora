@@ -16,7 +16,7 @@ Wniosek: projekt startuje od zera, bez długu technicznego do spłacenia.
 
 ## 2. Rekomendowany stack (uzasadnienie w ARCHITECTURE.md §2, decyzje w DECISIONS.md)
 
-- **Przeglądarka (Chromium) local-first, później desktop Windows przez Tauri 2 z tego samego kodu.**
+- **Przeglądarka (Chromium) local-first, instalowalna jako aplikacja (PWA) na komputerze i tablecie (D-23, zamiast wcześniej planowanego Tauri 2).**
 - React 19 + TypeScript + Vite, Zustand + immer (komendy z łatkami do cofania).
 - pdf.js 6.x do renderowania (plan B: PDFium WASM za tym samym interfejsem).
 - Nakładka edycyjna w SVG (plan B: canvas/Konva).
@@ -38,7 +38,7 @@ Wniosek: projekt startuje od zera, bez długu technicznego do spłacenia.
 10. UI w stylu CAD: pasek narzędzi, panele (biblioteka, właściwości, strony, warstwy, zestawienia), skróty, menu kontekstowe.
 
 ### v1.x (po MVP)
-- Wersja desktopowa Windows (Tauri), skojarzenie plików `.planer`.
+- ~~Wersja desktopowa Windows (Tauri)~~ → aplikacja instalowalna PWA na komputer i tablet, skojarzenie plików `.planer` (0.3.0).
 - Obrysy pomieszczeń i automatyczne przypisanie punktów do pomieszczeń.
 - Długości przewodów z zapasami i wysokościami (pion do puszki), zestawienie materiałów.
 - Szablony projektów, własne symbole użytkownika (import SVG), style wydruku.
@@ -78,7 +78,7 @@ Razem ok. 19 dni pracy do MVP. Kolejność etapów 3–9 można częściowo prze
 | R3 | PDF bez skali, ze skalą niejednolitą lub skanem krzywo | Średni | Kalibracja per strona, flagi dokładności (dokładny / szacunkowy / brak), ostrzeżenia w zestawieniach |
 | R4 | Symbole niezgodne z praktyką polskich projektantów | Średni | Konwencja oparta o PN-EN 60617-11, dokument SYMBOLS.md do weryfikacji przez elektryka (Karol), łatwa podmiana definicji |
 | R5 | Wydajność nakładki SVG przy tysiącach elementów | Średni | Culling poza widokiem, memoizacja, test 5000 elementów; plan B renderer canvas |
-| R6 | Ograniczenia przeglądarki w zapisie plików (Firefox/Safari bez File System Access API) | Niski | Oficjalnie wspieramy Chrome/Edge; fallback pobierania; wersja Tauri usuwa problem |
+| R6 | Ograniczenia przeglądarki w zapisie plików (Firefox/Safari bez File System Access API) | Niski | Oficjalnie wspieramy Chrome/Edge; fallback pobierania; zainstalowana aplikacja w Chrome/Edge zapisuje bezpośrednio do pliku |
 | R7 | Utrata pracy (zamknięta karta, awaria) | Wysoki | Autozapis do IndexedDB, odzyskiwanie przy starcie, wersje w pliku |
 | R8 | Polskie znaki w eksporcie PDF | Średni | Osadzona czcionka (Noto Sans/DejaVu, licencje OFL/wolne) przez fontkit, test eksportu z „ąćęłńóśźż” |
 | R9 | PDF zaszyfrowane lub uszkodzone | Niski | Czytelny komunikat, obsługa hasła do odczytu w pdf.js; eksport tylko jeśli pdf-lib potrafi dokument zapisać |

@@ -213,3 +213,59 @@ kbd { font-family: inherit; font-size: 11px; color: var(--muted); }
 .page-layer.moving { will-change: transform; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---------- tablet i węższe ekrany ---------- */
+.drawer-btn { display: none; }
+.drawer-scrim { display: none; }
+@media (max-width: 1180px) {
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'header' 'center' 'footer'; overflow: hidden; }
+  .app-header { min-width: 0; }
+  .drawer-btn { display: inline-grid; }
+  .drawer-btn-right { margin-left: auto; }
+  .app-header { gap: 8px; }
+  .app-header .brand { display: none; }
+  /* jeden rząd narzędzi przewijany palcem w poziomie zamiast kilku rzędów zabierających plan */
+  .app-header { flex-wrap: nowrap; }
+  .app-header .toolbar { flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding-bottom: 1px; }
+  .app-header .toolbar::-webkit-scrollbar { display: none; }
+  .app-header .toolbar { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); padding-right: 24px; }
+  .app-header .toolbar > * { flex: none; }
+  .app-header .toolbar .tb-group { flex: none; }
+  .tb-caption { display: none; }
+  /* panele leżą w tej samej komórce siatki co obszar roboczy, nad nim */
+  .panel-left, .panel-right {
+    grid-area: center; position: relative; z-index: 40; width: min(340px, 86vw);
+    box-shadow: 0 10px 32px rgba(28,25,23,.25); transition: transform .18s ease-out; background: var(--bg);
+  }
+  .panel-left { justify-self: start; transform: translateX(-105%); }
+  .panel-right { justify-self: end; transform: translateX(105%); }
+  .app.show-left .panel-left, .app.show-right .panel-right { transform: none; }
+  .drawer-scrim { display: block; grid-area: center; position: relative; z-index: 39; background: rgba(28,25,23,.18); }
+  .sb-hint { display: none; }
+}
+@media (max-width: 760px) {
+  [data-testid='btn-fit-width'] { display: none; }
+  .sb-item:not(.sb-status):not(.sb-tool) { display: none; }
+}
+
+/* ---------- palec / rysik: większe cele dotyku (≥ 40 px) ---------- */
+@media (pointer: coarse) {
+  :root { font-size: 14px; }
+  button, select, input { min-height: 40px; }
+  input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; }
+  .tool-btn, .icon-btn { width: 44px; min-width: 44px; height: 44px; }
+  .tab { padding: 12px 4px 11px; font-size: 13px; }
+  .lib-item { padding: 8px 8px; min-height: 44px; }
+  .lib-cat-title { padding: 12px 10px 6px; }
+  .context-menu button { min-height: 44px; padding: 8px 12px; }
+  .layer-row { grid-template-columns: 44px 44px 1fr auto; }
+  .thumb { padding: 8px; }
+  .prop-row { padding: 5px 10px; }
+  * { scrollbar-width: auto; }
+}
+/* body nie przewija się ani nie powiększa całego interfejsu gestem – plan ma własne szczypanie */
+html, body { overscroll-behavior: none; touch-action: manipulation; }
+
+/* PWA */
+.install-btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: none; }
+.banner.banner-bottom { top: auto; bottom: 14px; }

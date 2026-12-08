@@ -2,15 +2,25 @@ import { getEditorStore } from '../store/editor'
 import { PdfLoadError, openPdf } from '../pdf/pdfjs'
 import { askChoice } from './ChoiceDialog'
 import { PLANER_ATTACHMENT_NAME } from '../io/planerFormat'
+import { imageToPdf, isImageFile } from '../io/imageImport'
 
-export const OPEN_ACCEPT = '.pdf,.planer,application/pdf'
+export const OPEN_ACCEPT = '.pdf,.planer,application/pdf,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp'
 
-/** Otwiera plik wskazany przez użytkownika: PDF jest importowany do bieżącego projektu, .planer otwiera projekt. */
+/**
+ * Otwiera plik wskazany przez użytkownika: PDF lub zdjęcie (JPG/PNG/WebP) jest importowane do bieżącego
+ * projektu jako nowa strona, .planer otwiera projekt.
+ */
 export async function openFiles(files: Iterable<File>): Promise<void> {
   const st = getEditorStore().getState()
   for (const f of files) {
-    const bytes = new Uint8Array(await f.arrayBuffer())
     try {
+      if (isImageFile(f) && !/\.(pdf|planer)$/i.test(f.name)) {
+        st.setStatus(`Wczytywanie zdjęcia ${f.name}…`)
+        await st.importPdf(f.name || 'Zdjęcie', await imageToPdf(f))
+        st.setStatus(`Dodano zdjęcie ${f.name} jako stronę planu. Skalibruj skalę (K) – zmierz na zdjęciu znany wymiar.`)
+        continue
+      }
+      const bytes = new Uint8Array(await f.arrayBuffer())
       if (/\.planer$/i.test(f.name)) {
         const { openProjectFile } = await import('../io/projectFile')
         await openProjectFile(f.name, bytes)

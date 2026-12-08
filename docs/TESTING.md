@@ -21,6 +21,16 @@ npm run e2e:perf    # testy wydajności
 PW_CHROME_PATH=/usr/bin/google-chrome npm run e2e   # z lokalnie zainstalowanym Chrome
 ```
 
+## Wyniki (2026-12-08, v0.3.0 – komputer i tablet)
+| Zestaw | Wynik |
+|---|---|
+| Vitest | 76/76 ✔ (nowe: rozpoznawanie i zmniejszanie zdjęć) |
+| Playwright e2e | 41/41 ✔ – nowe `e2e/tablet.spec.ts` (ekran 1024×768 z dotykiem, gesty przez CDP `Input.dispatchTouchEvent`: szuflady paneli i cele ≥ 40 px, szczypanie, przesuwanie palcem, stuknięcie wstawia symbol, przeciąganie symbolu, przytrzymanie = menu, trasa zakończona podwójnym stuknięciem) i `e2e/pwa.spec.ts` (JPG jako strona + kalibracja + eksport PDF, PNG i zmniejszanie dużego zdjęcia, manifest i ikony, uruchomienie bez internetu z service workera) |
+| Wydajność | 2/2 ✔ – 2000 symboli: przesuwanie ~60 FPS, powiększanie klatka po klatce (szczypanie) ~54 FPS (próg 30) |
+| Kontrast | 13/13 ✔ |
+
+Testy dotyku działają na emulacji w Chrome; prawdziwy tablet trzeba sprawdzić ręcznie (KI-13).
+
 ## Wyniki (2026-12-08, UX i paleta „Grafit z bursztynem”)
 | Zestaw | Wynik |
 |---|---|

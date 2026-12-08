@@ -5,7 +5,7 @@ Stan: 2026-12-06, etap 1 (architektura docelowa MVP). Dokument opisuje stan zami
 ## 1. Założenia
 
 - Jeden samodzielny produkt. Brak backendu, kont, płatności i integracji w MVP.
-- **Local-first**: wszystko działa w przeglądarce (lub później w oknie desktopowym Tauri), offline, bez płatnej infrastruktury. Dane projektu nigdy nie opuszczają komputera użytkownika.
+- **Local-first**: wszystko działa w przeglądarce, także jako zainstalowana aplikacja (PWA) na komputerze i tablecie, offline, bez płatnej infrastruktury. Dane projektu nigdy nie opuszczają komputera użytkownika.
 - **Oryginalny PDF jest nienaruszalny**: przechowujemy jego bajty bez zmian (z sumą SHA-256), a wszystkie dane użytkownika żyją w osobnym modelu projektu.
 - **Współrzędne względem strony PDF**, nigdy względem ekranu.
 - Każda warstwa techniczna (renderer PDF, renderer nakładki, eksport) jest za interfejsem, żeby dało się ją wymienić bez przepisywania modelu.
@@ -16,7 +16,7 @@ Stan: 2026-12-06, etap 1 (architektura docelowa MVP). Dokument opisuje stan zami
 
 | Opcja | Plusy | Minusy | Ocena |
 |---|---|---|---|
-| **Web SPA local-first (React + TS + Vite), później opakowana w Tauri 2** | Zero infrastruktury, działa na każdym systemie, najprostsza dystrybucja (plik/URL/PWA), ten sam kod pod desktop | Dostęp do plików przez File System Access API tylko w Chromium (fallback: pobieranie pliku) | **Wybrane** |
+| **Web SPA local-first (React + TS + Vite), instalowalna jako PWA (D-23; wcześniej planowany Tauri 2)** | Zero infrastruktury, działa na każdym systemie, najprostsza dystrybucja (plik/URL/PWA), ten sam kod pod desktop | Dostęp do plików przez File System Access API tylko w Chromium (fallback: pobieranie pliku) | **Wybrane** |
 | Electron | Pełny dostęp do plików, dojrzały | ~150 MB instalator, wyższe zużycie RAM | Odrzucone na MVP |
 | Natywny desktop (Qt/C++, .NET WPF) | Najwyższa wydajność | Wolny rozwój UI, trudne testy e2e, jeden system | Odrzucone |
 | Web z backendem (SaaS) | Współdzielenie | Wymaga serwera i kont, poza zakresem | Odrzucone (wykluczone przez zakres) |
@@ -171,3 +171,11 @@ Zrealizowane zgodnie z architekturą powyżej. Odstępstwa i doprecyzowania:
 - `geometry/symbolGeom.ts`: `symbolMatrix` wydzielone z komend (unika cyklu importów).
 - `reports/summary.ts`: `RouteRow.verticalM`, zapas = końce + ręczny, `RoomRow.areaM2`, `MaterialRow[]`.
 - Narzędzie `room` (`tools/room.ts`), widok `ui/RoomView.tsx` (obrysy pod pozostałymi elementami), panel `ui/RoomProps.tsx` (pomieszczenie + ustawienia projektu), uchwyty wierzchołków w `tools/handles.ts` / `tools/select.ts`.
+
+## 9. Komputer i tablet – aplikacja instalowalna (v0.3.0)
+
+- **PWA**: `public/manifest.webmanifest` (nazwa, ikony z `public/icons`, `display: standalone`, `file_handlers` dla .planer/.pdf/.jpg/.png), `src/pwa/pwa.ts` (rejestracja service workera tylko w buildzie produkcyjnym, przycisk „Zainstaluj” z `beforeinstallprompt`, baner nowej wersji, `launchQueue` – pliki otwarte z systemu trafiają do `openFiles`).
+- **Service worker** generowany przy `npm run build` przez `scripts/pwa-plugin.mjs` z szablonu `scripts/sw-template.js`: lista wszystkich plików z `dist/` + wersja = skrót ich treści. Strategia: wszystko z pamięci podręcznej (cache-first), nawigacja zawsze na `index.html`. Nowa wersja czeka na „Odśwież” (komunikat `skip-waiting`), stare pamięci są usuwane przy aktywacji. Projekty nie przechodzą przez service worker (IndexedDB + pliki).
+- **Dotyk i pióro** (`src/ui/InteractionLayer.tsx`): śledzenie palców po `pointerId`; dwa palce – szczypanie (`zoomBy` wokół środka) + przesuwanie; pierwszy palec jest wstrzymywany 90 ms, żeby drugi zdążył zamienić stuknięcie w gest; przytrzymanie 550 ms – menu kontekstowe; podwójne stuknięcie – `dblclick` narzędzia. `src/tools/pointer.ts` podaje mnożnik tolerancji (`slop()`) dla trafień, uchwytów, progu przeciągania i przyciągania.
+- **Układ tabletu** (CSS, ≤ 1180 px): panele boczne jako wysuwane szuflady w tej samej komórce siatki co plan, jeden przewijany rząd narzędzi; `@media (pointer: coarse)` – cele dotyku ≥ 40–44 px.
+- **Zdjęcia** (`src/io/imageImport.ts`): `createImageBitmap` (orientacja EXIF) → canvas (białe tło, max 6000 px) → JPEG 0,9 lub PNG → jednostronicowy PDF (@cantoo/pdf-lib) → zwykły `importPdf` (D-25).

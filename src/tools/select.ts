@@ -10,6 +10,7 @@ import { isPointElement, type Id, type Project } from '../model/types'
 import { editableSelection } from './actions'
 import { HANDLE_HIT_PX, selectionGeometry } from './handles'
 import { registerTool, type Tool, type ToolEvent } from './registry'
+import { slop } from './pointer'
 
 const HIT_PX = 5
 const DRAG_THRESHOLD_PX = 3
@@ -30,7 +31,7 @@ const st = () => getEditorStore().getState()
 export function hitTest(p: Point, zoom: number, filter?: (el: import('../model/types').Element) => boolean): Id | null {
   const s = st()
   const hidden = new Set(s.project.layers.filter((l) => !l.visible || l.locked).map((l) => l.id))
-  const tol = HIT_PX / zoom
+  const tol = (HIT_PX * slop()) / zoom
   // dwa przebiegi: najpierw symbole, opisy i legenda (mniejsze obiekty), potem linie i pomiary
   for (const pass of [0, 1]) {
     for (let i = s.project.order.length - 1; i >= 0; i--) {
@@ -49,23 +50,32 @@ function angleDeg(c: Point, p: Point) {
 
 const preview = (fn: (d: import('immer').Draft<Project>) => void) => transient().set({ preview: produce(st().project, fn) })
 
+/** Czy naciśnięcie w tym miejscu chwyci uchwyt albo element (inaczej palec przesuwa widok). */
+export function grabsAt(e: ToolEvent): boolean {
+  const geo = selectionGeometry(st())
+  const r = HANDLE_HIT_PX * slop()
+  const near = (p?: Point) => !!p && Math.hypot(e.screen.x - p.x, e.screen.y - p.y) <= r
+  if (near(geo.rotate) || near(geo.scale) || geo.vertices?.some(near)) return true
+  return hitTest(e.page, e.view.zoom) !== null
+}
+
 export const selectTool: Tool = {
   down(e: ToolEvent) {
     if (e.button !== 0) return
     const s = st()
     // uchwyty
     const geo = selectionGeometry(s)
-    if (geo.rotate && geo.pivot && Math.hypot(e.screen.x - geo.rotate.x, e.screen.y - geo.rotate.y) <= HANDLE_HIT_PX) {
+    if (geo.rotate && geo.pivot && Math.hypot(e.screen.x - geo.rotate.x, e.screen.y - geo.rotate.y) <= HANDLE_HIT_PX * slop()) {
       const el = s.project.elements[s.selection[0]!]
       mode = { kind: 'rotate', pivot: geo.pivot, startAngle: angleDeg(geo.pivot, e.page), ids: editableSelection(), delta: 0, base: el?.type === 'symbol' ? el.rotation : 0 }
       return
     }
-    if (geo.scale && geo.pivot && Math.hypot(e.screen.x - geo.scale.x, e.screen.y - geo.scale.y) <= HANDLE_HIT_PX) {
+    if (geo.scale && geo.pivot && Math.hypot(e.screen.x - geo.scale.x, e.screen.y - geo.scale.y) <= HANDLE_HIT_PX * slop()) {
       const el = s.project.elements[s.selection[0]!]
       mode = { kind: 'scale', pivot: geo.pivot, startDist: Math.hypot(e.page.x - geo.pivot.x, e.page.y - geo.pivot.y), ids: editableSelection(), base: el?.type === 'symbol' ? el.scale : 1, scale: 1 }
       return
     }
-    const vi = geo.vertices?.findIndex((v) => Math.hypot(e.screen.x - v.x, e.screen.y - v.y) <= HANDLE_HIT_PX) ?? -1
+    const vi = geo.vertices?.findIndex((v) => Math.hypot(e.screen.x - v.x, e.screen.y - v.y) <= HANDLE_HIT_PX * slop()) ?? -1
     if (vi >= 0) {
       mode = { kind: 'vertex', id: s.selection[0]!, index: vi, p: null, screen: e.screen }
       return
@@ -89,7 +99,7 @@ export const selectTool: Tool = {
   move(e: ToolEvent) {
     const s = st()
     if (mode.kind === 'pending-move') {
-      if (Math.hypot(e.screen.x - mode.screen.x, e.screen.y - mode.screen.y) < DRAG_THRESHOLD_PX) return
+      if (Math.hypot(e.screen.x - mode.screen.x, e.screen.y - mode.screen.y) < DRAG_THRESHOLD_PX * slop()) return
       mode = { kind: 'move', start: mode.start, ids: mode.ids, anchor: mode.anchor, dx: 0, dy: 0 }
     }
     switch (mode.kind) {
@@ -114,7 +124,7 @@ export const selectTool: Tool = {
         return
       }
       case 'vertex': {
-        if (!mode.p && Math.hypot(e.screen.x - mode.screen.x, e.screen.y - mode.screen.y) < DRAG_THRESHOLD_PX) return
+        if (!mode.p && Math.hypot(e.screen.x - mode.screen.x, e.screen.y - mode.screen.y) < DRAG_THRESHOLD_PX * slop()) return
         const r = snap(e.page, e.view.zoom, s.currentPage!, e.alt, new Set([mode.id]))
         mode.p = r.p
         mode.symbolId = r.symbolId
@@ -178,7 +188,7 @@ export const selectTool: Tool = {
         return
       }
       case 'marquee': {
-        if (Math.hypot(e.screen.x - m.screenStart.x, e.screen.y - m.screenStart.y) < DRAG_THRESHOLD_PX) return
+        if (Math.hypot(e.screen.x - m.screenStart.x, e.screen.y - m.screenStart.y) < DRAG_THRESHOLD_PX * slop()) return
         // od lewej do prawej: tylko elementy w całości w ramce; od prawej do lewej: przecinane (konwencja CAD)
         const r = normRect(m.start, e.page)
         const crossing = e.screen.x < m.screenStart.x

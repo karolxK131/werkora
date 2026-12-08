@@ -2,6 +2,17 @@
 
 Format wg Keep a Changelog, wersjonowanie SemVer.
 
+## [0.3.0] – 2026-12-08 – Komputer i tablet
+### Added
+- Aplikacja instalowalna (PWA): ikona na pulpicie lub ekranie tabletu, własne okno, przycisk „Zainstaluj” (Chrome/Edge), praca bez internetu, komunikat o nowej wersji z przyciskiem „Odśwież”.
+- Otwieranie plików .planer, .pdf, .jpg i .png z systemu („Otwórz za pomocą”) w zainstalowanej aplikacji (Chrome/Edge).
+- Zdjęcia i skany JPG/PNG/WebP jako strony planu: przez „Otwórz” albo przeciągnięcie; orientacja zdjęcia z telefonu uwzględniona, duże zdjęcia zmniejszane do 6000 px; dalej działa kalibracja, symbole i eksport PDF. Na tablecie „Otwórz” pozwala od razu zrobić zdjęcie aparatem.
+- Obsługa dotyku i pióra: szczypanie dwoma palcami (powiększanie i przesuwanie), przesuwanie jednym palcem po pustym miejscu, przytrzymanie – menu kontekstowe, podwójne stuknięcie kończy trasę/linię, większe tolerancje trafienia dla palca.
+- Układ na tablet (≤ 1180 px): panele boczne wysuwane przyciskami w nagłówku, jeden przewijany rząd narzędzi, większe przyciski przy ekranie dotykowym.
+- Test wydajności powiększania (szczypania) z 2000 symbolami (≥ 30 FPS).
+### Changed
+- Zamiast wersji desktopowej Tauri – aplikacja instalowalna z przeglądarki (D-23).
+
 ## [Unreleased] – UX i paleta „Grafit z bursztynem”
 ### Changed
 - Jasny motyw w palecie „Grafit z bursztynem”: tło #FAFAF9, nagłówki #374151, akcent #D97706 (przycisk główny #B45309 dla kontrastu białego tekstu). Kontrast sprawdza `npm run check:contrast`.

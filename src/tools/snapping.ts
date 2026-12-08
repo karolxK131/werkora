@@ -4,6 +4,7 @@ import { symbolPortPoint } from '../commands/elements'
 import { getEditorStore } from '../store/editor'
 import { transient } from '../store/transient'
 import type { Id } from '../model/types'
+import { slop } from './pointer'
 
 export const SNAP_PX = 9
 
@@ -32,7 +33,7 @@ export function snap(p: Point, zoom: number, pageKey: string, alt: boolean, excl
   if (alt) return { p, snapped: 'none' }
   if (s.points) {
     const cands = snapCandidates(pageKey, exclude)
-    const hit = snapToPoints(p, cands.map((c) => c.p), SNAP_PX / zoom)
+    const hit = snapToPoints(p, cands.map((c) => c.p), (SNAP_PX * slop()) / zoom)
     if (hit) {
       const c = cands.find((x) => x.p === hit)!
       return { p: { ...hit }, symbolId: c.kind === 'port' ? c.id : undefined, snapped: 'point' }

@@ -6,6 +6,7 @@ import { openPdf } from './pdf/pdfjs'
 import './ui/app.css'
 import { pageToView } from './geometry/view'
 import { currentPageData, currentView } from './store/editor'
+import { startPwa } from './pwa/pwa'
 
 const store = createEditorStore(openPdf)
 setEditorStore(store)
@@ -18,6 +19,8 @@ setEditorStore(store)
   const p = pageToView(currentView(s), page, { x, y })
   return { x: ws.left + p.x, y: ws.top + p.y }
 }
+
+startPwa()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

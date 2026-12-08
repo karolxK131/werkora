@@ -4,7 +4,7 @@ import { collectErrors, openFile, openPdf, state } from './helpers'
 test('aplikacja startuje bez błędów', async ({ page }) => {
   const errors = await collectErrors(page)
   await page.goto('/')
-  await expect(page.getByText('Przeciągnij tutaj plik PDF')).toBeVisible()
+  await expect(page.getByText('Przeciągnij tutaj PDF')).toBeVisible()
   expect(errors).toEqual([])
 })
 

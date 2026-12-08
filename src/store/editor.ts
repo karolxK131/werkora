@@ -172,7 +172,7 @@ export function createEditorStore(openPdf: PdfOpener): StoreApi<EditorState> {
         const id = newId('src')
         set((s) => ({ sources: { ...s.sources, [id]: { bytes: original, pdf } } }))
         get().exec(`Import ${fileName}`, (d) => {
-          if (d.sources.length === 0 && d.name === 'Nowy projekt') d.name = fileName.replace(/\.pdf$/i, '')
+          if (d.sources.length === 0 && d.name === 'Nowy projekt') d.name = fileName.replace(/\.(pdf|jpe?g|png|webp)$/i, '')
           d.sources.push({ id, fileName, sha256, byteLength: original.byteLength, pageCount: pdf.pageCount })
           for (const p of pdf.pages) {
             const key = pageKey(id, p.index)

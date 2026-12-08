@@ -43,7 +43,7 @@ export function FileMenu({ onOpen }: { onOpen: () => void }) {
   return (
     <div className="tb-group">
       <button onClick={onNew} title="Nowy projekt" data-testid="btn-new">Nowy</button>
-      <button onClick={onOpen} title="Otwórz PDF lub projekt .planer (Ctrl+O)" data-testid="btn-open">Otwórz</button>
+      <button onClick={onOpen} title="Otwórz PDF, zdjęcie (JPG, PNG) lub projekt .planer (Ctrl+O)" data-testid="btn-open">Otwórz</button>
       <button disabled={!hasPages} onClick={() => void saveProject()} title="Zapisz projekt (Ctrl+S, Ctrl+Shift+S – zapisz jako)" data-testid="btn-save">Zapisz</button>
       <button disabled={!hasPages} onClick={() => setVersionsOpen(true)} title="Wersje projektu" data-testid="btn-versions">Wersje</button>
       <button className="primary" disabled={!hasPages} onClick={() => setExportOpen(true)} title="Eksportuj gotowy PDF (Ctrl+Shift+E)" data-testid="btn-export">Eksport PDF</button>
