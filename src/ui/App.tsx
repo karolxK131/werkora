@@ -21,8 +21,8 @@ import { ContextMenu } from './ContextMenu'
 import { ShortcutsHelp, useHelp } from './ShortcutsHelp'
 import { AutosaveBanner } from './FileMenu'
 import { ReportsPanel } from './ReportsPanel'
+import { Icon } from './icons'
 import { startAutosave } from '../io/projectFile'
-import { LINE_TOOLS } from '../tools/line'
 import { getEditorStore } from '../store/editor'
 import { useTransient } from '../store/transient'
 
@@ -76,8 +76,8 @@ export function App() {
       }}
     >
       <header className="app-header">
-        <span className="brand">Planer Instalacji</span>
-        <Toolbar onOpen={open} extra={<ToolButtons more={[...LINE_TOOLS, { id: 'text', label: 'A', title: 'Opis tekstowy (O)' }, { id: 'measure', label: '📏', title: 'Pomiar odległości (M) – Enter/dwuklik kończy' }, { id: 'area', label: '▱', title: 'Pomiar powierzchni (P)' }, { id: 'room', label: '⌂', title: 'Obrys pomieszczenia (U) – punkty w obrysie przypisują się automatycznie; Enter/dwuklik zamyka' }, { id: 'calibrate', label: '⇔', title: 'Kalibracja skali (K) – wskaż odcinek o znanej długości' }]} />} />
+        <span className="brand"><span className="brand-mark"><Icon name="bolt" size={16} /></span>Planer Instalacji</span>
+        <Toolbar onOpen={open} extra={<ToolButtons />} />
       </header>
       <aside className="panel panel-left">
         <Tabs testId="left-tabs" tabs={[{ id: 'library', label: 'Biblioteka', content: <LibraryPanel /> }, { id: 'pages', label: 'Strony', content: <PagesPanel /> }]} />

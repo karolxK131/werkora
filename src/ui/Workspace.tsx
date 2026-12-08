@@ -3,6 +3,8 @@ import { toCss } from '../geometry/matrix'
 import { viewMatrix, visiblePageRect } from '../geometry/view'
 import { currentPageData, currentView, getEditorStore, useEditor } from '../store/editor'
 import type { RenderJob } from '../pdf/types'
+import { Icon } from './icons'
+import { openFiles, pickFiles } from './files'
 
 const BASE_MAX_PIXELS = 4_000_000
 const DETAIL_DEBOUNCE_MS = 120
@@ -124,8 +126,19 @@ export function Workspace({ children, overlay }: { children?: React.ReactNode; o
         </div>
       ) : (
         <div className="workspace-empty">
-          <p>Przeciągnij tutaj plik PDF z rzutem albo projekt <code>.planer</code></p>
-          <p className="muted">lub użyj przycisku „Otwórz” (Ctrl+O)</p>
+          <div className="empty-card" data-testid="empty-state">
+            <div className="empty-icon"><Icon name="upload" size={28} /></div>
+            <h2>Zacznij od rzutu budynku</h2>
+            <p>Przeciągnij tutaj plik PDF z rzutem albo projekt <code>.planer</code></p>
+            <button className="primary big" onClick={async () => openFiles(await pickFiles())} data-testid="empty-open">Otwórz plik…</button>
+            <p className="muted small">lub Ctrl+O</p>
+            <ol className="empty-steps">
+              <li><b>Otwórz</b> rzut w PDF</li>
+              <li><b>Skalibruj</b> skalę (K) – długości będą dokładne</li>
+              <li><b>Wstaw</b> symbole z biblioteki po lewej</li>
+              <li><b>Eksportuj</b> gotowy PDF z zestawieniem</li>
+            </ol>
+          </div>
         </div>
       )}
       {overlay}

@@ -44,7 +44,7 @@ export function ScreenOverlay() {
           data-testid="marquee"
         />
       ) : null}
-      {sp ? <rect x={sp.x - 5} y={sp.y - 5} width={10} height={10} fill="none" stroke="#e5a50a" strokeWidth={1.5} /> : null}
+      {sp ? <rect x={sp.x - 5} y={sp.y - 5} width={10} height={10} fill="none" stroke="#D97706" strokeWidth={1.5} /> : null}
     </svg>
   )
 }

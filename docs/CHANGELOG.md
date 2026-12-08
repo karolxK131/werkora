@@ -2,6 +2,19 @@
 
 Format wg Keep a Changelog, wersjonowanie SemVer.
 
+## [Unreleased] – UX i paleta „Grafit z bursztynem”
+### Changed
+- Jasny motyw w palecie „Grafit z bursztynem”: tło #FAFAF9, nagłówki #374151, akcent #D97706 (przycisk główny #B45309 dla kontrastu białego tekstu). Kontrast sprawdza `npm run check:contrast`.
+- Ikony SVG zamiast emoji/znaków Unicode na pasku narzędzi i w panelu warstw; przyciski z nazwami dla czytników ekranu.
+- Stan „włączony” (narzędzia, przyciąganie) odróżniony od akcji głównej; „Eksport PDF” jako akcja główna.
+- Pasek stanu pokazuje aktywne narzędzie i podpowiedź, co dalej.
+### Added
+- Karta startowa z przyciskiem „Otwórz plik…” i czterema krokami pracy.
+- Widoczny fokus klawiatury, podpis grupy „Przyciąganie”, napis przy przeciąganiu pliku.
+### Fixed
+- Na pustym obszarze roboczym warstwa interakcji przykrywała treść ekranu startowego.
+- Szczegóły i lista „na później”: docs/UX_REVIEW.md.
+
 ## [0.2.1] – 2026-12-07
 ### Fixed
 - Płynniejsze przesuwanie widoku z dużą liczbą elementów: na czas samego przesuwania warstwa strony jest warstwą kompozytora (`will-change: transform`), po 200 ms bezruchu wraca ostre rysowanie. Przy CPU spowolnionym 6× z 11 do 18–20 FPS; test wydajności na CI spadał do ~28 FPS (próg 30).

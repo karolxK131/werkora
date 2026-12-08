@@ -21,6 +21,14 @@ npm run e2e:perf    # testy wydajności
 PW_CHROME_PATH=/usr/bin/google-chrome npm run e2e   # z lokalnie zainstalowanym Chrome
 ```
 
+## Wyniki (2026-12-08, UX i paleta „Grafit z bursztynem”)
+| Zestaw | Wynik |
+|---|---|
+| Vitest | 74/74 ✔ |
+| Playwright e2e | 34/34 ✔ (nowe w `e2e/ux.spec.ts`: ekran startowy z przyciskiem otwierania, pasek stanu z aktywnym narzędziem i nazwy przycisków) |
+| Wydajność | 2/2 ✔ – 2000 symboli: przesuwanie ~60 FPS (próg 30) |
+| Kontrast | `npm run check:contrast` – 13/13 par ≥ WCAG AA |
+
 ## Wyniki (2026-12-06, v0.2.0 – etap 12)
 | Zestaw | Wynik |
 |---|---|

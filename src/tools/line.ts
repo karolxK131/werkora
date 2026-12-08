@@ -3,7 +3,7 @@ import { snapAngle } from '../geometry/snap'
 import { addElements, defaultLayerFor, symbolPortPoint } from '../commands/elements'
 import { newId } from '../model/factory'
 import type { LineElement, LineKind, SymbolElement } from '../model/types'
-import { getEditorStore, type ToolId } from '../store/editor'
+import { getEditorStore } from '../store/editor'
 import { transient } from '../store/transient'
 import { registerTool, type Tool, type ToolEvent } from './registry'
 import { snap } from './snapping'
@@ -181,8 +181,3 @@ registerTool('line', polylineTool('auxiliary'))
 registerTool('route', polylineTool('route'))
 registerTool('connection', connectionTool)
 
-export const LINE_TOOLS: { id: ToolId; label: string; title: string }[] = [
-  { id: 'line', label: '╱', title: 'Linia pomocnicza (L) – klikaj kolejne punkty, Enter/dwuklik kończy, Shift – kąt co 15°' },
-  { id: 'route', label: '⌇', title: 'Trasa przewodu (T) – od punktu do punktu, przyciąga do symboli' },
-  { id: 'connection', label: '⇄', title: 'Połączenie punktów (C) – kliknij dwa symbole' },
-]

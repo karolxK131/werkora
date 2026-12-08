@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { GRID, clickPage, elements, openPdf, pageToScreen, setView } from './helpers'
+import { GRID, clickPage, elements, fixture, openPdf, pageToScreen, setView } from './helpers'
 
 test('menu kontekstowe: obrót, duplikowanie, zaznaczenie wszystkich tego typu, usuwanie', async ({ page }) => {
   await openPdf(page, 'plan-a3.pdf')
@@ -29,4 +29,23 @@ test('okno skrótów klawiaturowych (F1)', async ({ page }) => {
   await page.keyboard.press('F1')
   await expect(page.getByTestId('shortcuts-help')).toContainText('Cofnij')
   await expect(page.getByTestId('shortcuts-help')).toContainText('Trasa przewodu')
+})
+
+test('ekran startowy: przycisk otwierania i wskazówki pierwszych kroków', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByTestId('empty-state')).toContainText('Skalibruj')
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByTestId('empty-open').click()
+  await (await chooser).setFiles(fixture('plan-a3.pdf'))
+  await expect(page.getByTestId('pdf-base')).toHaveAttribute('data-rendering', '0')
+  await expect(page.getByTestId('empty-state')).toHaveCount(0)
+})
+
+test('pasek stanu pokazuje aktywne narzędzie i podpowiedź; przyciski narzędzi mają dostępne nazwy', async ({ page }) => {
+  await openPdf(page, 'plan-a3.pdf')
+  await expect(page.getByTestId('status-tool')).toContainText('Zaznaczanie')
+  await page.keyboard.press('t')
+  await expect(page.getByTestId('status-tool')).toContainText('Trasa przewodu')
+  await expect(page.getByTestId('tool-route')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Obrys pomieszczenia' })).toBeVisible()
 })

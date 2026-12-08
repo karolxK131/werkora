@@ -46,7 +46,7 @@ export function FileMenu({ onOpen }: { onOpen: () => void }) {
       <button onClick={onOpen} title="Otwórz PDF lub projekt .planer (Ctrl+O)" data-testid="btn-open">Otwórz</button>
       <button disabled={!hasPages} onClick={() => void saveProject()} title="Zapisz projekt (Ctrl+S, Ctrl+Shift+S – zapisz jako)" data-testid="btn-save">Zapisz</button>
       <button disabled={!hasPages} onClick={() => setVersionsOpen(true)} title="Wersje projektu" data-testid="btn-versions">Wersje</button>
-      <button disabled={!hasPages} onClick={() => setExportOpen(true)} title="Eksportuj gotowy PDF (Ctrl+Shift+E)" data-testid="btn-export">Eksport PDF</button>
+      <button className="primary" disabled={!hasPages} onClick={() => setExportOpen(true)} title="Eksportuj gotowy PDF (Ctrl+Shift+E)" data-testid="btn-export">Eksport PDF</button>
       {exportOpen ? <ExportDialog onClose={() => setExportOpen(false)} /> : null}
       {versionsOpen ? <VersionsDialog onClose={() => setVersionsOpen(false)} /> : null}
     </div>

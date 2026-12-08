@@ -14,7 +14,7 @@ export function LibraryPanel() {
   return (
     <div className="library">
       <div className="lib-search">
-        <input type="search" placeholder="Szukaj symbolu… (np. gniazdo, schodowy)" value={q} onChange={(e) => setQ(e.target.value)} data-testid="lib-search" />
+        <input type="search" placeholder="Szukaj symbolu…" title="Wpisz nazwę, np. gniazdo, schodowy, LED" aria-label="Szukaj symbolu" value={q} onChange={(e) => setQ(e.target.value)} data-testid="lib-search" />
       </div>
       {cats.length === 0 ? <p className="muted pad">Brak symboli dla „{q}”.</p> : null}
       {cats.map((c) => (
