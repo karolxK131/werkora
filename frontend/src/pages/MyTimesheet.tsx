@@ -23,6 +23,7 @@ import {
   TS_STATUS,
   weekLabel,
 } from '../timesheet'
+import { TONE } from '../theme'
 
 type SaveState = { kind: 'idle' | 'saving' | 'saved' | 'error'; msg?: string }
 
@@ -68,7 +69,7 @@ export default function MyTimesheet() {
       </Group>
 
       {q.isLoading && <Loader />}
-      {q.error && <Alert color="red">{(q.error as Error).message}</Alert>}
+      {q.error && <Alert color={TONE.danger}>{(q.error as Error).message}</Alert>}
       {q.data && (
         <WeekForm
           key={`${monday}:${reset}`}
@@ -226,11 +227,11 @@ function WeekForm({ ts, onConflict }: { ts: Timesheet; onConflict: () => void })
     return (
       <Stack>
         {ts.status === 'approved' && (
-          <Alert color="teal">
+          <Alert color={TONE.success}>
             Zatwierdzona{ts.approved_by ? ` przez: ${ts.approved_by}` : ''}. Zmiany wprowadza przełożony.
           </Alert>
         )}
-        {ts.status === 'submitted' && <Alert color="blue">Karta czeka na zatwierdzenie.</Alert>}
+        {ts.status === 'submitted' && <Alert color={TONE.info}>Karta czeka na zatwierdzenie.</Alert>}
         <Summary total={ts.total_minutes} night={ts.night_minutes} />
         <WeekEditor calendar={ts.calendar} rows={rowsFrom(ts.days)} serverDays={ts.days} warnings={ts.warnings} lockedDates={ts.locked_dates} />
         {ts.employee_comment && <Text size="sm">Komentarz: {ts.employee_comment}</Text>}
@@ -248,7 +249,7 @@ function WeekForm({ ts, onConflict }: { ts: Timesheet; onConflict: () => void })
   return (
     <Stack>
       {ts.status === 'rejected' && (
-        <Alert color="orange" title={ts.rejection_type === 'correction_requested' ? 'Prośba o korektę' : 'Karta zwrócona'}>
+        <Alert color={TONE.warning} title={ts.rejection_type === 'correction_requested' ? 'Prośba o korektę' : 'Karta zwrócona'}>
           {ts.rejection_reason}
         </Alert>
       )}
@@ -265,7 +266,7 @@ function WeekForm({ ts, onConflict }: { ts: Timesheet; onConflict: () => void })
       <WeekEditor calendar={ts.calendar} rows={rows} onChange={(r) => change(r)} serverDays={ts.days}
                   warnings={ts.warnings} projects={projects.data ?? []} lockedDates={ts.locked_dates} />
       {ts.warnings.filter((w) => !w.work_date).map((w) => (
-        <Alert key={w.code} color="orange" variant="light">
+        <Alert key={w.code} color={TONE.warning} variant="light">
           {w.message}
         </Alert>
       ))}
@@ -288,7 +289,7 @@ function Summary({ total, night, state }: { total: number; night: number; state?
         {night > 0 && <Text span c="dimmed"> · w nocy {fmtMin(night)}</Text>}
       </Text>
       {state && state.kind !== 'idle' && (
-        <Text size="sm" c={state.kind === 'error' ? 'red' : 'dimmed'} data-testid="save-state">
+        <Text size="sm" c={state.kind === 'error' ? TONE.danger : 'dimmed'} data-testid="save-state">
           {state.kind === 'saving' ? 'Zapisywanie…' : state.kind === 'saved' ? 'Zapisano' : state.msg}
         </Text>
       )}

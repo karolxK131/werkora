@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, fmtDate, notifyError, notifyOk } from '../api'
 import { can, useMe } from '../useMe'
+import { TONE } from '../theme'
 
 export type EmployeeDocument = {
   id: number
@@ -30,7 +31,7 @@ export const ACCEPT = '.pdf,.jpg,.jpeg,.png,.docx,.xlsx'
 
 export function Validity({ d }: { d: Pick<EmployeeDocument, 'valid_until' | 'validity'> }) {
   if (!d.valid_until) return <Text size="sm" c="dimmed">bezterminowo</Text>
-  const color = d.validity === 'expired' ? 'red' : d.validity === 'expiring' ? 'orange' : 'teal'
+  const color = d.validity === 'expired' ? TONE.danger : d.validity === 'expiring' ? TONE.warning : TONE.success
   const label = d.validity === 'expired' ? 'po terminie' : d.validity === 'expiring' ? 'kończy się' : 'ważny'
   return (
     <Group gap={6} wrap="nowrap">
@@ -156,7 +157,7 @@ export function EmployeeDocuments({ employeeId }: { employeeId: number }) {
                     {d.can_edit && (
                       <Group gap={2} wrap="nowrap" justify="flex-end">
                         <Tooltip label="Zmień"><ActionIcon variant="subtle" aria-label="Zmień" onClick={() => setEdit(d)}><IconPencil size={16} /></ActionIcon></Tooltip>
-                        <Tooltip label="Usuń"><ActionIcon variant="subtle" color="red" aria-label="Usuń" onClick={() => remove(d)}><IconTrash size={16} /></ActionIcon></Tooltip>
+                        <Tooltip label="Usuń"><ActionIcon variant="subtle" color={TONE.danger} aria-label="Usuń" onClick={() => remove(d)}><IconTrash size={16} /></ActionIcon></Tooltip>
                       </Group>
                     )}
                   </Table.Td>

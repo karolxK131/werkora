@@ -18,6 +18,7 @@ import {
   type TsWarning,
   WORK_TYPES,
 } from '../timesheet'
+import { TONE } from '../theme'
 
 const TYPE_OPTIONS = EDITABLE_TYPES.map((value) => ({ value, label: DAY_TYPE_LABELS[value] }))
 
@@ -73,7 +74,7 @@ export default function WeekEditor({
                   {dayLabel(c.work_date)}
                 </Text>
                 {c.holiday && (
-                  <Badge color="red" variant="light" size="sm">
+                  <Badge color={TONE.danger} variant="light" size="sm">
                     {c.holiday}
                   </Badge>
                 )}
@@ -85,7 +86,7 @@ export default function WeekEditor({
               </Group>
               <Group gap={4} wrap="nowrap">
                 {r && isWork && (
-                  <Text fw={600} size="sm" c={preview === null ? 'red' : undefined}>
+                  <Text fw={600} size="sm" c={preview === null ? TONE.danger : undefined}>
                     {preview === null ? 'błędne godziny' : fmtMin(server?.worked_minutes ?? preview)}
                   </Text>
                 )}
@@ -95,13 +96,13 @@ export default function WeekEditor({
                   </Badge>
                 )}
                 {monthLocked && (
-                  <Badge variant="light" color="gray" size="sm">
+                  <Badge variant="light" color={TONE.neutral} size="sm">
                     miesiąc zamknięty
                   </Badge>
                 )}
                 {!readOnly && !locked && r && (
                   <Tooltip label="Wyczyść dzień">
-                    <ActionIcon variant="subtle" color="gray" aria-label="Wyczyść dzień"
+                    <ActionIcon variant="subtle" color={TONE.neutral} aria-label="Wyczyść dzień"
                                 onClick={() => set(c.work_date, null)}>
                       <IconTrash size={16} />
                     </ActionIcon>
@@ -122,7 +123,7 @@ export default function WeekEditor({
                     Jak poprzedni dzień
                   </Button>
                 )}
-                <Button size="xs" variant="subtle" color="gray"
+                <Button size="xs" variant="subtle" color={TONE.neutral}
                         onClick={() => set(c.work_date, { ...scheduleRow(c), day_type: 'day_off' })}>
                   Wolne
                 </Button>
@@ -178,7 +179,7 @@ export default function WeekEditor({
             {dayWarnings.length > 0 && (
               <Stack gap={2} mt={6}>
                 {dayWarnings.map((w) => (
-                  <Text key={w.code} size="xs" c="orange.7">
+                  <Text key={w.code} size="xs" c={TONE.warning}>
                     ⚠ {w.message}
                   </Text>
                 ))}

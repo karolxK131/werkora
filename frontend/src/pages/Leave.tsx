@@ -31,6 +31,7 @@ import {
 } from '../leave'
 import { fmtMin, iso } from '../timesheet'
 import { useMe } from '../useMe'
+import { TONE } from '../theme'
 
 /** Urlopy pracownika: salda, wniosek z podglądem dni, własne wnioski; kalendarz nieobecności zespołu. */
 export default function Leave() {
@@ -183,9 +184,9 @@ export function RequestForm({ onDone, employeeId }: { onDone: () => void; employ
         )}
         <Textarea label={type?.requires_document ? 'Uwagi (dokument dostarcz do kadr)' : 'Uwagi (opcjonalnie)'}
                   autosize minRows={1} maxLength={1000} value={reason} onChange={(e) => setReason(e.currentTarget.value)} />
-        {error && <Alert color="red" variant="light">{error}</Alert>}
+        {error && <Alert color={TONE.danger} variant="light">{error}</Alert>}
         {preview && (
-          <Alert color="blue" variant="light">
+          <Alert color={TONE.info} variant="light">
             Dni robocze: <b>{preview.working_days}</b> ({fmtMin(preview.total_minutes)})
             {b?.unit === 'minutes' && <> · po wniosku zostanie {fmtLeave(b.remaining_minutes! - preview.total_minutes, b.day_minutes)}</>}
             {b?.unit === 'days' && <> · w roku zostanie {b.remaining_days! - preview.working_days} z {b.limit_days} dni</>}
@@ -231,7 +232,7 @@ export function RequestCard({ r, onChange, showEmployee }: { r: LeaveRequest; on
             {r.partial_minutes ? ` · ${fmtMin(r.partial_minutes)}` : ''}
           </Text>
           {r.reason && <Text size="xs" c="dimmed">{r.reason}</Text>}
-          {r.decision_comment && <Text size="xs" c="orange.7">{r.decision_comment}</Text>}
+          {r.decision_comment && <Text size="xs" c={TONE.warning}>{r.decision_comment}</Text>}
           {b && r.can_decide && (
             <Text size="xs" c="dimmed">
               {b.unit === 'minutes'
@@ -248,8 +249,8 @@ export function RequestCard({ r, onChange, showEmployee }: { r: LeaveRequest; on
         <Group mt="xs" gap="xs">
           {r.can_decide && (
             <>
-              <Button size="xs" color="teal" loading={busy} onClick={() => act('approve')}>Zatwierdź</Button>
-              <Button size="xs" color="red" variant="light" onClick={() => setMode('reject')}>Odrzuć</Button>
+              <Button size="xs" color={TONE.success} loading={busy} onClick={() => act('approve')}>Zatwierdź</Button>
+              <Button size="xs" color={TONE.danger} variant="light" onClick={() => setMode('reject')}>Odrzuć</Button>
             </>
           )}
           {r.can_cancel && !r.can_decide && (
@@ -263,7 +264,7 @@ export function RequestCard({ r, onChange, showEmployee }: { r: LeaveRequest; on
                     label={mode === 'reject' ? 'Powód odrzucenia' : 'Powód anulowania (wymagany po rozpoczęciu urlopu)'}
                     onChange={(e) => setComment(e.currentTarget.value)} />
           <Group gap="xs">
-            <Button size="xs" color={mode === 'reject' ? 'red' : 'gray'} loading={busy}
+            <Button size="xs" color={mode === 'reject' ? TONE.danger : TONE.neutral} loading={busy}
                     disabled={mode === 'reject' && comment.trim().length < 3} onClick={() => act(mode)}>
               {mode === 'reject' ? 'Odrzuć' : 'Anuluj wniosek'}
             </Button>

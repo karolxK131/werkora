@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom'
 import { api, fmtDate } from '../api'
 import { monthLabel, shiftMonth } from '../records'
 import { fmtMin } from '../timesheet'
+import { TONE } from '../theme'
 
 export type DashboardData = {
   month: string
@@ -68,9 +69,9 @@ export default function Dashboard() {
             <Stat label="Nieobecni dziś" value={d.today.absent_today.length} link="/urlopy-kadry"
                   sub={d.today.absent_today.slice(0, 2).map((a) => a.employee_name).join(', ') || 'wszyscy w pracy'} />
             <Stat label="Karty do zatwierdzenia" value={d.today.timesheets_submitted} link="/zatwierdzanie"
-                  color={d.today.timesheets_submitted ? 'orange' : undefined} />
+                  color={d.today.timesheets_submitted ? TONE.warning : undefined} />
             <Stat label="Zadania po terminie" value={d.today.tasks_overdue} link="/projekty"
-                  color={d.today.tasks_overdue ? 'red' : undefined} />
+                  color={d.today.tasks_overdue ? TONE.danger : undefined} />
           </SimpleGrid>
           {d.today.absent_today.length > 0 && (
             <Card withBorder padding="sm">
@@ -88,11 +89,11 @@ export default function Dashboard() {
                   <div key={p.id}>
                     <Group justify="space-between" gap="xs">
                       <Anchor component={Link} to={`/projekty/${p.id}`} size="sm">{p.name}</Anchor>
-                      <Text size="sm" c={p.percent >= 100 ? 'red' : 'orange'}>
+                      <Text size="sm" c={p.percent >= 100 ? TONE.danger : TONE.warning}>
                         {fmtMin(p.total_minutes)} z {fmtMin(p.budget_minutes)} ({p.percent}%)
                       </Text>
                     </Group>
-                    <Progress size="xs" value={Math.min(p.percent, 100)} color={p.percent >= 100 ? 'red' : 'orange'} />
+                    <Progress size="xs" value={Math.min(p.percent, 100)} color={p.percent >= 100 ? TONE.danger : TONE.warning} />
                   </div>
                 ))}
               </Stack>
@@ -111,7 +112,7 @@ export default function Dashboard() {
           </ActionIcon>
         </Group>
         {d && (
-          <Badge variant="light" color={d.locked ? 'teal' : 'gray'} component={Link} to={`/miesiac/${month}`} style={{ cursor: 'pointer' }}>
+          <Badge variant="light" color={d.locked ? TONE.success : TONE.neutral} component={Link} to={`/miesiac/${month}`} style={{ cursor: 'pointer' }}>
             {d.locked ? 'Miesiąc zablokowany' : 'Miesiąc otwarty'}
           </Badge>
         )}
@@ -139,7 +140,7 @@ export default function Dashboard() {
           </Card>
           {d.costs && (
             <Stat label={`Koszty pracy${d.costs.status === 'frozen' ? '' : ' (szacunek)'}`} value={pln(d.costs.amount_pln)}
-                  link={`/koszty/${month}`} color={d.costs.missing_rates.length ? 'orange' : undefined}
+                  link={`/koszty/${month}`} color={d.costs.missing_rates.length ? TONE.warning : undefined}
                   sub={d.costs.missing_rates.length ? `brak kursu: ${d.costs.missing_rates.join(', ')} – pobierz w raporcie kosztów`
                     : d.costs.employer_cost_pln ? `z narzutem pracodawcy ${pln(d.costs.employer_cost_pln)}` : undefined} />
           )}

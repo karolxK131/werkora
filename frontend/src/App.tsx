@@ -1,11 +1,13 @@
 import {
   ActionIcon,
   AppShell,
+  Badge,
   Burger,
   Center,
   Group,
   Loader,
   NavLink,
+  ScrollArea,
   Text,
   Tooltip,
   useComputedColorScheme,
@@ -33,9 +35,9 @@ import {
   IconUser,
   IconUsers,
 } from '@tabler/icons-react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { isLoggedIn, logout } from './api'
+import { api, isLoggedIn, logout } from './api'
 import ForcePasswordChange from './components/ForcePasswordChange'
 import { lazy, Suspense } from 'react'
 import Home from './pages/Home'
@@ -63,24 +65,74 @@ const RecordView = lazy(() => import('./pages/Month').then((m) => ({ default: m.
 const ProjectDetail = lazy(() => import('./pages/Projects').then((m) => ({ default: m.ProjectDetail })))
 
 // Menu zależy od uprawnień z /me – to wygoda; ochroną jest serwer (require w każdej trasie).
-type NavItem = { to: string; label: string; icon: typeof IconHome; perm?: string | string[]; employee?: boolean }
-const NAV: NavItem[] = [
-  { to: '/', label: 'Start', icon: IconHome },
-  { to: '/karta', label: 'Moja karta', icon: IconCalendarWeek, employee: true },
-  { to: '/zatwierdzanie', label: 'Zatwierdzanie kart', icon: IconChecklist, perm: 'timesheet.approve' },
-  { to: '/urlopy', label: 'Urlopy', icon: IconBeach },
-  { to: '/urlopy-kadry', label: 'Urlopy – decyzje', icon: IconClipboardCheck, perm: ['leave.approve', 'leave.record'] },
-  { to: '/moje-zadania', label: 'Moje zadania', icon: IconListCheck, employee: true },
-  { to: '/projekty', label: 'Projekty', icon: IconBriefcase },
-  { to: '/miesiac', label: 'Miesiąc i ewidencja', icon: IconCalendarStats, perm: 'records.confirm' },
-  { to: '/koszty', label: 'Koszty pracy', icon: IconCoin, perm: 'cost.view' },
-  { to: '/pracownicy', label: 'Pracownicy', icon: IconId },
-  { to: '/dokumenty', label: 'Terminy dokumentów', icon: IconFileCertificate, perm: 'documents.deadlines' },
-  { to: '/organizacja', label: 'Organizacja', icon: IconSitemap, perm: 'employee.manage' },
-  { to: '/uzytkownicy', label: 'Użytkownicy', icon: IconUsers, perm: 'user.manage' },
-  { to: '/ustawienia', label: 'Ustawienia firmy', icon: IconSettings, perm: 'settings.manage' },
-  { to: '/konto', label: 'Moje konto', icon: IconUser },
+// Pozycje w grupach według zadań użytkownika (moja praca → zespół → kadry → administracja),
+// żeby 15 płaskich pozycji nie zlewało się w jedną listę.
+type NavItem = {
+  to: string
+  label: string
+  icon: typeof IconHome
+  perm?: string | string[]
+  employee?: boolean
+  count?: 'timesheets' | 'leave'
+}
+type NavSection = { title?: string; items: NavItem[] }
+const NAV: NavSection[] = [
+  {
+    items: [{ to: '/', label: 'Start', icon: IconHome }],
+  },
+  {
+    title: 'Moja praca',
+    items: [
+      { to: '/karta', label: 'Moja karta', icon: IconCalendarWeek, employee: true },
+      { to: '/moje-zadania', label: 'Moje zadania', icon: IconListCheck, employee: true },
+      { to: '/urlopy', label: 'Urlopy', icon: IconBeach },
+    ],
+  },
+  {
+    title: 'Zespół',
+    items: [
+      { to: '/zatwierdzanie', label: 'Zatwierdzanie kart', icon: IconChecklist, perm: 'timesheet.approve', count: 'timesheets' },
+      { to: '/urlopy-kadry', label: 'Urlopy – decyzje', icon: IconClipboardCheck, perm: ['leave.approve', 'leave.record'], count: 'leave' },
+      { to: '/projekty', label: 'Projekty', icon: IconBriefcase },
+      { to: '/pracownicy', label: 'Pracownicy', icon: IconId },
+      { to: '/dokumenty', label: 'Terminy dokumentów', icon: IconFileCertificate, perm: 'documents.deadlines' },
+    ],
+  },
+  {
+    title: 'Rozliczenia',
+    items: [
+      { to: '/miesiac', label: 'Miesiąc i ewidencja', icon: IconCalendarStats, perm: 'records.confirm' },
+      { to: '/koszty', label: 'Koszty pracy', icon: IconCoin, perm: 'cost.view' },
+    ],
+  },
+  {
+    title: 'Administracja',
+    items: [
+      { to: '/organizacja', label: 'Organizacja', icon: IconSitemap, perm: 'employee.manage' },
+      { to: '/uzytkownicy', label: 'Użytkownicy', icon: IconUsers, perm: 'user.manage' },
+      { to: '/ustawienia', label: 'Ustawienia firmy', icon: IconSettings, perm: 'settings.manage' },
+    ],
+  },
+  {
+    title: 'Konto',
+    items: [{ to: '/konto', label: 'Moje konto', icon: IconUser }],
+  },
 ]
+
+/** Liczba spraw czekających na użytkownika – te same zapytania co na stronie Start (wspólny cache). */
+function useNavCounts(approver: boolean, leaveApprover: boolean) {
+  const ts = useQuery({
+    queryKey: ['timesheets', 'submitted'],
+    queryFn: () => api<unknown[]>('/timesheets?status=submitted'),
+    enabled: approver,
+  })
+  const leave = useQuery({
+    queryKey: ['leave-requests', 'submitted'],
+    queryFn: () => api<unknown[]>('/leave/requests?status=submitted'),
+    enabled: leaveApprover,
+  })
+  return { timesheets: ts.data?.length ?? 0, leave: leave.data?.length ?? 0 }
+}
 
 function Shell() {
   const [opened, { toggle, close }] = useDisclosure()
@@ -90,6 +142,7 @@ function Shell() {
   const qc = useQueryClient()
   const { setColorScheme } = useMantineColorScheme()
   const scheme = useComputedColorScheme('light')
+  const counts = useNavCounts(can(me, 'timesheet.approve'), can(me, 'leave.approve'))
 
   if (isLoading || !me)
     return (
@@ -100,14 +153,16 @@ function Shell() {
   if (me.must_change_password) return <ForcePasswordChange email={me.email} />
 
   const allowed = (p?: string | string[]) => !p || (Array.isArray(p) ? p.some((x) => can(me, x)) : can(me, p))
-  const items = NAV.filter((n) => allowed(n.perm) && (!n.employee || me.employee_id))
+  const sections = NAV.map((s) => ({ ...s, items: s.items.filter((n) => allowed(n.perm) && (!n.employee || me.employee_id)) }))
+    .filter((s) => s.items.length > 0)
+  const isActive = (to: string) => (to === '/' ? loc.pathname === '/' : loc.pathname === to || loc.pathname.startsWith(to + '/'))
   return (
     <AppShell header={{ height: 56 }} navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="md">
-      <AppShell.Header>
+      <AppShell.Header className="app-header">
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="xs" wrap="nowrap">
-            <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" />
-            <IconClockHour4 color="var(--mantine-color-teal-6)" />
+            <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" color="var(--app-header-fg)" />
+            <IconClockHour4 color="var(--app-header-accent)" aria-hidden />
             <Text fw={600} truncate>
               {me.company_name}
             </Text>
@@ -116,6 +171,7 @@ function Shell() {
             <Tooltip label="Tryb jasny / ciemny">
               <ActionIcon
                 variant="subtle"
+                c="var(--app-header-fg)"
                 aria-label="Tryb jasny / ciemny"
                 onClick={() => setColorScheme(scheme === 'dark' ? 'light' : 'dark')}
               >
@@ -125,6 +181,7 @@ function Shell() {
             <Tooltip label="Wyloguj">
               <ActionIcon
                 variant="subtle"
+                c="var(--app-header-fg)"
                 aria-label="Wyloguj"
                 onClick={async () => {
                   await logout()
@@ -138,19 +195,39 @@ function Shell() {
           </Group>
         </Group>
       </AppShell.Header>
-      <AppShell.Navbar p="xs">
-        {items.map((n) => (
-          <NavLink
-            key={n.to}
-            label={n.label}
-            leftSection={<n.icon size={18} />}
-            active={n.to === '/' ? loc.pathname === '/' : loc.pathname === n.to || loc.pathname.startsWith(n.to + '/')}
-            onClick={() => {
-              nav(n.to)
-              close()
-            }}
-          />
-        ))}
+      <AppShell.Navbar p="xs" component="nav" aria-label="Menu główne">
+        <AppShell.Section grow component={ScrollArea}>
+          {sections.map((sec) => (
+            <div key={sec.title ?? 'start'}>
+              {sec.title && <div className="app-nav-section">{sec.title}</div>}
+              {sec.items.map((n) => {
+                const count = n.count ? counts[n.count] : 0
+                const active = isActive(n.to)
+                return (
+                  <NavLink
+                    key={n.to}
+                    className="app-nav-link"
+                    href={n.to}
+                    label={n.label}
+                    leftSection={<n.icon size={18} aria-hidden />}
+                    rightSection={count > 0 && (
+                      <Badge size="sm" variant="filled" circle={count < 10} aria-label={`${count} do rozpatrzenia`}>
+                        {count}
+                      </Badge>
+                    )}
+                    active={active}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={(e) => {
+                      e.preventDefault()
+                      nav(n.to)
+                      close()
+                    }}
+                  />
+                )
+              })}
+            </div>
+          ))}
+        </AppShell.Section>
       </AppShell.Navbar>
       <AppShell.Main>
         <Suspense fallback={<Loader />}>

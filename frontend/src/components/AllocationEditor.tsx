@@ -1,6 +1,7 @@
 import { ActionIcon, Button, Group, NumberInput, Select, Stack, Text } from '@mantine/core'
 import { IconPlus, IconX } from '@tabler/icons-react'
 import { type Allocation, type BookableProject, fmtMin } from '../timesheet'
+import { TONE } from '../theme'
 
 const INTERNAL = 'internal'
 const OTHER = 'other'
@@ -43,7 +44,7 @@ export default function AllocationEditor({ value, worked, projects, onChange }: 
           <NumberInput size="xs" w={84} min={0.25} max={24} step={0.5} decimalScale={2} suffix=" h"
                        aria-label="Godziny" value={a.minutes / 60}
                        onChange={(v) => set(i, { ...a, minutes: Math.round(Number(v || 0) * 60) })} />
-          <ActionIcon variant="subtle" color="gray" aria-label="Usuń" onClick={() => onChange(value.filter((_, j) => j !== i))}>
+          <ActionIcon variant="subtle" color={TONE.neutral} aria-label="Usuń" onClick={() => onChange(value.filter((_, j) => j !== i))}>
             <IconX size={14} />
           </ActionIcon>
         </Group>
@@ -55,7 +56,7 @@ export default function AllocationEditor({ value, worked, projects, onChange }: 
           </Button>
         )}
         {worked !== null && value.length > 0 && rest !== 0 && (
-          <Text size="xs" c={rest < 0 ? 'red' : 'orange.7'}>
+          <Text size="xs" c={rest < 0 ? TONE.danger : TONE.warning}>
             {rest < 0 ? `za dużo o ${fmtMin(-rest)}` : `nieprzypisane ${fmtMin(rest)}`}
           </Text>
         )}

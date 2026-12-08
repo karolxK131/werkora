@@ -1,4 +1,5 @@
 import { notifications } from '@mantine/notifications'
+import { TONE } from './theme'
 
 // Sesja w cookie HttpOnly ustawianym przez serwer – skrypty strony nie widzą tokenu.
 // Cookie „kadry_csrf” (czytelne) jest znacznikiem zalogowania i tokenem CSRF dla zapisów.
@@ -74,11 +75,11 @@ export async function logout() {
 }
 
 export function notifyError(e: unknown) {
-  notifications.show({ color: 'red', title: 'Błąd', message: e instanceof Error ? e.message : String(e) })
+  notifications.show({ color: TONE.danger, title: 'Błąd', message: e instanceof Error ? e.message : String(e) })
 }
 
 export function notifyOk(message: string) {
-  notifications.show({ color: 'teal', message })
+  notifications.show({ color: TONE.success, message })
 }
 
 export const fmtDateTime = (v?: string | null) => (v ? new Date(v).toLocaleString('pl-PL') : '–')
@@ -123,9 +124,9 @@ export const WTS_LABELS: Record<string, string> = {
   brak: '—',
 }
 export const STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  active: { label: 'Aktywny', color: 'teal' },
-  planned: { label: 'Od przyszłej daty', color: 'blue' },
-  ended: { label: 'Zakończony', color: 'gray' },
+  active: { label: 'Aktywny', color: TONE.success },
+  planned: { label: 'Od przyszłej daty', color: TONE.info },
+  ended: { label: 'Zakończony', color: TONE.neutral },
 }
 
 export type Terms = {

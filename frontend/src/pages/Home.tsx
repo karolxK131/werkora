@@ -1,4 +1,5 @@
 import { Alert, Anchor, Button, Card, Group, Stack, Text, Title } from '@mantine/core'
+import { IconAlertOctagon, IconAlertTriangle, IconInfoCircle } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -8,6 +9,7 @@ import type { LeaveRequest } from '../leave'
 import { monthLabel, type RecordItem, type Reminder } from '../records'
 import { iso, mondayOf, type Timesheet, type TimesheetListItem, TS_STATUS, fmtMin, weekLabel } from '../timesheet'
 import { can, useMe } from '../useMe'
+import { TONE } from '../theme'
 
 // Panel startowy: przypomnienia, bieżąca karta pracownika, liczba kart do zatwierdzenia, własne ewidencje.
 // Szef, administrator i księgowość widzą dodatkowo pulpit (components/Dashboard).
@@ -41,7 +43,9 @@ export default function Home() {
   })
   if (!me) return null
   const board = can(me, 'records.confirm')
-  const COLOR = { error: 'red', warning: 'orange', info: 'blue' } as const
+  const COLOR = { error: TONE.danger, warning: TONE.warning, info: TONE.info } as const
+  const ICON = { error: IconAlertOctagon, warning: IconAlertTriangle, info: IconInfoCircle } as const
+  const LEVEL = { error: 'pilne', warning: 'uwaga', info: 'informacja' } as const
   return (
     <Stack maw={board ? 960 : 720}>
       <Title order={2}>Dzień dobry, {me.name}</Title>
@@ -49,14 +53,16 @@ export default function Home() {
         {me.company_name} · {ROLE_LABELS[me.role]}
       </Text>
       {(reminders.data ?? []).length > 0 && (
-        <Alert variant="light" color={reminders.data!.some((r) => r.level !== 'info') ? 'orange' : 'blue'}
+        <Alert variant="light" color={reminders.data!.some((r) => r.level !== 'info') ? TONE.warning : TONE.info}
                title="Do zrobienia">
           <Stack gap={4}>
             {reminders.data!.map((r) => (
               <Group key={r.kind + r.message} gap={6} wrap="nowrap">
-                <Text size="sm" c={COLOR[r.level]}>
-                  •
-                </Text>
+                {(() => {
+                  // Ikona zamiast samej kropki w kolorze – poziom ważności czytelny bez rozróżniania barw.
+                  const Icon = ICON[r.level]
+                  return <Icon size={16} color={`var(--mantine-color-${COLOR[r.level]}-text)`} aria-label={LEVEL[r.level]} style={{ flexShrink: 0 }} />
+                })()}
                 {r.link ? (
                   <Anchor size="sm" component={Link} to={r.link}>
                     {r.message}

@@ -1,5 +1,6 @@
 // Urlopy i nieobecności (etap 5): typy i formatowanie sald.
 import { fmtMin } from './timesheet'
+import { TONE } from './theme'
 
 export type LeaveType = {
   id: number
@@ -97,10 +98,10 @@ export type Entitlement = {
 }
 
 export const LEAVE_STATUS: Record<string, { label: string; color: string }> = {
-  submitted: { label: 'Oczekuje', color: 'blue' },
-  approved: { label: 'Zatwierdzony', color: 'teal' },
-  rejected: { label: 'Odrzucony', color: 'red' },
-  cancelled: { label: 'Anulowany', color: 'gray' },
+  submitted: { label: 'Oczekuje', color: TONE.info },
+  approved: { label: 'Zatwierdzony', color: TONE.success },
+  rejected: { label: 'Odrzucony', color: TONE.danger },
+  cancelled: { label: 'Anulowany', color: TONE.neutral },
 }
 
 const num = (n: number) => n.toLocaleString('pl-PL', { maximumFractionDigits: 2 })
