@@ -148,3 +148,4 @@ kbd { font-family: inherit; font-size: 11px; color: var(--muted); }
 .rtable.help td { text-align: left !important; }
 
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.page-layer.moving { will-change: transform; }

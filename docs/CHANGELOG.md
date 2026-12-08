@@ -2,6 +2,11 @@
 
 Format wg Keep a Changelog, wersjonowanie SemVer.
 
+## [0.2.1] – 2026-12-07
+### Fixed
+- Płynniejsze przesuwanie widoku z dużą liczbą elementów: na czas samego przesuwania warstwa strony jest warstwą kompozytora (`will-change: transform`), po 200 ms bezruchu wraca ostre rysowanie. Przy CPU spowolnionym 6× z 11 do 18–20 FPS; test wydajności na CI spadał do ~28 FPS (próg 30).
+- Testy wydajności uruchamiane bez śledzenia Playwright (zawyżało czasy klatek).
+
 ## [0.2.0] – 2026-12-06 – Etap 12: pomieszczenia, piony, materiały
 ### Added
 - Obrysy pomieszczeń (narzędzie ⌂, skrót U): nazwa, wysokość, powierzchnia i obwód z kalibracji; kolor pomieszczenia; warstwa „Pomieszczenia”; obrysy w eksporcie PDF.
