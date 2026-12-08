@@ -1,5 +1,7 @@
 // Miesiąc i miesięczna ewidencja (etap 4c) – typy i pomocnicze.
 
+import { TONE } from './theme'
+
 export type RecordItem = {
   id: number
   employee_id: number
@@ -89,9 +91,9 @@ export type MonthStatus = {
 export type Reminder = { kind: string; level: 'error' | 'warning' | 'info'; message: string; link: string | null }
 
 export const RECORD_STATUS: Record<string, { label: string; color: string }> = {
-  generated: { label: 'Do potwierdzenia', color: 'yellow' },
-  confirmed: { label: 'Potwierdzona', color: 'teal' },
-  superseded: { label: 'Nieaktualna', color: 'gray' },
+  generated: { label: 'Do potwierdzenia', color: TONE.warning },
+  confirmed: { label: 'Potwierdzona', color: TONE.success },
+  superseded: { label: 'Nieaktualna', color: TONE.neutral },
 }
 
 const MONTHS = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień',

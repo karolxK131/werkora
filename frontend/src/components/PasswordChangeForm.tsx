@@ -2,6 +2,7 @@ import { Alert, Button, PasswordInput, Stack } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../api'
+import { TONE } from '../theme'
 
 /** Zmiana hasła. Serwer kończy wszystkie sesje konta i ustawia tej przeglądarce nową (cookie). */
 export default function PasswordChangeForm({ onDone }: { onDone?: () => void }) {
@@ -33,7 +34,7 @@ export default function PasswordChangeForm({ onDone }: { onDone?: () => void }) 
   return (
     <form onSubmit={submit}>
       <Stack>
-        {error && <Alert color="red">{error}</Alert>}
+        {error && <Alert color={TONE.danger}>{error}</Alert>}
         <PasswordInput
           label="Obecne hasło"
           autoComplete="current-password"

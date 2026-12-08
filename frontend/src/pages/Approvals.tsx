@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, notifyError, notifyOk } from '../api'
 import { addDays, fmtMin, iso, mondayOf, type TimesheetListItem, TS_STATUS, weekLabel } from '../timesheet'
+import { TONE } from '../theme'
 
 type Missing = { employee_id: number; employee_name: string; status: string | null }
 
@@ -86,7 +87,7 @@ export default function Approvals() {
                 <Stack gap={2} align="flex-end">
                   <Text fw={600}>{fmtMin(t.total_minutes)}</Text>
                   {t.warnings_count > 0 && (
-                    <Badge color="orange" variant="light" size="sm">
+                    <Badge color={TONE.warning} variant="light" size="sm">
                       ostrzeżenia: {t.warnings_count}
                     </Badge>
                   )}
@@ -115,13 +116,13 @@ export default function Approvals() {
             </Button>
           </Group>
           {missing.isLoading && <Loader />}
-          {missing.data?.length === 0 && <Alert color="teal">Wszystkie karty z tego tygodnia zostały wysłane.</Alert>}
+          {missing.data?.length === 0 && <Alert color={TONE.success}>Wszystkie karty z tego tygodnia zostały wysłane.</Alert>}
           {missing.data?.map((m) => (
             <Group key={m.employee_id} justify="space-between">
               <Anchor component={Link} to={`/pracownicy/${m.employee_id}`}>
                 {m.employee_name}
               </Anchor>
-              <Badge variant="light" color={m.status ? TS_STATUS[m.status].color : 'gray'}>
+              <Badge variant="light" color={m.status ? TS_STATUS[m.status].color : TONE.neutral}>
                 {m.status ? TS_STATUS[m.status].label : 'brak karty'}
               </Badge>
             </Group>

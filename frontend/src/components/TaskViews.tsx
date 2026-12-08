@@ -2,7 +2,7 @@
  * Zadania po MVP (etap 6b): tablica Kanban z przeciąganiem i kalendarz terminów.
  * Przeciąganie działa myszą (komputer). Na telefonie status zmienia się w karcie zadania.
  */
-import { ActionIcon, Badge, Card, Group, Loader, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Badge, Button, Card, Group, Loader, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -10,6 +10,7 @@ import dayjs from 'dayjs'
 import { useState, type DragEvent } from 'react'
 import { api, fmtDate, notifyError } from '../api'
 import { BOARD_STATUSES, PRIORITY, TASK_STATUS, byPosition, monthGrid, moveTarget, type Task } from '../tasks'
+import { TONE } from '../theme'
 
 // ---------------- Kanban ----------------
 
@@ -20,17 +21,21 @@ function BoardCard({ t, onOpen, onDragStart, onDropBefore }: {
   onDropBefore: (e: DragEvent) => void
 }) {
   return (
-    <Card withBorder padding="xs" shadow="xs" onClick={onOpen} data-testid="board-card"
+    // Karta otwiera się też z klawiatury (Tab + Enter/Spacja) – wcześniej była dostępna tylko myszą.
+    <Card withBorder padding="xs" shadow="xs" onClick={onOpen} data-testid="board-card" className="board-card"
+          role="button" tabIndex={0} aria-label={`${t.title} – otwórz zadanie`}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen() } }}
           draggable={t.can_change_status} onDragStart={onDragStart}
-          onDragOver={(e) => e.preventDefault()} onDrop={onDropBefore}
-          style={{ cursor: t.can_change_status ? 'grab' : 'pointer' }}>
+          onDragOver={(e) => e.preventDefault()} onDrop={onDropBefore}>
       <Text size="sm" fw={500} lineClamp={2}>{t.title}</Text>
       <Group gap={6} mt={4}>
         {t.priority !== 'normal' && (
           <Badge size="xs" variant="outline" color={PRIORITY[t.priority].color}>{PRIORITY[t.priority].label}</Badge>
         )}
         {t.due_date && (
-          <Text size="xs" c={t.overdue ? 'red' : 'dimmed'} fw={t.overdue ? 600 : undefined}>{fmtDate(t.due_date)}</Text>
+          <Text size="xs" c={t.overdue ? TONE.danger : 'dimmed'} fw={t.overdue ? 600 : undefined}>
+            {fmtDate(t.due_date)}{t.overdue ? ' · po terminie' : ''}
+          </Text>
         )}
         <Text size="xs" c="dimmed">{t.assignee_name ?? 'bez wykonawcy'}</Text>
       </Group>
@@ -76,13 +81,14 @@ export function TaskBoard({ projectId, onOpen }: { projectId: number; onOpen: (i
         {BOARD_STATUSES.map((status) => {
           const col = tasks.filter((t) => t.status === status).sort(byPosition)
           return (
-            <Card key={status} padding="xs" bg={over === status ? 'blue.0' : 'gray.0'} data-testid={`column-${status}`}
+            <Card key={status} padding="xs" className="board-column" data-over={over === status || undefined}
+                  data-testid={`column-${status}`} aria-label={`${TASK_STATUS[status].label}: ${col.length}`} component="section"
                   onDragOver={(e) => { e.preventDefault(); setOver(status) }}
                   onDragLeave={() => setOver(null)}
                   onDrop={(e) => drop(e, status, null)}>
               <Group justify="space-between" mb="xs">
-                <Badge variant="light" color={TASK_STATUS[status].color}>{TASK_STATUS[status].label}</Badge>
-                <Text size="xs" c="dimmed">{col.length}</Text>
+                <Badge color={TASK_STATUS[status].color}>{TASK_STATUS[status].label}</Badge>
+                <Text size="xs" c="dimmed" aria-hidden>{col.length}</Text>
               </Group>
               <Stack gap={6} mih={60}>
                 {col.map((t) => (
@@ -90,6 +96,11 @@ export function TaskBoard({ projectId, onOpen }: { projectId: number; onOpen: (i
                              onDragStart={(e) => { setDragged(t.id); e.dataTransfer.setData('text/plain', String(t.id)) }}
                              onDropBefore={(e) => drop(e, status, t.id)} />
                 ))}
+                {col.length === 0 && (
+                  <Text size="xs" c="dimmed" ta="center" py="md">
+                    {dragged !== null ? 'Upuść tutaj' : 'Brak zadań'}
+                  </Text>
+                )}
               </Stack>
             </Card>
           )
@@ -108,7 +119,7 @@ function CalendarItem({ t, onOpen, showProject }: { t: Task; onOpen: () => void;
   const s = TASK_STATUS[t.status]
   return (
     <UnstyledButton onClick={onOpen} data-testid="calendar-item" w="100%">
-      <Text size="xs" truncate c={t.overdue ? 'red' : undefined} td={t.status === 'done' ? 'line-through' : undefined}
+      <Text size="xs" truncate c={t.overdue ? TONE.danger : undefined} td={t.status === 'done' ? 'line-through' : undefined}
             style={{ borderLeft: `3px solid var(--mantine-color-${s.color}-5)`, paddingLeft: 4 }}>
         {showProject && t.project_number ? `${t.project_number}: ` : ''}{t.title}
       </Text>
@@ -137,15 +148,22 @@ export function TaskCalendar({ projectId, mine, onOpen }: { projectId?: number; 
         <ActionIcon variant="subtle" aria-label="Poprzedni miesiąc" onClick={() => shift(-1)}><IconChevronLeft size={18} /></ActionIcon>
         <Text fw={600} w={150} ta="center">{MONTHS[m.month()]} {m.year()}</Text>
         <ActionIcon variant="subtle" aria-label="Następny miesiąc" onClick={() => shift(1)}><IconChevronRight size={18} /></ActionIcon>
+        {month !== dayjs().format('YYYY-MM') && (
+          <Button size="compact-sm" variant="default" onClick={() => setMonth(dayjs().format('YYYY-MM'))}>Dziś</Button>
+        )}
         {q.isFetching && <Loader size="xs" />}
       </Group>
       {wide ? (
         <SimpleGrid cols={7} spacing={4} verticalSpacing={4}>
           {WEEKDAYS.map((d) => <Text key={d} size="xs" c="dimmed" ta="center">{d}</Text>)}
           {days.map((d) => (
-            <Card key={d} withBorder padding={4} mih={84} bg={d === today ? 'blue.0' : undefined}
+            <Card key={d} withBorder padding={4} mih={84} className="calendar-day"
+                  data-today={d === today || undefined} data-weekend={dayjs(d).day() % 6 === 0 || undefined}
+                  aria-current={d === today ? 'date' : undefined}
                   style={{ opacity: d.startsWith(month) ? 1 : 0.45 }}>
-              <Text size="xs" c="dimmed" ta="right">{Number(d.slice(8))}</Text>
+              <Text size="xs" c={d === today ? undefined : 'dimmed'} fw={d === today ? 700 : undefined} ta="right">
+                {Number(d.slice(8))}
+              </Text>
               <Stack gap={2}>
                 {(byDay.get(d) ?? []).map((t) => <CalendarItem key={t.id} t={t} showProject={!projectId} onOpen={() => onOpen(t)} />)}
               </Stack>
@@ -156,7 +174,7 @@ export function TaskCalendar({ projectId, mine, onOpen }: { projectId?: number; 
         <Stack gap="xs">
           {days.filter((d) => d.startsWith(month) && byDay.has(d)).map((d) => (
             <div key={d}>
-              <Text size="sm" fw={600} c={d === today ? 'blue' : undefined}>{fmtDate(d)}</Text>
+              <Text size="sm" fw={600} c={d === today ? TONE.accent : undefined}>{fmtDate(d)}{d === today ? ' · dziś' : ''}</Text>
               <Stack gap={2} pl="xs">
                 {byDay.get(d)!.map((t) => <CalendarItem key={t.id} t={t} showProject={!projectId} onOpen={() => onOpen(t)} />)}
               </Stack>

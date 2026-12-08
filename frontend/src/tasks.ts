@@ -1,4 +1,5 @@
 import dayjs from 'dayjs'
+import { TONE } from './theme'
 
 /** Zadania: typy i etykiety wspólne dla listy, tablicy Kanban i kalendarza. */
 
@@ -50,18 +51,18 @@ export type TaskDetail = Task & {
 }
 
 export const TASK_STATUS: Record<string, { label: string; color: string }> = {
-  todo: { label: 'Do zrobienia', color: 'gray' },
-  in_progress: { label: 'W toku', color: 'blue' },
-  review: { label: 'Do sprawdzenia', color: 'violet' },
-  done: { label: 'Zrobione', color: 'teal' },
-  cancelled: { label: 'Anulowane', color: 'red' },
+  todo: { label: 'Do zrobienia', color: TONE.neutral },
+  in_progress: { label: 'W toku', color: TONE.info },
+  review: { label: 'Do sprawdzenia', color: TONE.review },
+  done: { label: 'Zrobione', color: TONE.success },
+  cancelled: { label: 'Anulowane', color: TONE.danger },
 }
 
 export const PRIORITY: Record<string, { label: string; color: string }> = {
-  low: { label: 'Niski', color: 'gray' },
-  normal: { label: 'Normalny', color: 'blue' },
-  high: { label: 'Wysoki', color: 'orange' },
-  urgent: { label: 'Pilny', color: 'red' },
+  low: { label: 'Niski', color: TONE.neutral },
+  normal: { label: 'Normalny', color: TONE.info },
+  high: { label: 'Wysoki', color: TONE.warning },
+  urgent: { label: 'Pilny', color: TONE.danger },
 }
 
 export const BOARD_STATUSES = ['todo', 'in_progress', 'review', 'done'] as const

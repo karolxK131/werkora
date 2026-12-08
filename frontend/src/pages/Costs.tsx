@@ -21,6 +21,7 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api, notifyError, notifyOk } from '../api'
 import { hm, monthLabel, previousMonth, shiftMonth } from '../records'
+import { TONE } from '../theme'
 
 type Group = {
   key: string | number
@@ -83,7 +84,7 @@ export default function Costs() {
         <Title order={2}>Koszty pracy</Title>
         {r && (
           <Badge size="lg" variant={r.status === 'frozen' ? 'filled' : 'light'}
-                 color={r.status === 'frozen' ? 'dark' : r.estimated ? 'yellow' : 'gray'}>
+                 color={r.status === 'frozen' ? TONE.locked : r.estimated ? TONE.warning : TONE.neutral}>
             {r.status === 'frozen' ? 'Zamrożone' : r.estimated ? 'Szacunek – miesiąc trwa' : 'Niezamrożone'}
           </Badge>
         )}
@@ -103,13 +104,13 @@ export default function Costs() {
       {r && (
         <>
           {r.missing_rates.length > 0 && (
-            <Alert color="red" variant="light" title="Brak kursu">
+            <Alert color={TONE.danger} variant="light" title="Brak kursu">
               Brak kursu dla: {r.missing_rates.join(', ')}. Pobierz kursy z NBP albo wpisz kurs ręczny poniżej.
               Bez kursu miesiąca nie da się zablokować.
             </Alert>
           )}
           {r.status === 'provisional' && r.pending_timesheets > 0 && (
-            <Alert color="yellow" variant="light">
+            <Alert color={TONE.warning} variant="light">
               Karty niezatwierdzone w tym miesiącu: {r.pending_timesheets}. Ich godziny nie są jeszcze w kosztach.
             </Alert>
           )}
@@ -182,8 +183,8 @@ export default function Costs() {
                         <Table.Tr key={String(g.key)}>
                           <Table.Td>
                             {g.name}
-                            {g.default_rate && <Badge ml={6} size="xs" variant="light" color="gray">stawka domyślna</Badge>}
-                            {g.missing_rate && <Badge ml={6} size="xs" variant="light" color="red">brak kursu</Badge>}
+                            {g.default_rate && <Badge ml={6} size="xs" variant="light" color={TONE.neutral}>stawka domyślna</Badge>}
+                            {g.missing_rate && <Badge ml={6} size="xs" variant="light" color={TONE.danger}>brak kursu</Badge>}
                           </Table.Td>
                           <Table.Td ta="right">{hm(g.minutes)}</Table.Td>
                           {currencies.map((c) => <Table.Td key={c} ta="right">{g.by_currency[c] ? money(g.by_currency[c]) : ''}</Table.Td>)}

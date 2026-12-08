@@ -18,12 +18,14 @@ import {
   Title,
 } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useLocalStorage } from '@mantine/hooks'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, fmtDate, fmtDateTime, notifyError, notifyOk } from '../api'
 import { PRIORITY, TASK_STATUS, type Task, type TaskDetail } from '../tasks'
 import { TaskBoard, TaskCalendar } from '../components/TaskViews'
 import { ACCEPT } from '../components/Documents'
+import { TONE } from '../theme'
 
 export type { Task } from '../tasks'
 
@@ -73,7 +75,7 @@ function TaskRow({ t, showProject, onOpen }: { t: Task; showProject?: boolean; o
         {showProject && <Text size="xs" c="dimmed">{t.project_number ? `${t.project_number} · ` : ''}{t.project_name}</Text>}
         {t.priority !== 'normal' && <Badge size="xs" variant="outline" color={PRIORITY[t.priority].color}>{PRIORITY[t.priority].label}</Badge>}
         {t.due_date && (
-          <Text size="xs" c={t.overdue ? 'red' : 'dimmed'} fw={t.overdue ? 600 : undefined}>
+          <Text size="xs" c={t.overdue ? TONE.danger : 'dimmed'} fw={t.overdue ? 600 : undefined}>
             termin {fmtDate(t.due_date)}{t.overdue ? ' (po terminie)' : ''}
           </Text>
         )}
@@ -88,7 +90,8 @@ type Member = { employee_id: number; name: string }
 
 /** Zadania projektu – w szczegółach projektu: lista, tablica Kanban albo kalendarz terminów. */
 export function ProjectTasks({ projectId, members, canManage }: { projectId: number; members: Member[]; canManage: boolean }) {
-  const [view, setView] = useState('list')
+  // Wybrany widok (lista / tablica / kalendarz) zostaje po powrocie na stronę.
+  const [view, setView] = useLocalStorage({ key: 'kadry-project-tasks-view', defaultValue: 'list' })
   const [filter, setFilter] = useState('open')
   const q = useQuery({
     queryKey: ['tasks', 'project', projectId, filter],
@@ -131,7 +134,7 @@ export function ProjectTasks({ projectId, members, canManage }: { projectId: num
 
 /** Moje zadania – wszystkie projekty, w których jestem wykonawcą: lista albo kalendarz terminów. */
 export default function MyTasks() {
-  const [view, setView] = useState('list')
+  const [view, setView] = useLocalStorage({ key: 'kadry-my-tasks-view', defaultValue: 'list' })
   const [done, setDone] = useState(false)
   const q = useQuery({
     queryKey: ['tasks', 'mine', done],
@@ -251,7 +254,7 @@ function TaskDrawer({ taskId, projectId, members, onClose }: { taskId: number | 
           </div>
           <Group gap="xs">
             <Badge color={PRIORITY[t.priority].color} variant="outline">Priorytet: {PRIORITY[t.priority].label}</Badge>
-            {t.due_date && <Badge color={t.overdue ? 'red' : 'gray'} variant="light">Termin {fmtDate(t.due_date)}{t.overdue ? ' – po terminie' : ''}</Badge>}
+            {t.due_date && <Badge color={t.overdue ? TONE.danger : TONE.neutral} variant="light">Termin {fmtDate(t.due_date)}{t.overdue ? ' – po terminie' : ''}</Badge>}
           </Group>
           <Text size="sm">Wykonawca: {t.assignee_name ?? 'brak'}</Text>
           {t.description && <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{t.description}</Text>}
@@ -264,7 +267,7 @@ function TaskDrawer({ taskId, projectId, members, onClose }: { taskId: number | 
           {t.can_edit && (
             <Group>
               <Button size="xs" variant="light" onClick={startEdit}>Edytuj</Button>
-              <Button size="xs" variant="subtle" color="red" loading={busy}
+              <Button size="xs" variant="subtle" color={TONE.danger} loading={busy}
                       onClick={async () => (await run(() => api<void>(`/tasks/${t.id}`, { method: 'DELETE' }), 'Usunięto zadanie')) && onClose()}>
                 Usuń
               </Button>
@@ -279,7 +282,7 @@ function TaskDrawer({ taskId, projectId, members, onClose }: { taskId: number | 
               <Group gap={4} wrap="nowrap">
                 <Text size="xs" c="dimmed">{fmtSize(a.file_size)} · {a.uploaded_by_name}</Text>
                 {a.can_delete && (
-                  <Button size="compact-xs" variant="subtle" color="red"
+                  <Button size="compact-xs" variant="subtle" color={TONE.danger}
                           onClick={() => run(() => api<TaskDetail>(`/task-attachments/${a.id}`, { method: 'DELETE' }))}>Usuń</Button>
                 )}
               </Group>
@@ -319,7 +322,7 @@ function TaskDrawer({ taskId, projectId, members, onClose }: { taskId: number | 
                     <Group gap={4} mt={2}>
                       {c.can_edit && <Button size="compact-xs" variant="subtle" onClick={() => setEditingComment({ id: c.id, body: c.body })}>Popraw</Button>}
                       {c.can_delete && (
-                        <Button size="compact-xs" variant="subtle" color="red"
+                        <Button size="compact-xs" variant="subtle" color={TONE.danger}
                                 onClick={() => run(() => api<TaskDetail>(`/task-comments/${c.id}`, { method: 'DELETE' }))}>Usuń</Button>
                       )}
                     </Group>

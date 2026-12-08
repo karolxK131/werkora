@@ -42,6 +42,7 @@ import TermsFields from '../components/TermsFields'
 import { emptyTerms, termsBody, type TermsForm } from '../terms'
 import { useDicts } from '../useDicts'
 import { can, useMe } from '../useMe'
+import { TONE } from '../theme'
 
 const ACTIONS: Record<string, string> = {
   create: 'utworzenie kartoteki',
@@ -204,7 +205,7 @@ function EndCooperation({ e, onClose }: { e: Employee; onClose: () => void }) {
         <Text size="sm">Warunki i stawki zostaną zamknięte tą datą. Konto zostanie dezaktywowane po tym dniu.</Text>
         <TextInput label="Ostatni dzień współpracy" type="date" value={f.end_date} onChange={(ev) => setF({ ...f, end_date: ev.currentTarget.value })} />
         <TextInput label="Powód" required value={f.reason} onChange={(ev) => setF({ ...f, reason: ev.currentTarget.value })} />
-        <Button color="red" loading={save.isPending} disabled={!f.reason} onClick={() => save.mutate()}>
+        <Button color={TONE.danger} loading={save.isPending} disabled={!f.reason} onClick={() => save.mutate()}>
           Zakończ współpracę
         </Button>
       </Stack>
@@ -312,7 +313,7 @@ export default function EmployeeDetail() {
               {e.status !== 'ended' && <Menu.Item onClick={() => setModal('terms')}>Nowe warunki od dnia</Menu.Item>}
               {!e.user_id && can(me, 'user.manage') && <Menu.Item onClick={() => setModal('account')}>Utwórz konto</Menu.Item>}
               {!e.cooperation_end && (
-                <Menu.Item color="red" onClick={() => setModal('end')}>
+                <Menu.Item color={TONE.danger} onClick={() => setModal('end')}>
                   Zakończ współpracę
                 </Menu.Item>
               )}
@@ -394,7 +395,7 @@ export default function EmployeeDetail() {
                   <Table.Td>{x.change_reason ?? '–'}</Table.Td>
                   <Table.Td>
                     {manage && x.valid_from > today && (
-                      <Button size="compact-xs" variant="subtle" color="red" onClick={() => cancelTerms(x.id)}>
+                      <Button size="compact-xs" variant="subtle" color={TONE.danger} onClick={() => cancelTerms(x.id)}>
                         Anuluj
                       </Button>
                     )}

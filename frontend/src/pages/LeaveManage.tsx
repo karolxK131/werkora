@@ -22,6 +22,7 @@ import { type Entitlement, entitlementDays, fmtLeave, type LeaveRequest } from '
 import { fmtMin } from '../timesheet'
 import { can, useMe } from '../useMe'
 import { RequestCard, RequestForm } from './Leave'
+import { TONE } from '../theme'
 
 /** Przełożony i kadry: wnioski do decyzji, wpis nieobecności (L4) i wymiar urlopu z opisem obliczenia. */
 export default function LeaveManage() {
@@ -113,7 +114,7 @@ function Entitlements() {
                 data={[y - 1, y, y + 1].map(String)} aria-label="Rok" />
         <Button variant="light" loading={busy} onClick={recalc}>Przelicz wymiar</Button>
       </Group>
-      <Alert color="blue" variant="light">
+      <Alert color={TONE.info} variant="light">
         Wymiar liczy system według stażu, etatu i okresu zatrudnienia. Sprawdź go i potwierdź. Przy starcie systemu wpisz
         urlop zaległy z poprzedniego roku, a staż z poprzednich zatrudnień uzupełnij w kartotece.
       </Alert>
@@ -145,14 +146,14 @@ function Entitlements() {
                 <Table.Td>{fmtMin(e.used_minutes)}</Table.Td>
                 <Table.Td>{fmtLeave(e.remaining_minutes, e.day_minutes)}</Table.Td>
                 <Table.Td>
-                  <Text size="xs" fw={600} c={e.status === 'confirmed' ? 'teal' : 'yellow.8'} style={{ whiteSpace: 'nowrap' }}>
+                  <Text size="xs" fw={600} c={e.status === 'confirmed' ? TONE.success : TONE.warning} style={{ whiteSpace: 'nowrap' }}>
                     {e.status === 'confirmed' ? 'potwierdzony' : 'do sprawdzenia'}
                   </Text>
                 </Table.Td>
                 <Table.Td>
                   <Group gap={4} wrap="nowrap">
                     <Button size="compact-xs" variant="subtle" onClick={() => setEdit(e)}>Szczegóły</Button>
-                    <Button size="compact-xs" variant="light" color={e.status === 'confirmed' ? 'gray' : 'teal'}
+                    <Button size="compact-xs" variant="light" color={e.status === 'confirmed' ? TONE.neutral : TONE.success}
                             onClick={() => confirm(e, e.status !== 'confirmed')}>
                       {e.status === 'confirmed' ? 'Cofnij' : 'Potwierdź'}
                     </Button>

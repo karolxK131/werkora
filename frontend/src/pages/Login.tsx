@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, isLoggedIn } from '../api'
+import { TONE } from '../theme'
 
 export default function Login() {
   const [email, setEmail] = useState('')
@@ -38,7 +39,7 @@ export default function Login() {
         <form onSubmit={submit}>
           <Stack>
             <Stack gap={4} align="center">
-              <IconClockHour4 size={36} color="var(--mantine-color-teal-6)" />
+              <IconClockHour4 size={36} color="var(--mantine-color-amber-6)" aria-hidden />
               <Title order={3}>Kadry i czas pracy</Title>
               <Text c="dimmed" size="sm">
                 Zaloguj się, aby kontynuować
@@ -61,7 +62,7 @@ export default function Login() {
               required
             />
             {error && (
-              <Text c="red" size="sm" role="alert">
+              <Text c={TONE.danger} size="sm" role="alert">
                 {error}
               </Text>
             )}

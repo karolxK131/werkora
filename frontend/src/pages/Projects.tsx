@@ -24,6 +24,7 @@ import { api, type EmployeeListItem, fmtDate, notifyError, notifyOk } from '../a
 import { fmtMin } from '../timesheet'
 import { can, useMe } from '../useMe'
 import { ProjectTasks } from './Tasks'
+import { TONE } from '../theme'
 
 export type Project = {
   id: number
@@ -47,11 +48,11 @@ export type Project = {
 }
 
 const PROJECT_STATUS: Record<string, { label: string; color: string }> = {
-  planned: { label: 'Planowany', color: 'blue' },
-  active: { label: 'W realizacji', color: 'teal' },
-  on_hold: { label: 'Wstrzymany', color: 'yellow' },
-  completed: { label: 'Zakończony', color: 'gray' },
-  cancelled: { label: 'Anulowany', color: 'red' },
+  planned: { label: 'Planowany', color: TONE.info },
+  active: { label: 'W realizacji', color: TONE.success },
+  on_hold: { label: 'Wstrzymany', color: TONE.warning },
+  completed: { label: 'Zakończony', color: TONE.neutral },
+  cancelled: { label: 'Anulowany', color: TONE.danger },
 }
 
 function Budget({ p }: { p: Project }) {
@@ -63,7 +64,7 @@ function Budget({ p }: { p: Project }) {
         {fmtMin(p.total_minutes)} z {fmtMin(p.budget_minutes)} ({pct}%){p.approved_minutes !== p.total_minutes &&
           ` · zatwierdzone ${fmtMin(p.approved_minutes)}`}
       </Text>
-      <Progress value={Math.min(pct, 100)} color={pct >= 100 ? 'red' : pct >= 80 ? 'orange' : 'teal'} size="sm" />
+      <Progress value={Math.min(pct, 100)} color={pct >= 100 ? TONE.danger : pct >= 80 ? TONE.warning : TONE.success} size="sm" />
     </Stack>
   )
 }
@@ -116,7 +117,7 @@ export function ProjectDetail() {
   const [editing, setEditing] = useState(false)
   const [pick, setPick] = useState<string | null>(null)
   if (q.isLoading) return <Loader />
-  if (!q.data) return <Alert color="red">Nie znaleziono projektu</Alert>
+  if (!q.data) return <Alert color={TONE.danger}>Nie znaleziono projektu</Alert>
   const p = q.data
   const refresh = (data: Project) => {
     qc.setQueryData(['project', id], data)
@@ -162,7 +163,7 @@ export function ProjectDetail() {
               <Group gap="xs">
                 <Text size="sm">{fmtMin(m.minutes)}</Text>
                 {p.can_manage && (
-                  <Button size="compact-xs" variant="subtle" color="red" onClick={() => member('DELETE', m.employee_id)}>Usuń</Button>
+                  <Button size="compact-xs" variant="subtle" color={TONE.danger} onClick={() => member('DELETE', m.employee_id)}>Usuń</Button>
                 )}
               </Group>
             </Group>

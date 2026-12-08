@@ -41,6 +41,7 @@ import {
 } from '../records'
 import { TS_STATUS, weekLabel } from '../timesheet'
 import { can, useMe } from '../useMe'
+import { TONE } from '../theme'
 
 const CONTRACT: Record<string, string> = { UOP: 'umowa o pracę', UZ: 'zlecenie', UOD: 'dzieło', B2B: 'B2B' }
 const SHORT: Record<string, string> = { UOP: 'o pracę', UZ: 'zlecenie', UOD: 'dzieło', B2B: 'B2B' }
@@ -86,7 +87,7 @@ export default function Month() {
       <Group justify="space-between">
         <Title order={2}>Miesiąc i ewidencja</Title>
         {s && (
-          <Badge size="lg" color={s.locked ? 'dark' : 'gray'} variant={s.locked ? 'filled' : 'light'}
+          <Badge size="lg" color={s.locked ? TONE.locked : TONE.neutral} variant={s.locked ? 'filled' : 'light'}
                  leftSection={s.locked ? <IconLock size={14} /> : undefined}>
             {s.locked ? 'Zablokowany' : 'Otwarty'}
           </Badge>
@@ -114,7 +115,7 @@ export default function Month() {
                 </Text>
               ))}
               {!s.locked && (
-                <Text size="sm" c={s.counts.missing ? 'red' : undefined}>
+                <Text size="sm" c={s.counts.missing ? TONE.danger : undefined}>
                   Brak karty: <b>{s.counts.missing ?? 0}</b>
                 </Text>
               )}
@@ -138,7 +139,7 @@ export default function Month() {
                   </Button>
                 )}
                 {s.locked && (
-                  <Button variant="light" color="orange" leftSection={<IconLockOpen size={16} />}
+                  <Button variant="light" color={TONE.warning} leftSection={<IconLockOpen size={16} />}
                           onClick={() => setUnlockOpen(true)}>
                     Odblokuj
                   </Button>
@@ -148,7 +149,7 @@ export default function Month() {
           </Card>
 
           {!s.locked && (s.missing_rates ?? []).length > 0 && (
-            <Alert color="red" variant="light">
+            <Alert color={TONE.danger} variant="light">
               Brak kursu waluty: {s.missing_rates!.join(', ')}. Pobierz kursy NBP albo wpisz kurs ręczny (Koszty
               pracy), potem zablokuj miesiąc.
             </Alert>
@@ -172,7 +173,7 @@ export default function Month() {
                         {TS_STATUS[b.status ?? 'draft']?.label ?? b.status}
                       </Anchor>
                     ) : (
-                      <Badge color="red" variant="light" size="sm">
+                      <Badge color={TONE.danger} variant="light" size="sm">
                         brak karty
                       </Badge>
                     )}
@@ -238,7 +239,7 @@ export default function Month() {
                             {r.employee_name}
                           </Anchor>
                           {r.warnings_count > 0 && (
-                            <Badge ml={6} size="xs" color="orange" variant="light">
+                            <Badge ml={6} size="xs" color={TONE.warning} variant="light">
                               uwagi: {r.warnings_count}
                             </Badge>
                           )}
@@ -310,7 +311,7 @@ export default function Month() {
             <Button variant="default" onClick={() => setUnlockOpen(false)}>
               Anuluj
             </Button>
-            <Button color="orange" loading={busy} disabled={reason.trim().length < 3}
+            <Button color={TONE.warning} loading={busy} disabled={reason.trim().length < 3}
                     onClick={() => run(() => api(`/periods/${month}/unlock`, { body: { reason: reason.trim() } }),
                       'Miesiąc odblokowany')}>
               Odblokuj
@@ -331,7 +332,7 @@ export function RecordView() {
   const q = useQuery({ queryKey: ['time-record', id], queryFn: () => api<RecordDetail>(`/time-records/${id}`) })
   const r = q.data
   if (q.isLoading) return <Loader />
-  if (!r) return <Alert color="red">Nie znaleziono ewidencji.</Alert>
+  if (!r) return <Alert color={TONE.danger}>Nie znaleziono ewidencji.</Alert>
   const month = r.period_month.slice(0, 7)
   const uop = r.contract_type === 'UOP'
   const confirm = async () => {
@@ -404,7 +405,7 @@ export function RecordView() {
         </Text>
       )}
       {r.warnings.length > 0 && (
-        <Alert color="orange" variant="light" title="Uwagi">
+        <Alert color={TONE.warning} variant="light" title="Uwagi">
           <Stack gap={2}>
             {r.warnings.map((w, i) => (
               <Text key={i} size="sm">
@@ -453,7 +454,7 @@ export function RecordView() {
                 <Table.Td style={{ whiteSpace: 'nowrap' }}>
                   {d.weekday} {d.date.slice(8, 10)}.{d.date.slice(5, 7)}
                 </Table.Td>
-                <Table.Td c={d.kind === 'brak wpisu' ? 'red' : undefined}>
+                <Table.Td c={d.kind === 'brak wpisu' ? TONE.danger : undefined}>
                   {d.kind}
                   {d.holiday && d.kind !== 'święto' && ` (${d.holiday})`}
                   {d.holiday && d.kind === 'święto' && ` – ${d.holiday}`}

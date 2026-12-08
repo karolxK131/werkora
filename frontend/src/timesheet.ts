@@ -1,6 +1,8 @@
 // Karty czasu (etap 4a): typy, etykiety i obliczenia podglądu.
 // Serwer zawsze liczy minuty sam – podgląd służy tylko natychmiastowej informacji podczas wpisywania.
 
+import { TONE } from './theme'
+
 export type DayType =
   | 'work'
   | 'remote'
@@ -29,11 +31,11 @@ export const DAY_TYPE_LABELS: Record<DayType, string> = {
 }
 
 export const TS_STATUS: Record<string, { label: string; color: string }> = {
-  draft: { label: 'Wersja robocza', color: 'gray' },
-  submitted: { label: 'Wysłana', color: 'blue' },
-  approved: { label: 'Zatwierdzona', color: 'teal' },
-  rejected: { label: 'Do poprawy', color: 'orange' },
-  locked: { label: 'Zablokowana', color: 'dark' },
+  draft: { label: 'Wersja robocza', color: TONE.neutral },
+  submitted: { label: 'Wysłana', color: TONE.info },
+  approved: { label: 'Zatwierdzona', color: TONE.success },
+  rejected: { label: 'Do poprawy', color: TONE.warning },
+  locked: { label: 'Zablokowana', color: TONE.locked },
 }
 
 export const REVISION_ACTIONS: Record<string, string> = {

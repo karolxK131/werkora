@@ -6,6 +6,7 @@ import { api, ApiError, fmtDateTime, notifyError, notifyOk } from '../api'
 import RevisionList from '../components/RevisionList'
 import WeekEditor from '../components/WeekEditor'
 import { dayLabel, fmtMin, previewMinutes, rowsBody, rowsFrom, type Rows, type Timesheet, TS_STATUS, weekLabel } from '../timesheet'
+import { TONE } from '../theme'
 
 /** Projekty z karty – do korekty podziału (przełożony nie zmienia projektu na taki, którego pracownik nie ma). */
 function projectsOf(ts: Timesheet) {
@@ -26,7 +27,7 @@ export default function TimesheetReview() {
   const [busy, setBusy] = useState(false)
 
   if (q.isLoading) return <Loader />
-  if (q.error || !q.data) return <Alert color="red">{(q.error as Error)?.message ?? 'Nie znaleziono karty'}</Alert>
+  if (q.error || !q.data) return <Alert color={TONE.danger}>{(q.error as Error)?.message ?? 'Nie znaleziono karty'}</Alert>
   const ts = q.data
 
   const run = async (fn: () => Promise<Timesheet>, ok: string, back = false) => {
@@ -69,16 +70,16 @@ export default function TimesheetReview() {
         {ts.night_minutes > 0 && ` · w nocy ${fmtMin(ts.night_minutes)}`}
         {ts.submitted_at && <Text span c="dimmed" size="sm"> · wysłana {fmtDateTime(ts.submitted_at)}</Text>}
       </Text>
-      {ts.status === 'rejected' && <Alert color="orange">Zwrócona: {ts.rejection_reason}</Alert>}
+      {ts.status === 'rejected' && <Alert color={TONE.warning}>Zwrócona: {ts.rejection_reason}</Alert>}
       {ts.warnings.filter((w) => !w.work_date).map((w) => (
-        <Alert key={w.code} color="orange" variant="light">
+        <Alert key={w.code} color={TONE.warning} variant="light">
           {w.message}
         </Alert>
       ))}
 
       {edit ? (
         <>
-          <Alert color="blue" variant="light">
+          <Alert color={TONE.info} variant="light">
             Korekta karty. {reasonRequired ? 'Karta jest zatwierdzona – podaj powód zmiany.' : ''} Pracownik zobaczy
             zmianę w historii karty.
           </Alert>
@@ -105,12 +106,12 @@ export default function TimesheetReview() {
           <Group>
             {ts.can_approve && ts.status === 'submitted' && (
               <>
-                <Button color="teal" loading={busy}
+                <Button color={TONE.success} loading={busy}
                         onClick={() => run(() => api(`/timesheets/${ts.id}/approve`, { body: { version: ts.version } }),
                           'Karta zatwierdzona', true)}>
                   Zatwierdź
                 </Button>
-                <Button color="orange" variant="light" onClick={() => setRejectOpen(true)}>
+                <Button color={TONE.warning} variant="light" onClick={() => setRejectOpen(true)}>
                   Zwróć do poprawy
                 </Button>
               </>
@@ -156,7 +157,7 @@ function RejectModal({ opened, onClose, ts, busy, onSubmit }: {
         )}
         <Textarea label="Powód (pracownik go zobaczy)" required value={reason} maxLength={1000}
                   onChange={(e) => setReason(e.currentTarget.value)} />
-        <Button color="orange" loading={busy} disabled={reason.trim().length < 3}
+        <Button color={TONE.warning} loading={busy} disabled={reason.trim().length < 3}
                 onClick={() => onSubmit({ reason: reason.trim(), type, days })}>
           Zwróć
         </Button>

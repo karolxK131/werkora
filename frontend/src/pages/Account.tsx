@@ -4,6 +4,7 @@ import { api, clearSession, notifyError, ROLE_LABELS } from '../api'
 import { MyDocuments } from '../components/Documents'
 import PasswordChangeForm from '../components/PasswordChangeForm'
 import { useMe } from '../useMe'
+import { TONE } from '../theme'
 
 export default function Account() {
   const { data: me } = useMe()
@@ -27,7 +28,7 @@ export default function Account() {
       </Card>
       <Button
         variant="light"
-        color="red"
+        color={TONE.danger}
         onClick={async () => {
           try {
             await api('/auth/logout-all', { method: 'POST' })

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, COMPONENT_LABELS, fmtAmount, fmtDate, isoToday, notifyError, PAY_KIND_LABELS, type PayTerms } from '../api'
 import { useDicts } from '../useDicts'
+import { TONE } from '../theme'
 
 const UNIT_SUFFIX: Record<string, string> = { hour: '/h', month: '/mies.', day: '/dzień', one_time: '' }
 
@@ -123,7 +124,7 @@ export default function PaySection({ employeeId }: { employeeId: number }) {
           Nowa stawka od dnia
         </Button>
       </Group>
-      <Alert variant="light" color="gray" mb="sm" p="xs">
+      <Alert variant="light" color={TONE.neutral} mb="sm" p="xs">
         Widoczne tylko dla szefa.
       </Alert>
       {pay.data?.length === 0 && <Text c="dimmed">Brak warunków wynagrodzenia.</Text>}
@@ -158,14 +159,14 @@ export default function PaySection({ employeeId }: { employeeId: number }) {
                   <Table.Td>
                     {fmtDate(p.valid_from)} – {p.valid_to ? fmtDate(p.valid_to) : 'obecnie'}
                     {p.status === 'cancelled' && (
-                      <Badge ml="xs" color="gray" size="xs">
+                      <Badge ml="xs" color={TONE.neutral} size="xs">
                         anulowana
                       </Badge>
                     )}
                   </Table.Td>
                   <Table.Td>
                     {p.status !== 'cancelled' && p.valid_from > today && (
-                      <Button size="compact-xs" variant="subtle" color="red" onClick={() => cancel(p)}>
+                      <Button size="compact-xs" variant="subtle" color={TONE.danger} onClick={() => cancel(p)}>
                         Anuluj
                       </Button>
                     )}

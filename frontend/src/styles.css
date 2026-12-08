@@ -1,13 +1,90 @@
-/* Mobile-first: wygodne pola dotykowe na telefonie. */
+/* Kolory: tylko zmienne motywu (--app-*, --mantine-*) – wartości są w src/theme.ts. */
 :root {
   -webkit-text-size-adjust: 100%;
 }
 body {
   margin: 0;
+  background: var(--app-bg);
 }
+.mantine-AppShell-main {
+  background: var(--app-bg);
+}
+.mantine-Title-root {
+  color: var(--app-heading);
+}
+
+/* Grafitowy pasek górny z bursztynowym logo. */
+.app-header {
+  background: var(--app-header-bg);
+  color: var(--app-header-fg);
+  border-bottom: none;
+}
+.app-header .mantine-ActionIcon-root:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* Menu: grupy z podpisami; aktywna pozycja wyróżniona bursztynowym paskiem, nie tylko kolorem. */
+.app-nav-section {
+  padding: 12px 12px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mantine-color-dimmed);
+}
+.app-nav-link[data-active] {
+  box-shadow: inset 3px 0 0 var(--mantine-color-amber-6);
+  font-weight: 600;
+}
+
+/* Widoczny fokus z klawiatury na każdym elemencie (WCAG 2.4.7). */
+:focus-visible {
+  outline: 2px solid var(--mantine-color-amber-7);
+  outline-offset: 2px;
+}
+
+/* Karty Kanban i dni kalendarza. */
+.board-card {
+  cursor: pointer;
+  transition: box-shadow 120ms ease, transform 120ms ease;
+}
+.board-card[draggable='true'] {
+  cursor: grab;
+}
+.board-card:hover {
+  box-shadow: var(--mantine-shadow-sm);
+}
+.board-column {
+  background: var(--app-column-bg);
+}
+.board-column[data-over] {
+  background: var(--app-drop-bg);
+  outline: 2px dashed var(--mantine-color-amber-6);
+  outline-offset: -2px;
+}
+.calendar-day[data-weekend] {
+  background: var(--app-weekend-bg);
+}
+.calendar-day[data-today] {
+  background: var(--app-today-bg);
+  border-color: var(--app-today-border);
+  border-width: 2px;
+}
+
+/* Mobile-first: wygodne pola dotykowe na telefonie (min. 44 px, WCAG 2.5.5). */
 @media (max-width: 48em) {
   .mantine-Input-input,
   .mantine-Button-root {
     min-height: 44px;
+  }
+  .mantine-ActionIcon-root {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-card {
+    transition: none;
   }
 }
