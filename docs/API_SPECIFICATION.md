@@ -135,6 +135,7 @@ Odpowiedź zawiera wyliczone `worked_minutes`, `night_minutes`, `unallocated_min
 | GET | `/periods/{yyyy-mm}/status` | stan miesiąca: karty wg statusu, brakujące, ostrzeżenia, gotowość do blokady |
 | POST | `/periods/{yyyy-mm}/lock` | `period.lock`; 409 gdy są karty niezatwierdzone (lista) |
 | POST | `/periods/{yyyy-mm}/unlock` | `period.lock`, `{reason}` |
+| GET | `/periods/{yyyy-mm}/payroll-export?format=xlsx\|csv` | `records.confirm`; zestawienie do płac (godziny, nadgodziny, nieobecności wg rodzaju); kolumny wynagrodzenia tylko z `pay.view` (szef); wpis w dzienniku |
 | POST | `/time-records/generate` | `{month, employee_ids?}` – generuje rewizję ewidencji |
 | GET | `/time-records?month=&employee_id=` | lista (zakres) |
 | GET | `/time-records/{id}` | szczegóły dzienne + podsumowanie |
@@ -170,7 +171,8 @@ Odpowiedź zawiera wyliczone `worked_minutes`, `night_minutes`, `unallocated_min
 | GET | `/me/projects` | projekty do wyboru w karcie (aktywne, gdzie jestem członkiem) |
 | GET/POST | `/tasks?project_id=&assignee=&status=&due_from=&due_to=` | lista (widoki: lista, Kanban, kalendarz, moje, projektu – ten sam endpoint z filtrami) |
 | GET/PATCH/DELETE | `/tasks/{id}` | |
-| POST | `/tasks/{id}/move` | `{status, sort_order}` – Kanban |
+| POST | `/tasks/{id}/move` | `{status, position}` – Kanban (etap 6b): kolumna i miejsce w kolumnie od 0 |
+| GET | `/tasks/calendar?date_from=&date_to=&project_id=&mine=` | kalendarz (etap 6b): zadania z terminem w zakresie ≤ 100 dni, z widocznych projektów |
 | GET/POST | `/tasks/{id}/comments` | |
 | POST | `/tasks/{id}/attachments` | multipart → S3 |
 | GET | `/tasks/{id}/history` | z `audit_log` |
@@ -208,7 +210,15 @@ Wiersz kosztu w odpowiedzi:
 | GET | `/reports/{report}?format=json|xlsx|csv|pdf&...` | raporty: `time-records`, `weekly-timesheets`, `overtime`, `leave`, `employee-costs`, `project-costs`, `costs-by-currency`, `costs-pln`, `tasks`, `utilization` |
 | GET | `/notifications?unread=true` | |
 | POST | `/notifications/{id}/read`, `/notifications/read-all` | |
-| GET | `/files/{uuid}` | przekierowanie 302 na podpisany URL S3 (po sprawdzeniu uprawnień do encji pliku) |
+| GET | `/files/{uuid}` | (projekt pierwotny: S3) – zrealizowane inaczej, patrz niżej |
+| GET/POST | `/employees/{id}/documents` | dokumenty pracownika (po MVP): lista / dodanie (multipart: `category, title, issued_on?, valid_until?, notes?, file?`); `documents.manage`, umowy i aneksy tylko z `pay.view` |
+| PUT/DELETE | `/documents/{id}` | zmiana danych / usunięcie z plikiem |
+| POST | `/documents/{id}/file` | dodanie lub podmiana pliku |
+| GET | `/documents/{id}/download` | pobranie (kadry albo sam pracownik), wpis w dzienniku |
+| GET | `/documents/expiring?days=30` | po terminie i kończące się (najnowszy dokument z grupy); `documents.deadlines` – kierownik tylko badania i BHP zespołu, bez danych pliku |
+| GET | `/documents/categories`, `/me/documents` | rodzaje widoczne dla roli; dokumenty zalogowanego pracownika |
+| POST | `/tasks/{id}/attachments` | załącznik zadania (multipart `file`) |
+| GET/DELETE | `/task-attachments/{id}/download`, `/task-attachments/{id}` | pobranie / usunięcie (autor albo kierownik projektu) |
 | GET | `/audit?entity=&entity_id=` | dziennik (`settings.manage`) |
 | GET | `/health` | stan aplikacji, bazy i zgodności schematu (bez danych) |
 

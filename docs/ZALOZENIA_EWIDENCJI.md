@@ -104,3 +104,42 @@ Sprawdza: **szef**. Liczenie w `backend/app/dashboard/service.py`. Pulpit widzą
 | PU1 | Nadgodziny miesiąca bierzemy z ewidencji, gdy miesiąc jest zablokowany. W otwartym miesiącu to szacunek z zatwierdzonych kart (te same reguły E1–E7). | | |
 | PU2 | „Blisko budżetu” to projekty, które mają ≥ 80% budżetu godzin. Liczą się godziny ze wszystkich kart, także niezatwierdzonych. | 330 h z 400 h → 83%, na pulpicie | |
 | PU3 | Pulpit nie pobiera kursów z NBP, żeby ekran startowy się nie zawieszał. Przy braku kursu pokazuje ostrzeżenie, a kurs pobiera się w raporcie kosztów. | | |
+
+## Eksport do płac (po MVP)
+
+Sprawdzają: **szef, księgowość / biuro rachunkowe**. Kod w `backend/app/worktime/payroll.py`. Pobierają szef, administrator i księgowość, kwoty wynagrodzeń widzi tylko szef (D-06).
+
+| Nr | Założenie | Przykład | Decyzja |
+|---|---|---|---|
+| PL1 | Jeden wiersz na pracownika, który ma ewidencję w miesiącu. Liczby są te same co w ewidencji (PDF/XLSX). Ewidencje powstają przy blokadzie miesiąca, więc w otwartym miesiącu plik jest pusty. | | |
+| PL2 | Każdy rodzaj nieobecności, który wystąpił w miesiącu, ma dwie kolumny: dni i godziny. | L4 26–27.10 → „Choroba (L4) [dni]” = 2, „[h]” = 16 | |
+| PL3 | Wynagrodzenie to składnik podstawowy ważny na koniec miesiąca (przy zmianie w trakcie miesiąca: późniejszy). Dodatki i premie nie wchodzą do zestawienia. | | |
+| PL4 | Plik da się pobrać także przed blokadą i potwierdzeniem, ale wtedy ma na górze ostrzeżenie. | | |
+| PL5 | Godziny dziesiętne z dwoma miejscami po przecinku (7 h 30 min = 7,50). CSV: średnik, przecinek dziesiętny, UTF-8 z BOM. Czy biuro potrzebuje innego układu (np. import do konkretnego programu płacowego)? | | |
+| PL6 | Każde pobranie jest w dzienniku zdarzeń (kto, kiedy, miesiąc, czy z kwotami). | | |
+
+## Kanban i kalendarz zadań (etap 6b)
+
+Sprawdzają: **szef, kierownik**. Reguły w `backend/app/projects/tasks.py`.
+
+| Nr | Założenie | Przykład | Decyzja |
+|---|---|---|---|
+| KB1 | Tablica ma cztery kolumny: do zrobienia, w toku, do sprawdzenia i zrobione. Zadania anulowane nie są na tablicy (widać je na liście „Wszystkie”). | | |
+| KB2 | Przeciągać może ten, kto może zmienić status (Z4). Przeniesienie do innej kolumny to zmiana statusu i trafia do historii zadania. Sama zmiana kolejności w kolumnie nie trafia do historii. | | |
+| KB3 | Nowe zadanie i zadanie, którego status zmieniono inaczej niż przeciąganiem, trafia na koniec kolumny. | | |
+| KB5 | Załączniki zadania dodaje każdy, kto widzi projekt (jak komentarze). Usuwa autor albo kierownik projektu. Usunięcie zadania usuwa jego pliki z serwera. | | |
+| KB4 | Kalendarz pokazuje zadania z terminem (bez anulowanych) ze wszystkich projektów, które użytkownik widzi. W „Moich zadaniach” są tylko moje. Zakres jednego zapytania to najwyżej 100 dni. | | |
+
+## Dokumenty pracownika (po MVP)
+
+Sprawdzają: **szef, administrator**. Reguły w `backend/app/documents/service.py`.
+
+| Nr | Założenie | Przykład | Decyzja |
+|---|---|---|---|
+| DP1 | Dokumenty prowadzą kadry: szef, administrator i księgowość. | | |
+| DP2 | Umowy i aneksy zawierają wynagrodzenie, więc widzi je i dodaje tylko szef (D-06). Pracownik widzi wszystkie swoje dokumenty, także umowy, ale ich nie zmienia. Kierownik widzi tylko terminy badań lekarskich i szkoleń BHP swojego zespołu (ekran „Terminy dokumentów” i przypomnienie), bez plików i bez listy dokumentów w kartotece. | | Karol 2026-12-07: kierownik widzi terminy badań i BHP zespołu |
+| DP3 | Przypomnienie przychodzi 30 dni przed końcem ważności i po terminie. Liczy się najnowszy dokument danego rodzaju (badania, BHP) albo o tej samej nazwie (uprawnienia, certyfikaty, inne). Tylko osoby, które nadal współpracują z firmą. | badania do 19.12, nowe do 2028 → przypomnienie znika | |
+| DP4 | Wpis może nie mieć pliku (np. papierowy oryginał w teczce). Plik można dodać później. | | |
+| DP5 | Pliki: PDF, JPG, PNG, DOCX, XLSX, najwyżej 10 MB, typ sprawdzany po zawartości. | zdjęcie z telefonu JPG – tak; HEIC – nie (telefon zwykle zapisuje JPG przy wysyłce) | |
+| DP6 | Dodanie, zmiana, usunięcie i każde pobranie dokumentu zapisują się w dzienniku zdarzeń. | | |
+| DP7 | Usunięcie dokumentu usuwa plik z serwera. Zostaje w kopiach zapasowych z wcześniejszych dni (do 30 dni). | | |

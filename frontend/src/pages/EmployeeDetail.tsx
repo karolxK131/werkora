@@ -37,6 +37,7 @@ import {
   WTS_LABELS,
 } from '../api'
 import PaySection from '../components/PaySection'
+import { EmployeeDocuments } from '../components/Documents'
 import TermsFields from '../components/TermsFields'
 import { emptyTerms, termsBody, type TermsForm } from '../terms'
 import { useDicts } from '../useDicts'
@@ -361,6 +362,8 @@ export default function EmployeeDetail() {
       </SimpleGrid>
 
       {can(me, 'pay.view') && <PaySection employeeId={id} />}
+
+      {can(me, 'documents.manage') && <EmployeeDocuments employeeId={id} />}
 
       <Card withBorder>
         <Title order={4} mb="sm">

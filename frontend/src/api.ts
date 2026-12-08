@@ -38,11 +38,12 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   const headers: Record<string, string> = {}
   const t = csrfToken()
   if (t && !['GET', 'HEAD', 'OPTIONS'].includes(method)) headers['X-CSRF-Token'] = t
-  if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
+  const form = opts.body instanceof FormData   // pliki: przeglądarka ustawia multipart z granicą
+  if (opts.body !== undefined && !form) headers['Content-Type'] = 'application/json'
   const r = await fetch(`${BASE}${path}`, {
     method,
     headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    body: form ? (opts.body as FormData) : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     credentials: 'same-origin',
   })
   if (r.status === 401 && !path.startsWith('/auth/')) {

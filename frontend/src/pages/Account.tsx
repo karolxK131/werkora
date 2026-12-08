@@ -1,6 +1,7 @@
 import { Button, Card, Stack, Text, Title } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, clearSession, notifyError, ROLE_LABELS } from '../api'
+import { MyDocuments } from '../components/Documents'
 import PasswordChangeForm from '../components/PasswordChangeForm'
 import { useMe } from '../useMe'
 
@@ -17,6 +18,7 @@ export default function Account() {
           {me.email} · {ROLE_LABELS[me.role]}
         </Text>
       </Card>
+      {me.employee_id && <MyDocuments />}
       <Card withBorder>
         <Title order={4} mb="sm">
           Zmiana hasła

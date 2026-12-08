@@ -13,7 +13,7 @@ COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
 COPY --from=frontend /src/dist /app/frontend/dist
-RUN useradd --system --uid 10001 kadry
+RUN useradd --system --uid 10001 kadry && mkdir -p /data/files && chown kadry /data/files
 USER kadry
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health').status==200 else 1)"

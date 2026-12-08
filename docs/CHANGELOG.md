@@ -1,5 +1,37 @@
 # Zmiany
 
+## 0.14.0 – dokumenty pracownika i załączniki zadań (po MVP, w przeglądzie)
+
+- **Dokumenty w kartotece pracownika**: umowy, aneksy, badania lekarskie, szkolenia BHP, uprawnienia (np. SEP), certyfikaty i inne, z datą wystawienia, datą ważności, uwagami i skanem (albo bez pliku). Plik można dodać lub podmienić później.
+- Kto widzi: kadry (szef, administrator, księgowość). Umowy i aneksy, w których jest wynagrodzenie, widzi tylko szef (D-06). Pracownik widzi swoje dokumenty w „Moim koncie”. Kierownik widzi tylko terminy badań i BHP swojego zespołu (bez plików).
+- **Terminy ważności**: nowy ekran „Terminy dokumentów” (po terminie i kończące się w 30/60/90 dni albo w roku). Przypomnienia na ekranie startowym dla kadr i dla samego pracownika, 30 dni przed końcem i po terminie. Liczy się najnowszy dokument danego rodzaju, więc nowe badania „gaszą” stare.
+- **Załączniki do zadań**: w karcie zadania przycisk „Dodaj plik”. Dodaje każdy, kto widzi projekt, usuwa autor albo kierownik projektu. Usunięcie zadania usuwa też jego pliki.
+- Magazyn plików na serwerze (katalog `FILES_DIR`, w produkcji wolumin Dockera `files`), bez zewnętrznej usługi. Pliki: PDF, JPG, PNG, DOCX, XLSX do 10 MB, typ sprawdzany po zawartości.
+- Kopie: `backup.sh` archiwizuje też pliki, `restore.sh` je odtwarza, a `restore-test.sh` sprawdza ich liczbę. Proxy przyjmuje żądania do 12 MB.
+- Migracja `0010_dokumenty`. Założenia DP1–DP7 i KB5: `docs/ZALOZENIA_EWIDENCJI.md`.
+- Testy: 313 backend, 20 frontend, 10 E2E.
+
+## 0.13.0 – Kanban i kalendarz zadań (etap 6b, w przeglądzie)
+
+- W projekcie zadania mają trzy widoki: **Lista**, **Tablica** i **Kalendarz**. W „Moich zadaniach” są lista i kalendarz.
+- Tablica Kanban ma kolumny: do zrobienia, w toku, do sprawdzenia i zrobione. Kartę przeciąga się myszą do innej kolumny (zmienia to status i trafia do historii zadania) albo w górę i w dół kolumny (kolejność). Przeciągać może ten, kto może zmienić status (Z4). Na telefonie status zmienia się w karcie zadania.
+- Kalendarz pokazuje terminy zadań w miesiącu. Zadania po terminie są czerwone, a zrobione przekreślone. Na telefonie zamiast siatki jest lista dni z zadaniami.
+- API: `POST /api/v1/tasks/{id}/move` (`{status, position}`) i `GET /api/v1/tasks/calendar?date_from&date_to[&project_id][&mine]`. Migracja `0009_kanban` dodaje kolumnę `tasks.position`.
+- Załączniki do zadań nadal są odłożone, bo wymagają magazynu plików (S3), który powstanie przy wdrożeniu.
+- Założenia KB1–KB4: `docs/ZALOZENIA_EWIDENCJI.md`.
+- Testy: 290 backend, 20 frontend, 8 E2E (nowe: przeciąganie na tablicy i kalendarz).
+
+## 0.12.0 – eksport do płac (po MVP, w przeglądzie)
+
+- Zestawienie miesięczne dla biura rachunkowego: ekran „Miesiąc i ewidencja” → przycisk „Do płac” (XLSX albo CSV), trasa `GET /api/v1/periods/{miesiąc}/payroll-export?format=xlsx|csv`.
+- Jeden wiersz na pracownika: nr ewidencyjny, nazwisko, imię, forma umowy, etat, dni pracy, norma, godziny przepracowane, nadgodziny 50% i 100%, noc, niedziele, święta, a także każdy rodzaj nieobecności osobno w dniach i godzinach (np. urlop wypoczynkowy, L4).
+- Godziny jako liczby dziesiętne (7,50), żeby dało się je przepisać lub zaimportować do programu płacowego. CSV ma średniki, przecinek dziesiętny i UTF-8 z BOM, więc otwiera się poprawnie w polskim Excelu.
+- Wynagrodzenie zasadnicze, rodzaj stawki i waluta pojawiają się tylko w pliku pobranym przez szefa (D-06). Administrator i księgowość dostają plik bez kwot.
+- Gdy miesiąc nie jest zablokowany albo ewidencje są niepotwierdzone, plik ma na górze czerwoną uwagę. Każde pobranie jest zapisywane w dzienniku zdarzeń.
+- Założenia PL1–PL6 do sprawdzenia: `docs/ZALOZENIA_EWIDENCJI.md`.
+- Instrukcje do pilotażu: `docs/INSTRUKCJA_PRACOWNIKA.md` (jedna strona: logowanie, karta tygodniowa, urlopy, zadania) i `docs/INSTRUKCJA_PRZELOZONEGO.md` (zatwierdzanie kart i urlopów, zamknięcie miesiąca, eksport do płac, konta).
+- Testy: 285 backend, 17 frontend.
+
 ## 0.11.0 – etap 9b: wdrożenie na VPS (w przeglądzie)
 
 - `deploy/`: docker compose na produkcję. Caddy daje HTTPS z automatycznym certyfikatem i limitem rozmiaru żądań, aplikacja przekazuje prawdziwe IP klienta, a PostgreSQL nie ma portu na zewnątrz.

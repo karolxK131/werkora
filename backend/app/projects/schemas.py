@@ -91,6 +91,11 @@ class TaskStatusIn(BaseModel):
     status: str = Field(pattern=TaskStatus)
 
 
+class TaskMoveIn(BaseModel):
+    status: str = Field(pattern=TaskStatus)
+    position: int = Field(ge=0, le=10_000)
+
+
 class CommentIn(BaseModel):
     body: str = Field(min_length=1, max_length=5000)
 
@@ -112,6 +117,7 @@ class TaskOut(BaseModel):
     due_date: date | None
     priority: str
     status: str
+    position: int
     assignee_employee_id: int | None
     assignee_name: str | None
     created_by_name: str | None
@@ -141,6 +147,17 @@ class HistoryOut(BaseModel):
     changes: dict
 
 
+class AttachmentOut(BaseModel):
+    id: int
+    file_name: str
+    file_size: int
+    content_type: str
+    uploaded_by_name: str | None
+    created_at: datetime
+    can_delete: bool
+
+
 class TaskDetail(TaskOut):
     comments: list[CommentOut]
     history: list[HistoryOut]
+    attachments: list[AttachmentOut]

@@ -5,6 +5,7 @@ import {
   Card,
   Divider,
   Drawer,
+  FileButton,
   Group,
   Loader,
   SegmentedControl,
@@ -20,56 +21,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, fmtDate, fmtDateTime, notifyError, notifyOk } from '../api'
+import { PRIORITY, TASK_STATUS, type Task, type TaskDetail } from '../tasks'
+import { TaskBoard, TaskCalendar } from '../components/TaskViews'
+import { ACCEPT } from '../components/Documents'
 
-export type Task = {
-  id: number
-  project_id: number
-  project_name: string
-  project_number: string | null
-  title: string
-  description: string | null
-  due_date: string | null
-  priority: string
-  status: string
-  assignee_employee_id: number | null
-  assignee_name: string | null
-  created_by_name: string | null
-  created_at: string
-  completed_at: string | null
-  comments_count: number
-  overdue: boolean
-  can_edit: boolean
-  can_change_status: boolean
-}
+export type { Task } from '../tasks'
 
-type Comment = {
-  id: number
-  author_name: string | null
-  body: string
-  created_at: string
-  edited_at: string | null
-  can_edit: boolean
-  can_delete: boolean
-}
-
-type TaskDetail = Task & {
-  comments: Comment[]
-  history: { ts: string; user_name: string | null; action: string; changes: Record<string, unknown> }[]
-}
-
-const TASK_STATUS: Record<string, { label: string; color: string }> = {
-  todo: { label: 'Do zrobienia', color: 'gray' },
-  in_progress: { label: 'W toku', color: 'blue' },
-  review: { label: 'Do sprawdzenia', color: 'violet' },
-  done: { label: 'Zrobione', color: 'teal' },
-  cancelled: { label: 'Anulowane', color: 'red' },
-}
-
-const PRIORITY: Record<string, { label: string; color: string }> = {
-  low: { label: 'Niski', color: 'gray' },
-  normal: { label: 'Normalny', color: 'blue' },
-  high: { label: 'Wysoki', color: 'orange' },
-  urgent: { label: 'Pilny', color: 'red' },
+function fmtSize(b: number) {
+  return b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
 }
 
 const FIELD_LABELS: Record<string, string> = {
@@ -93,6 +52,8 @@ function fmtValue(field: string, v: unknown): string {
 
 function historyText(h: TaskDetail['history'][number]): string {
   if (h.action === 'create') return 'utworzył(a) zadanie'
+  if (h.action === 'attach') return `dodał(a) plik ${h.changes.file}`
+  if (h.action === 'detach') return `usunął(ęła) plik ${h.changes.file}`
   return Object.entries(h.changes)
     .map(([k, v]) => {
       const [from, to] = Array.isArray(v) ? v : [null, v]
@@ -125,12 +86,14 @@ function TaskRow({ t, showProject, onOpen }: { t: Task; showProject?: boolean; o
 
 type Member = { employee_id: number; name: string }
 
-/** Zadania projektu – w szczegółach projektu. */
+/** Zadania projektu – w szczegółach projektu: lista, tablica Kanban albo kalendarz terminów. */
 export function ProjectTasks({ projectId, members, canManage }: { projectId: number; members: Member[]; canManage: boolean }) {
+  const [view, setView] = useState('list')
   const [filter, setFilter] = useState('open')
   const q = useQuery({
     queryKey: ['tasks', 'project', projectId, filter],
     queryFn: () => api<Task[]>(`/projects/${projectId}/tasks${filter === 'open' ? '?status=open' : ''}`),
+    enabled: view === 'list',
   })
   const [open, setOpen] = useState<number | 'new' | null>(null)
   return (
@@ -138,16 +101,27 @@ export function ProjectTasks({ projectId, members, canManage }: { projectId: num
       <Group justify="space-between" mb="xs">
         <Text fw={600}>Zadania</Text>
         <Group gap="xs">
-          <SegmentedControl size="xs" value={filter} onChange={setFilter}
-                            data={[{ value: 'open', label: 'Otwarte' }, { value: 'all', label: 'Wszystkie' }]} />
+          <SegmentedControl size="xs" value={view} onChange={setView}
+                            data={[{ value: 'list', label: 'Lista' }, { value: 'board', label: 'Tablica' },
+                              { value: 'calendar', label: 'Kalendarz' }]} />
+          {view === 'list' && (
+            <SegmentedControl size="xs" value={filter} onChange={setFilter}
+                              data={[{ value: 'open', label: 'Otwarte' }, { value: 'all', label: 'Wszystkie' }]} />
+          )}
           {canManage && <Button size="xs" onClick={() => setOpen('new')}>Nowe zadanie</Button>}
         </Group>
       </Group>
-      {q.isLoading && <Loader size="sm" />}
-      <Stack gap="xs">
-        {q.data?.length === 0 && <Text size="sm" c="dimmed">{filter === 'open' ? 'Brak otwartych zadań.' : 'Brak zadań.'}</Text>}
-        {q.data?.map((t) => <TaskRow key={t.id} t={t} onOpen={() => setOpen(t.id)} />)}
-      </Stack>
+      {view === 'board' && <TaskBoard projectId={projectId} onOpen={setOpen} />}
+      {view === 'calendar' && <TaskCalendar projectId={projectId} onOpen={(t) => setOpen(t.id)} />}
+      {view === 'list' && (
+        <>
+          {q.isLoading && <Loader size="sm" />}
+          <Stack gap="xs">
+            {q.data?.length === 0 && <Text size="sm" c="dimmed">{filter === 'open' ? 'Brak otwartych zadań.' : 'Brak zadań.'}</Text>}
+            {q.data?.map((t) => <TaskRow key={t.id} t={t} onOpen={() => setOpen(t.id)} />)}
+          </Stack>
+        </>
+      )}
       {open !== null && (
         <TaskDrawer taskId={open === 'new' ? null : open} projectId={projectId} members={members} onClose={() => setOpen(null)} />
       )}
@@ -155,22 +129,37 @@ export function ProjectTasks({ projectId, members, canManage }: { projectId: num
   )
 }
 
-/** Moje zadania – wszystkie projekty, w których jestem wykonawcą. */
+/** Moje zadania – wszystkie projekty, w których jestem wykonawcą: lista albo kalendarz terminów. */
 export default function MyTasks() {
+  const [view, setView] = useState('list')
   const [done, setDone] = useState(false)
-  const q = useQuery({ queryKey: ['tasks', 'mine', done], queryFn: () => api<Task[]>(`/me/tasks${done ? '?include_done=true' : ''}`) })
+  const q = useQuery({
+    queryKey: ['tasks', 'mine', done],
+    queryFn: () => api<Task[]>(`/me/tasks${done ? '?include_done=true' : ''}`),
+    enabled: view === 'list',
+  })
   const [open, setOpen] = useState<Task | null>(null)
   return (
-    <Stack maw={760}>
+    <Stack maw={view === 'calendar' ? 1100 : 760}>
       <Group justify="space-between">
         <Title order={2}>Moje zadania</Title>
-        <Switch label="Pokaż zakończone" checked={done} onChange={(e) => setDone(e.currentTarget.checked)} />
+        <Group gap="sm">
+          <SegmentedControl size="xs" value={view} onChange={setView}
+                            data={[{ value: 'list', label: 'Lista' }, { value: 'calendar', label: 'Kalendarz' }]} />
+          {view === 'list' && <Switch label="Pokaż zakończone" checked={done} onChange={(e) => setDone(e.currentTarget.checked)} />}
+        </Group>
       </Group>
-      {q.isLoading && <Loader />}
-      {q.data?.length === 0 && <Text c="dimmed">Nie masz otwartych zadań.</Text>}
-      <Stack gap="xs">
-        {q.data?.map((t) => <TaskRow key={t.id} t={t} showProject onOpen={() => setOpen(t)} />)}
-      </Stack>
+      {view === 'calendar' ? (
+        <TaskCalendar mine onOpen={setOpen} />
+      ) : (
+        <>
+          {q.isLoading && <Loader />}
+          {q.data?.length === 0 && <Text c="dimmed">Nie masz otwartych zadań.</Text>}
+          <Stack gap="xs">
+            {q.data?.map((t) => <TaskRow key={t.id} t={t} showProject onOpen={() => setOpen(t)} />)}
+          </Stack>
+        </>
+      )}
       {open && <TaskDrawer taskId={open.id} projectId={open.project_id} members={[]} onClose={() => setOpen(null)} />}
     </Stack>
   )
@@ -281,6 +270,29 @@ function TaskDrawer({ taskId, projectId, members, onClose }: { taskId: number | 
               </Button>
             </Group>
           )}
+          <Divider label="Załączniki" labelPosition="left" />
+          {t.attachments.map((a) => (
+            <Group key={a.id} justify="space-between" gap="xs" wrap="nowrap" data-testid="attachment">
+              <Anchor size="sm" href={`/api/v1/task-attachments/${a.id}/download`} truncate>
+                {a.file_name}
+              </Anchor>
+              <Group gap={4} wrap="nowrap">
+                <Text size="xs" c="dimmed">{fmtSize(a.file_size)} · {a.uploaded_by_name}</Text>
+                {a.can_delete && (
+                  <Button size="compact-xs" variant="subtle" color="red"
+                          onClick={() => run(() => api<TaskDetail>(`/task-attachments/${a.id}`, { method: 'DELETE' }))}>Usuń</Button>
+                )}
+              </Group>
+            </Group>
+          ))}
+          <FileButton accept={ACCEPT} onChange={(file) => {
+            if (!file) return
+            const fd = new FormData()
+            fd.append('file', file)
+            run(() => api<TaskDetail>(`/tasks/${t.id}/attachments`, { method: 'POST', body: fd }), 'Dodano załącznik')
+          }}>
+            {(props) => <Button {...props} size="xs" variant="light" loading={busy} w="fit-content">Dodaj plik</Button>}
+          </FileButton>
           <Divider label="Komentarze" labelPosition="left" />
           {t.comments.length === 0 && <Text size="sm" c="dimmed">Brak komentarzy.</Text>}
           {t.comments.map((c) => (

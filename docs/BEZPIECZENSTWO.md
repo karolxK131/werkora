@@ -25,9 +25,11 @@ Stan po przeglądzie. Punkty z „✅” są w kodzie i są sprawdzane testami. 
 - ✅ Dziennik zdarzeń (`audit_log`) zapisuje zmiany kart, warunków zatrudnienia, wynagrodzeń, blokad miesiąca, kursów i zadań.
 - ✅ Obraz Dockera działa jako użytkownik bez uprawnień roota. Baza w compose nasłuchuje tylko na 127.0.0.1.
 - ✅ CI sprawdza zależności (`pip-audit`, `npm audit`).
+- ✅ Pliki (dokumenty pracowników, załączniki zadań): tylko PDF, JPG, PNG, DOCX, XLSX, typ sprawdzany po zawartości, limit 10 MB (aplikacja) i 12 MB (proxy). Na dysku losowe nazwy w katalogu firmy, nazwa od użytkownika tylko w bazie. Pobieranie zawsze jako załącznik z `nosniff` i `no-store`, po sprawdzeniu uprawnień do dokumentu lub zadania. Umowy i aneksy widzi tylko szef i sam pracownik (D-06). Dodanie, zmiana, usunięcie i pobranie dokumentu pracownika trafiają do dziennika.
 - → wdrożenie: HTTPS (Caddy, automatyczny certyfikat), limit rozmiaru żądań na proxy, firewall (otwarte tylko 22, 80, 443), kopie bazy szyfrowane poza serwerem z próbą odtworzenia, aktualizacje systemu.
 
 ## Świadomie poza MVP
 - Logowanie dwuskładnikowe (2FA): zalecane dla szefa i administratora po uruchomieniu.
 - Reset hasła e-mailem: hasło resetuje administrator, bo nie ma jeszcze skrzynki e-mail (D-04).
+- Skanowanie antywirusowe plików: pliki są tylko przechowywane i pobierane (nie są otwierane na serwerze), a typy są ograniczone. Przy większej liczbie użytkowników warto dodać ClamAV.
 - Ogólny limit liczby żądań na API: wystarczy limit na proxy przy jednej firmie i kilkudziesięciu użytkownikach.

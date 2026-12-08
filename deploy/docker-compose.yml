@@ -34,6 +34,11 @@ services:
       # Aplikacja jest osiągalna tylko z sieci compose (bez portu na zewnątrz), więc ufamy nagłówkom
       # X-Forwarded-For od Caddy – dzięki temu limit logowań widzi prawdziwy adres IP klienta.
       FORWARDED_ALLOW_IPS: "*"
+      # Pliki (dokumenty pracowników, załączniki zadań) – wolumin objęty kopią w backup.sh
+      FILES_DIR: /data/files
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
+    volumes:
+      - files:/data/files
     depends_on:
       db: { condition: service_healthy }
     restart: unless-stopped
@@ -54,6 +59,7 @@ services:
 
 volumes:
   pgdata:
+  files:
   caddy_data:
   caddy_config:
 

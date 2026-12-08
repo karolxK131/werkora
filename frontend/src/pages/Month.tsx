@@ -7,6 +7,7 @@ import {
   Card,
   Group,
   Loader,
+  Menu,
   Modal,
   ScrollArea,
   SimpleGrid,
@@ -190,6 +191,21 @@ export default function Month() {
                           href={`/api/v1/periods/${month}/export`}>
                     Zestawienie XLSX
                   </Button>
+                  <Menu position="bottom-end" withinPortal>
+                    <Menu.Target>
+                      <Button size="xs" variant="light" leftSection={<IconDownload size={14} />}>
+                        Do płac
+                      </Button>
+                    </Menu.Target>
+                    <Menu.Dropdown>
+                      <Menu.Item component="a" href={`/api/v1/periods/${month}/payroll-export?format=xlsx`}>
+                        Zestawienie do płac (XLSX)
+                      </Menu.Item>
+                      <Menu.Item component="a" href={`/api/v1/periods/${month}/payroll-export?format=csv`}>
+                        Zestawienie do płac (CSV)
+                      </Menu.Item>
+                    </Menu.Dropdown>
+                  </Menu>
                   {canConfirm && toConfirm > 0 && (
                     <Button size="xs" leftSection={<IconChecks size={14} />} loading={busy}
                             onClick={() => run(() => api(`/periods/${month}/confirm-records`, { method: 'POST' }),
