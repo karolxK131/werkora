@@ -1,6 +1,7 @@
 import {
   ActionIcon,
   AppShell,
+  Paper,
   Burger,
   Divider,
   Group,
@@ -15,6 +16,7 @@ import {
   useComputedColorScheme,
   useMantineColorScheme,
 } from '@mantine/core'
+import { useState } from 'react'
 import { useDisclosure, useLocalStorage, useMediaQuery } from '@mantine/hooks'
 import {
   IconBolt,
@@ -50,7 +52,7 @@ import Materials from './pages/Materials'
 import Offers from './pages/Offers'
 import ProjectEditor from './pages/ProjectEditor'
 import Projects from './pages/Projects'
-import Settings from './pages/Settings'
+import Settings, { Account } from './pages/Settings'
 import Suppliers from './pages/Suppliers'
 import Templates from './pages/Templates'
 import { ModuleSwitcher, type WerkoraModule } from './werkora/ModuleSwitcher'
@@ -88,6 +90,7 @@ function NoEstimateAccess({ modules }: { modules: WerkoraModule[] }) {
   const qc = useQueryClient()
   const nav = useNavigate()
   const others = modules.filter((m) => m.code !== 'ESTIMATE')
+  const [account, setAccount] = useState(false)
   return (
     <Stack align="center" justify="center" mih="100vh" p="md" gap="md">
       <Text fw={700} size="xl">
@@ -106,6 +109,21 @@ function NoEstimateAccess({ modules }: { modules: WerkoraModule[] }) {
             </a>
           ))}
         </Group>
+      )}
+      {/* konto Werkora (hasło, sesje) – także dla osób, które korzystają tylko z Czasu pracy lub Projektowania */}
+      {account ? (
+        <Paper withBorder p="md" w="100%" maw={480}>
+          <Text fw={600} mb="sm">
+            Moje konto
+          </Text>
+          <Account />
+        </Paper>
+      ) : (
+        <UnstyledButton onClick={() => setAccount(true)}>
+          <Text c="dimmed" td="underline">
+            Moje konto (hasło, sesje)
+          </Text>
+        </UnstyledButton>
       )}
       <UnstyledButton
         onClick={async () => {

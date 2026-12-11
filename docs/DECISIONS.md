@@ -38,9 +38,15 @@ Jedna domena = wspólne cookie sesji bez konfiguracji domen i CORS. Konfiguracja
 Uruchomienie na serwerze (wybór serwera, domena, kopie zapasowe) wymaga decyzji Karola – nic nie zostało
 wdrożone ani kupione.
 
-## Do zrobienia (znalezione przy scalaniu)
+## Zrobione po teście całości (2026-12-11)
 
-- Strona konta Werkora dostępna dla osób bez Wycen (dziś zmiana hasła/2FA jest w Wycenach; monter bez Wycen
-  zmienia hasło startowe na ekranie wymuszonej zmiany, ale później nie ma gdzie zmienić hasła).
-- Zarządzanie dostępem do modułów w interfejsie (API `PUT /api/platform/members/{id}/modules` jest gotowe).
-- Ekran „Użytkownicy” w Czasie pracy w trybie Werkora (patrz D-W1).
+- Wyceny → Ustawienia → **Dostęp do modułów**: właściciel/administrator nadaje role w Czasie pracy i Projektowaniu.
+- Osoba bez Wycen ma na swoim ekranie „Moje konto (hasło, sesje)”.
+- Czas pracy w trybie Werkora: ekran „Użytkownicy” tylko do podglądu (konta i role zakłada się w Werkorze),
+  bo lokalne zmiany ról i tak nadpisałaby synchronizacja z platformą.
+
+## Do zrobienia
+
+- Skan ZAP w CI Wycen: fałszywy alarm „SQL Injection 40018” na trasach z unikalną nazwą (409) – zależny od
+  kolejności zapytań skanera; naprawa (np. unikalne dane skanu) albo wyłączenie reguły dla tych tras to decyzja Karola.
+- Weryfikacja dwuetapowa (2FA) dla osób bez Wycen – dziś ustawienia 2FA są w Wycenach (Moje konto pokazuje hasło i sesje).

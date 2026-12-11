@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, fmtDateTime, notifyError, notifyOk, ROLE_LABELS, type Role, type User } from '../api'
 import { useMe } from '../useMe'
+import { WERKORA } from '../werkora/mode'
 
 const ASSIGNABLE: Role[] = ['ADMIN', 'MANAGER', 'EMPLOYEE', 'ACCOUNTANT']
 const roleOptions = ASSIGNABLE.map((r) => ({ value: r, label: ROLE_LABELS[r] }))
@@ -77,7 +78,7 @@ export default function Users() {
   }
 
   const actions = (u: User) =>
-    u.role === 'OWNER' ? null : (
+    WERKORA || u.role === 'OWNER' ? null : (
       <Menu position="bottom-end">
         <Menu.Target>
           <Button variant="subtle" size="compact-sm" aria-label={`Akcje: ${u.name}`}>
@@ -95,7 +96,7 @@ export default function Users() {
     )
 
   const roleCell = (u: User) =>
-    u.role === 'OWNER' || u.id === me?.id ? (
+    WERKORA || u.role === 'OWNER' || u.id === me?.id ? (
       <Badge variant="light">{ROLE_LABELS[u.role]}</Badge>
     ) : (
       <Select
@@ -113,10 +114,18 @@ export default function Users() {
     <Stack>
       <Group justify="space-between">
         <Title order={2}>Użytkownicy</Title>
-        <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>
-          Dodaj
-        </Button>
+        {!WERKORA && (
+          <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>
+            Dodaj
+          </Button>
+        )}
       </Group>
+      {WERKORA && (
+        <Alert variant="light" color="werkora" title="Konta Werkora">
+          Osoby i ich role zakłada się raz dla całej Werkory: Wyceny → Ustawienia → Użytkownicy oraz Dostęp do modułów.
+          Osoba pojawia się tutaj po pierwszym wejściu do Czasu pracy.
+        </Alert>
+      )}
       <Alert variant="light">
         Stawki i koszty widzi wyłącznie szef. Zmiana roli lub dezaktywacja wylogowuje osobę ze wszystkich urządzeń.
       </Alert>

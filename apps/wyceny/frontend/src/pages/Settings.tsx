@@ -7,6 +7,7 @@ import { api, clearSession, download, fmtDateTime, fmtNum, notifyError, notifyOk
 import { SurchargeEditor } from './project/SettingsTab'
 import { ActiveSessions, MfaPanel, TenantSecurity } from '../components/Mfa'
 import { DeleteAccount, TenantDataPanel } from '../components/TenantData'
+import ModuleAccess from './ModuleAccess'
 
 function Company({ isAdmin }: { isAdmin: boolean }) {
   const costs = useCanSeeCosts()
@@ -452,6 +453,7 @@ export default function Settings() {
           <Tabs.List mb="md">
             <Tabs.Tab value="company">Firma i oferty</Tabs.Tab>
             {costs && <Tabs.Tab value="users">Użytkownicy</Tabs.Tab>}
+            {isAdmin && <Tabs.Tab value="modules">Dostęp do modułów</Tabs.Tab>}
             {costs && <Tabs.Tab value="history">Historia zmian</Tabs.Tab>}
             <Tabs.Tab value="account">Moje konto</Tabs.Tab>
             {isAdmin && <Tabs.Tab value="backup">Kopie zapasowe i dziennik</Tabs.Tab>}
@@ -463,6 +465,11 @@ export default function Settings() {
           {costs && (
             <Tabs.Panel value="users">
               <Users />
+            </Tabs.Panel>
+          )}
+          {isAdmin && (
+            <Tabs.Panel value="modules">
+              <ModuleAccess />
             </Tabs.Panel>
           )}
           {costs && (
