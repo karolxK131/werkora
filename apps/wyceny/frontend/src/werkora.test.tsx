@@ -52,3 +52,16 @@ describe('Werkora: konto bez dostępu do Wycen', () => {
     document.cookie = 'wyceny_csrf=; Max-Age=0; path=/'
   })
 })
+
+describe('Werkora: powrót do modułu po zalogowaniu', () => {
+  it('przyjmuje tylko ścieżki modułów na tej samej domenie', async () => {
+    const { nextModulePath } = await import('./pages/Login')
+    expect(nextModulePath('?next=%2Fplan%2F')).toBe('/plan/')
+    expect(nextModulePath('?next=/czas/karty')).toBe('/czas/karty')
+    expect(nextModulePath('?next=https://zly.example')).toBeNull()
+    expect(nextModulePath('?next=//zly.example/plan/')).toBeNull()
+    expect(nextModulePath('?next=/plan/../admin')).toBeNull()
+    expect(nextModulePath('?next=/api/auth/logout')).toBeNull()
+    expect(nextModulePath('')).toBeNull()
+  })
+})

@@ -6,6 +6,14 @@ import { useNavigate } from 'react-router-dom'
 import { clearSession, isLoggedIn, logout } from '../api'
 import { MfaLoginStep } from '../components/Mfa'
 
+/** Werkora: po zalogowaniu wraca do modułu, z którego przyszedł użytkownik (?next=/czas/… albo /plan/…).
+ *  Tylko ścieżki modułów Werkora na tej samej domenie – bez otwartego przekierowania. */
+export function nextModulePath(search: string): string | null {
+  const next = new URLSearchParams(search).get('next')
+  if (!next || !/^\/(czas|plan)\/[\w\-./%]*$/.test(next) || next.includes('..') || next.includes('//')) return null
+  return next
+}
+
 export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -14,9 +22,14 @@ export default function Login() {
   const [mfaStep, setMfaStep] = useState(false)
   const nav = useNavigate()
   const qc = useQueryClient()
+  const done = () => {
+    const next = nextModulePath(location.search)
+    if (next) location.assign(next)
+    else nav('/', { replace: true })
+  }
 
   useEffect(() => {
-    if (isLoggedIn()) nav('/', { replace: true })
+    if (isLoggedIn()) done()
   }, [])
 
   async function submit(e: React.FormEvent) {
@@ -34,7 +47,7 @@ export default function Login() {
       }
       // sesja: cookie HttpOnly ustawione przez serwer
       qc.clear()
-      nav('/', { replace: true })
+      done()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -54,7 +67,7 @@ export default function Login() {
             <MfaLoginStep
               onDone={() => {
                 qc.clear()
-                nav('/', { replace: true })
+                done()
               }}
               onCancel={async () => {
                 await logout()
@@ -69,9 +82,9 @@ export default function Login() {
           <Stack>
             <Stack gap={4} align="center">
               <IconBolt size={36} color="var(--mantine-color-amber-6)" />
-              <Title order={3}>Wyceny Elektryczne</Title>
-              <Text c="dimmed" size="sm">
-                Zaloguj się, aby kontynuować
+              <Title order={3}>Werkora</Title>
+              <Text c="dimmed" size="sm" ta="center">
+                Zaloguj się – jedno konto do Czasu pracy, Wycen i Projektowania
               </Text>
             </Stack>
             <TextInput label="E-mail" value={email} onChange={(e) => setEmail(e.currentTarget.value)} required autoFocus />
