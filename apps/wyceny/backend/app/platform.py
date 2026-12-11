@@ -202,9 +202,14 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--until", help="data końca dostępu RRRR-MM-DD (puste = bez końca)")
     ls = sub.add_parser("list")
     ls.add_argument("--tenant", required=True)
+    sub.add_parser("firms", help="firmy z identyfikatorami (UUID do PLATFORM_TENANT_ID Czasu pracy)")
     a = ap.parse_args(argv)
     with SessionLocal() as db:
         try:
+            if a.cmd == "firms":
+                for t in db.scalars(select(Tenant).order_by(Tenant.created_at)):
+                    print(f"{t.id}  {t.name}")
+                return 0
             if a.cmd == "list":
                 with use_tenant(db, uuid.UUID(a.tenant)):
                     for m in db.scalars(select(TenantModule).order_by(TenantModule.module)):

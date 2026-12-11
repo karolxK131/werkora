@@ -25,6 +25,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 from fastapi import HTTPException, Request, status
 from sqlalchemy import func, select
@@ -43,6 +44,9 @@ FIRM_ROLE = {"owner": OWNER, "admin": ADMIN}
 TIME_ROLE = {"admin": ADMIN, "manager": MANAGER, "employee": EMPLOYEE, "accountant": ACCOUNTANT}
 NO_ACCESS = "Nie masz dostępu do modułu Czas pracy"
 OTHER_FIRM = "To konto należy do innej firmy niż ten Czas pracy"
+# Platforma odmawia (403), gdy konto musi najpierw coś dokończyć – zmienić hasło startowe albo włączyć
+# weryfikację dwuetapową. To nie jest wygasła sesja: odesłanie na logowanie dałoby pętlę przekierowań.
+ACCOUNT_SETUP = "Dokończ ustawienia konta Werkora (nowe hasło lub weryfikacja dwuetapowa), potem wróć do Czasu pracy"
 UNUSABLE_PASSWORD = "!werkora"  # nie jest skrótem bcrypt – logowanie hasłem w Czasie pracy niemożliwe
 
 
@@ -53,6 +57,7 @@ class PlatformIdentity:
     name: str
     tenant_id: str
     role: str  # rola w Czasie pracy (OWNER/ADMIN/…)
+    tenant_name: str = ""
 
 
 _cache: dict[str, tuple[float, PlatformIdentity | int]] = {}
@@ -102,7 +107,8 @@ def identity_from(body: dict) -> PlatformIdentity | int:
         return 404
     u = body.get("user") or {}
     return PlatformIdentity(user_id=int(u["id"]), email=str(u["email"]).strip().lower(), name=str(u.get("name") or ""),
-                            tenant_id=settings.platform_tenant_id, role=role)
+                            tenant_id=settings.platform_tenant_id, role=role,
+                            tenant_name=str(tenant.get("name") or "").strip())
 
 
 def resolve(request: Request) -> PlatformIdentity:
@@ -119,8 +125,10 @@ def resolve(request: Request) -> PlatformIdentity:
         code, body = fetch_me(*c)
         if code == 200 and body is not None:
             result = identity_from(body)
-        elif code in (401, 403):
+        elif code == 401:
             result = 401
+        elif code == 403:
+            result = 409
         else:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
                                 "Platforma Werkora jest niedostępna – spróbuj za chwilę")
@@ -134,6 +142,8 @@ def resolve(request: Request) -> PlatformIdentity:
         raise HTTPException(status.HTTP_403_FORBIDDEN, OTHER_FIRM)
     if result == 404:
         raise HTTPException(status.HTTP_403_FORBIDDEN, NO_ACCESS)
+    if result == 409:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, ACCOUNT_SETUP)
     assert isinstance(result, PlatformIdentity)
     return result
 
@@ -149,6 +159,29 @@ def check_csrf(request: Request) -> None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Brak lub błędny token CSRF – odśwież stronę")
 
 
+def first_company(db: Session, ident: PlatformIdentity):
+    """Pierwsze wejście szefa (albo administratora) firmy z platformy zakłada firmę w Czasie pracy –
+    jak `python -m app.setup`, ale bez osobnego konta i hasła (logowanie należy do platformy)."""
+    from ..core.audit import audit
+    from ..leave.seed import ensure_leave_types
+    from ..org.models import Company, CompanySettings
+    from ..setup import default_schedule, ensure_globals
+
+    if ident.role not in (OWNER, ADMIN):
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            "Czas pracy nie jest jeszcze uruchomiony – szef firmy musi wejść do niego pierwszy")
+    ensure_globals(db)
+    c = Company(name=ident.tenant_name or "Moja firma")
+    db.add(c)
+    db.flush()
+    db.add(CompanySettings(company_id=c.id))
+    db.add(default_schedule(c.id))
+    ensure_leave_types(db, c.id)
+    db.flush()
+    audit(db, SimpleNamespace(company_id=c.id, id=None), "werkora_setup", "company", c.id, tenant=ident.tenant_id)
+    return c
+
+
 def local_user(db: Session, ident: PlatformIdentity) -> User:
     """Konto Czasu pracy dla tożsamości platformy (odnalezione albo założone); rola z platformy."""
     from ..core.audit import audit
@@ -156,8 +189,7 @@ def local_user(db: Session, ident: PlatformIdentity) -> User:
 
     company = db.scalar(select(Company).order_by(Company.id).limit(1))
     if company is None:
-        raise HTTPException(status.HTTP_409_CONFLICT,
-                            "Czas pracy nie ma jeszcze firmy – operator uruchamia python -m app.setup")
+        company = first_company(db, ident)
     u = db.scalar(select(User).where(User.platform_user_id == ident.user_id))
     if u is None:
         u = db.scalar(select(User).where(User.company_id == company.id, func.lower(User.email) == ident.email))

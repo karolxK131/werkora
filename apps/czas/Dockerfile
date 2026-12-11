@@ -4,6 +4,9 @@ WORKDIR /src
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
+# Werkora: VITE_WERKORA=1 buduje interfejs pod /czas/ ze wspólnym logowaniem i przełącznikiem modułów.
+ARG VITE_WERKORA=
+ENV VITE_WERKORA=${VITE_WERKORA}
 RUN npm run build
 
 FROM python:3.12-slim

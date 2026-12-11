@@ -18,6 +18,13 @@ export const MODULE_COLORS: Record<WerkoraModule['code'], string> = {
   PROJECTS: '#166534',
 }
 
+/** Jaśniejsze odcienie dla nieaktywnych modułów na ciemnym nagłówku (kontrast z #374151 i ciemnym motywem ≥ 4,5:1). */
+export const MODULE_COLORS_ON_DARK: Record<WerkoraModule['code'], string> = {
+  TIME: '#93C5FD',
+  ESTIMATE: '#FCD34D',
+  PROJECTS: '#86EFAC',
+}
+
 function ModuleIcon({ code }: { code: WerkoraModule['code'] }) {
   const common = {
     width: 18,
@@ -56,15 +63,18 @@ function ModuleIcon({ code }: { code: WerkoraModule['code'] }) {
  * Przełącznik modułów u góry ekranu: ikona i nazwa każdego modułu, do którego użytkownik ma dostęp.
  * Przy jednym module (np. monter z samym Czasem pracy) nic nie rysuje.
  * `compact` – same ikony z podpisem dostępnym dla czytników (wąskie ekrany).
+ * `onDark` – nagłówek ciemny (grafitowy albo ciemny motyw): nieaktywne moduły w jaśniejszych odcieniach.
  */
 export function ModuleSwitcher({
   modules,
   current,
   compact = false,
+  onDark = false,
 }: {
   modules: WerkoraModule[]
   current: WerkoraModule['code']
   compact?: boolean
+  onDark?: boolean
 }) {
   if (modules.length < 2) return null
   return (
@@ -89,7 +99,7 @@ export function ModuleSwitcher({
               borderRadius: 8,
               border: `1px solid ${on ? color : 'transparent'}`,
               background: on ? color : 'transparent',
-              color: on ? '#FFFFFF' : color,
+              color: on ? '#FFFFFF' : onDark ? MODULE_COLORS_ON_DARK[m.code] : color,
               fontSize: 14,
               fontWeight: 600,
               textDecoration: 'none',

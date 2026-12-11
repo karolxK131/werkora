@@ -3,11 +3,13 @@ import {
   AppShell,
   Badge,
   Burger,
+  Button,
   Center,
   Group,
   Loader,
   NavLink,
   ScrollArea,
+  Stack,
   Text,
   Tooltip,
   useComputedColorScheme,
@@ -138,7 +140,7 @@ function useNavCounts(approver: boolean, leaveApprover: boolean) {
 
 function Shell() {
   const [opened, { toggle, close }] = useDisclosure()
-  const { data: me, isLoading } = useMe()
+  const { data: me, isLoading, error } = useMe()
   // Werkora: moduły firmy do przełącznika u góry (Czas pracy · Wyceny · Projektowanie) z platformy.
   const platform = useQuery({ queryKey: ['platform-me'], queryFn: fetchPlatformMe, enabled: WERKORA, staleTime: 60_000 })
   const mobile = useMediaQuery('(max-width: 48em)')
@@ -149,6 +151,25 @@ function Shell() {
   const scheme = useComputedColorScheme('light')
   const counts = useNavCounts(can(me, 'timesheet.approve'), can(me, 'leave.approve'))
 
+  if (error && !me)
+    return (
+      <Center mih="100dvh" p="md">
+        <Stack align="center" maw={420} gap="sm">
+          <Text fw={600}>Nie udało się otworzyć Czasu pracy</Text>
+          <Text size="sm" c="dimmed" ta="center">
+            {error.message}
+          </Text>
+          {WERKORA &&
+            (platform.data ? (
+              <ModuleSwitcher modules={platform.data.modules} current="TIME" />
+            ) : (
+              <Button component="a" href="/">
+                Przejdź do konta Werkora
+              </Button>
+            ))}
+        </Stack>
+      </Center>
+    )
   if (isLoading || !me)
     return (
       <Center mih="100dvh">
@@ -173,7 +194,7 @@ function Shell() {
             </Text>
           </Group>
           {WERKORA && platform.data && (
-            <ModuleSwitcher modules={platform.data.modules} current="TIME" compact={!!mobile} />
+            <ModuleSwitcher modules={platform.data.modules} current="TIME" compact={!!mobile} onDark />
           )}
           <Group gap="xs" wrap="nowrap">
             <Tooltip label="Tryb jasny / ciemny">

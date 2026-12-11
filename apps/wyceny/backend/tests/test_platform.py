@@ -133,8 +133,10 @@ def test_module_not_owned_cannot_get_roles(client, firm):
 def test_operator_cli(firm, capsys):
     assert main(["enable", "--tenant", str(firm["id"]), "--module", "TIME", "--until", "2099-01-01"]) == 0
     assert main(["list", "--tenant", str(firm["id"])]) == 0
+    assert main(["firms"]) == 0
     out = capsys.readouterr().out
     assert "TIME: aktywny do 2099-01-01" in out
+    assert str(firm["id"]) in out
     assert main(["disable", "--tenant", "00000000-0000-0000-0000-000000000000", "--module", "TIME"]) == 2
     with SessionLocal() as db:
         from app.tenancy import use_tenant

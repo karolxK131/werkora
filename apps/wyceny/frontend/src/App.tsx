@@ -315,7 +315,7 @@ function Shell() {
               <Text fw={700}>Wyceny</Text>
             </Group>
             {/* Werkora: przełącznik modułów (tylko gdy użytkownik ma więcej niż jeden moduł) */}
-            <ModuleSwitcher modules={platform.data?.modules ?? []} current="ESTIMATE" compact={!!mobile} />
+            <ModuleSwitcher modules={platform.data?.modules ?? []} current="ESTIMATE" compact={!!mobile} onDark={scheme === 'dark'} />
           </Group>
           <Group gap="xs" wrap="nowrap">
             {me.data && <TenantSwitcher me={me.data} />}

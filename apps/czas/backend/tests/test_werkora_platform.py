@@ -89,7 +89,7 @@ def test_role_follows_platform_and_owner_stays_unique(client, werkora):
     ((200, body(modules=("ESTIMATE",))), 403, platform.NO_ACCESS),
     ((200, body(firm_role="member", time_role="szef")), 403, platform.NO_ACCESS),
     ((401, None), 401, None),
-    ((403, None), 401, None),
+    ((403, None), 403, platform.ACCOUNT_SETUP),  # np. hasło startowe – bez pętli przez logowanie
     ((503, None), 503, None),
 ])
 def test_refusals(client, werkora, reply, code, detail):
@@ -178,3 +178,35 @@ def test_fetch_me_forwards_cookie_over_http(monkeypatch):
         srv.shutdown()
     monkeypatch.setattr(platform, "settings", dataclasses.replace(on, platform_url="http://127.0.0.1:9"))
     assert platform.fetch_me("wyceny_session", "abc")[0] == 503
+
+
+def _empty_time_module():
+    """Czas pracy bez firmy (nowa instalacja w Werkorze – bez python -m app.setup)."""
+    from sqlalchemy import text
+
+    from app.core.db import engine
+
+    with engine.begin() as conn:  # wszystkie tabele z danymi firmy, słowniki globalne zostają
+        conn.execute(text("TRUNCATE companies RESTART IDENTITY CASCADE"))
+
+
+def test_first_owner_entry_sets_up_company_from_platform(client, werkora):
+    _empty_time_module()
+    werkora["reply"] = (200, body(uid=1, email="szef@nowa.pl", time_role="owner"))
+    werkora["reply"][1]["tenant"]["name"] = "Nowa Firma sp. z o.o."
+    r = as_platform(client).get("/api/v1/me")
+    assert r.status_code == 200, r.text
+    assert r.json()["role"] == "OWNER" and r.json()["company_name"] == "Nowa Firma sp. z o.o."
+    from app.org.models import Company, CompanySettings, WorkSchedule
+
+    with SessionLocal() as db:
+        c = db.scalar(select(Company))
+        assert db.scalar(select(CompanySettings).where(CompanySettings.company_id == c.id)) is not None
+        assert db.scalar(select(WorkSchedule).where(WorkSchedule.company_id == c.id)) is not None
+
+
+def test_employee_cannot_be_first_in_empty_time_module(client, werkora):
+    _empty_time_module()
+    werkora["reply"] = (200, body(uid=2, email="monter@nowa.pl", firm_role="member", time_role="employee"))
+    r = as_platform(client).get("/api/v1/me")
+    assert r.status_code == 409 and "szef firmy" in r.json()["detail"]

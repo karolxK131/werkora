@@ -1,0 +1,35 @@
+# Werkora – jedna domena (staging)
+
+Caddy przed trzema modułami (szczegóły w [`Caddyfile`](Caddyfile)):
+
+| Ścieżka | Usługa |
+|---|---|
+| `/` i `/api/*` | Wyceny + platforma kont (logowanie, firmy, moduły) |
+| `/czas/`, `/api/v1/*` | Czas pracy (build `VITE_WERKORA=1`, sesja z platformy) |
+| `/plan/` | Projektowanie (statyczna PWA, build `VITE_WERKORA=1`) |
+
+Start (opis kroków jest też na górze [`compose.yml`](compose.yml)):
+
+```bash
+cd deploy/werkora && cp env.example .env     # sekrety, PUBLIC_URL, WERKORA_SITE
+docker compose up -d --build wyceny-db czas-db
+docker compose run --rm wyceny-migrate
+docker compose run --rm wyceny-migrate python -m app.seed --admin-email szef@firma.pl --generate-password --company-name "Firma"
+docker compose run --rm wyceny-migrate python -m app.platform firms                      # UUID firmy
+docker compose run --rm wyceny-migrate python -m app.platform enable --tenant <UUID> --module TIME
+docker compose run --rm wyceny-migrate python -m app.platform enable --tenant <UUID> --module PROJECTS
+# PLATFORM_TENANT_ID=<UUID> w .env
+docker compose run --rm czas python -m app.migrate
+docker compose up -d
+```
+
+Pierwsze wejście szefa do Czasu pracy zakłada tam firmę (D-W2 w `docs/DECISIONS.md`).
+
+**Sprawdzone 2026-12-11** (bez kontenerów – Docker Hub odrzucał pobieranie obrazów, 429): ta sama konfiguracja
+Caddy z usługami uruchomionymi lokalnie (`CZAS_UPSTREAM`, `WYCENY_UPSTREAM`, `PLAN_ROOT`), test w przeglądarce:
+przekierowanie z `/czas/` na logowanie i z powrotem, przełączanie Czas pracy → Wyceny → Projektowanie,
+wylogowanie z Czasu pracy kończy sesję platformy, monter z hasłem startowym (komunikat zamiast pętli),
+monter bez Wycen widzi tylko Czas pracy.
+
+**Nie jest to wdrożenie produkcyjne:** brak kopii zapasowych (w Wycenach są w `apps/wyceny/deploy`
+– WAL-G + S3), magazyn dokumentów lokalny. Produkcja – po decyzji Karola o serwerze i domenie.

@@ -1,0 +1,46 @@
+# Werkora – decyzje
+
+Decyzje podjęte przy scalaniu (plan: [PLAN_SCALENIA.md](PLAN_SCALENIA.md)). Każda z datą i powodem;
+zmiana architektury względem planu jest tu opisana i zgłoszona Karolowi.
+
+## D-W1 (2026-12-11) Czas pracy: najpierw most do platformy (3a), pełne scalenie później (3b)
+
+**Plan** zakładał przeniesienie Czasu pracy od razu na model platformy (UUID firmy, RLS, wspólne konta, jeden proces).
+**Zrobione teraz (3a):** Czas pracy zostaje osobną usługą z własną bazą i przyjmuje sesję Werkora:
+backend pyta platformę `GET {PLATFORM_URL}/api/platform/me` (z cookie sesji, odpowiedź pamiętana 30 s),
+konto Czasu pracy jest zakładane/aktualizowane z platformy (`users.platform_user_id`), rola pochodzi z platformy,
+zapisy chroni CSRF platformy. Jedna instalacja Czasu pracy = jedna firma (`PLATFORM_TENANT_ID`), jak dotąd (ADR-02).
+
+**Dlaczego:** Czas pracy ma ~10 modułów na `company_id BigInteger` bez RLS; pełna migracja to duża, ryzykowna
+zmiana bez wartości dla klienta na start. Most daje to, czego Karol chciał (jedno logowanie, przełącznik,
+kolory) bez ruszania danych i z możliwością wycofania (wyłączenie zmiennych = stary tryb).
+
+**Koszt / ograniczenia do czasu 3b:** jedna firma na instalację Czasu pracy; dodatkowe zapytanie HTTP co 30 s
+na użytkownika; użytkowników Czasu pracy nadal można zakładać lokalnie (ekran „Użytkownicy”) – w trybie Werkora
+należy zakładać ich w platformie (do zrobienia: ukryć/przekierować ten ekran).
+
+## D-W2 (2026-12-11) Pierwsze wejście szefa zakłada firmę w Czasie pracy
+
+W trybie Werkora nie trzeba uruchamiać `python -m app.setup`: pierwsze wejście właściciela lub administratora
+firmy tworzy firmę (nazwa z platformy), ustawienia, harmonogram startowy i typy urlopów. Pracownik wchodzący
+jako pierwszy dostaje komunikat, że szef musi wejść pierwszy (409).
+
+## D-W3 (2026-12-11) Konto wymagające działania (hasło startowe, 2FA) – komunikat, nie logowanie
+
+Gdy platforma odmawia (403: hasło startowe do zmiany, wymagana weryfikacja dwuetapowa), Czas pracy odpowiada 403
+z prośbą o dokończenie ustawień konta i przyciskiem do Werkory. Wcześniej 403 traktowane jak wygasła sesja
+powodowało pętlę przekierowań przez stronę logowania (znalezione w teście przeglądarkowym na jednej domenie).
+
+## D-W4 (2026-12-11) Jedna domena za Caddy, ścieżki zamiast subdomen
+
+`/` Wyceny i platforma, `/czas/` + `/api/v1/` Czas pracy, `/plan/` Projektowanie (pliki statyczne).
+Jedna domena = wspólne cookie sesji bez konfiguracji domen i CORS. Konfiguracja: `deploy/werkora/`.
+Uruchomienie na serwerze (wybór serwera, domena, kopie zapasowe) wymaga decyzji Karola – nic nie zostało
+wdrożone ani kupione.
+
+## Do zrobienia (znalezione przy scalaniu)
+
+- Strona konta Werkora dostępna dla osób bez Wycen (dziś zmiana hasła/2FA jest w Wycenach; monter bez Wycen
+  zmienia hasło startowe na ekranie wymuszonej zmiany, ale później nie ma gdzie zmienić hasła).
+- Zarządzanie dostępem do modułów w interfejsie (API `PUT /api/platform/members/{id}/modules` jest gotowe).
+- Ekran „Użytkownicy” w Czasie pracy w trybie Werkora (patrz D-W1).

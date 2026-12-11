@@ -43,6 +43,12 @@ const pairs = [
   ['Werkora: Wyceny – tekst na polu', '#B45309', v('surface'), 4.5],
   ['Werkora: Projektowanie – tekst na polu', '#166534', v('surface'), 4.5],
   ['Werkora: tryb offline', '#14532D', '#DCFCE7', 4.5],
+  // przełącznik na ciemnym nagłówku (grafit #374151 w Czasie pracy, ciemny motyw Mantine #242424)
+  ...['#374151', '#242424'].flatMap((bg) => [
+    [`Werkora: Czas pracy na ciemnym ${bg}`, '#93C5FD', bg, 4.5],
+    [`Werkora: Wyceny na ciemnym ${bg}`, '#FCD34D', bg, 4.5],
+    [`Werkora: Projektowanie na ciemnym ${bg}`, '#86EFAC', bg, 4.5],
+  ]),
 ]
 let bad = 0
 for (const [label, fg, bg, min] of pairs) {
