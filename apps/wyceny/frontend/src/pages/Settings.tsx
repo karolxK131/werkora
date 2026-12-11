@@ -126,6 +126,7 @@ const TENANT_ROLE_LABEL: Record<string, string> = {
   admin: 'Administrator',
   estimator: 'Kosztorysant (edycja)',
   employee: 'Pracownik (podgląd bez kosztów)',
+  member: 'Bez dostępu do Wycen (inne moduły Werkora)',
 }
 
 // Rola wysyłana do API (owner zmienia się tylko przez „Przekaż firmę”).
@@ -133,6 +134,7 @@ const ROLE_OPTIONS = [
   { value: 'admin', label: 'Administrator' },
   { value: 'estimator', label: 'Kosztorysant (edycja)' },
   { value: 'viewer', label: 'Pracownik (podgląd bez kosztów)' },
+  { value: 'none', label: 'Bez dostępu do Wycen (np. monter w Czasie pracy)' },
 ]
 
 export function Users() {

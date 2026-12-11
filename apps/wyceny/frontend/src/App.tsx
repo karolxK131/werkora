@@ -53,6 +53,7 @@ import Projects from './pages/Projects'
 import Settings from './pages/Settings'
 import Suppliers from './pages/Suppliers'
 import Templates from './pages/Templates'
+import { ModuleSwitcher, type WerkoraModule } from './werkora/ModuleSwitcher'
 
 const MAIN_NAV: NavItem[] = [
   { to: '/', label: 'Panel główny', icon: IconLayoutDashboard },
@@ -71,6 +72,55 @@ const LIBRARY: NavItem[] = [
 ]
 
 const SETTINGS_NAV: NavItem = { to: '/ustawienia', label: 'Ustawienia', icon: IconSettings }
+
+/** Werkora: konto, firma i moduły do przełącznika u góry ekranu (GET /api/platform/me). */
+export function usePlatform(enabled = true) {
+  return useQuery<{ modules: WerkoraModule[] }>({
+    queryKey: ['platform-me'],
+    queryFn: () => api('/platform/me'),
+    enabled: enabled && isLoggedIn(),
+    staleTime: 60_000,
+  })
+}
+
+/** Konto bez dostępu do Wycen (rola „bez Wycen” albo firma bez modułu) – odsyła do modułów, które ma. */
+function NoEstimateAccess({ modules }: { modules: WerkoraModule[] }) {
+  const qc = useQueryClient()
+  const nav = useNavigate()
+  const others = modules.filter((m) => m.code !== 'ESTIMATE')
+  return (
+    <Stack align="center" justify="center" mih="100vh" p="md" gap="md">
+      <Text fw={700} size="xl">
+        Nie masz dostępu do modułu Wyceny
+      </Text>
+      <Text c="dimmed" ta="center" maw={480}>
+        {others.length
+          ? 'Wybierz moduł, z którego korzystasz w tej firmie.'
+          : 'Poproś właściciela lub administratora firmy o dostęp do modułu.'}
+      </Text>
+      {others.length > 0 && (
+        <Group gap="xs">
+          {others.map((m) => (
+            <a key={m.code} href={m.path} style={{ color: m.color, fontWeight: 600 }}>
+              {m.name}
+            </a>
+          ))}
+        </Group>
+      )}
+      <UnstyledButton
+        onClick={async () => {
+          await logout()
+          qc.clear()
+          nav('/login')
+        }}
+      >
+        <Text c="dimmed" td="underline">
+          Wyloguj
+        </Text>
+      </UnstyledButton>
+    </Stack>
+  )
+}
 
 export function useMe() {
   return useQuery({ queryKey: ['me'], queryFn: () => api('/auth/me'), enabled: isLoggedIn(), staleTime: 60_000 })
@@ -233,6 +283,8 @@ function Shell() {
   const [collapsed, setCollapsed] = useLocalStorage({ key: 'wyceny-nav-collapsed', defaultValue: false })
   const nav = useNavigate()
   const me = useMe()
+  // dopiero po wymuszonej zmianie hasła / konfiguracji 2FA – wcześniej serwer odpowiada 403
+  const platform = usePlatform(!!me.data?.tenant_id && !me.data.must_change_password && !me.data.mfa_setup_required)
   const qc = useQueryClient()
   const { setColorScheme } = useMantineColorScheme()
   const scheme = useComputedColorScheme('light')
@@ -243,6 +295,8 @@ function Shell() {
   if (me.data?.must_change_password) return <ForcePasswordChange email={me.data.email} />
   if (me.data?.mfa_setup_required) return <ForceMfaSetup />
   if (me.data && !me.data.tenant_id) return <NoTenant />
+  const modules = platform.data?.modules
+  if (modules && !modules.some((m) => m.code === 'ESTIMATE')) return <NoEstimateAccess modules={modules} />
 
   return (
     <AppShell
@@ -252,7 +306,7 @@ function Shell() {
       padding="md"
       classNames={{ header: 'app-header', navbar: 'app-navbar', main: 'app-main' }}
     >
-      <AppShell.Header>
+      <AppShell.Header style={{ borderBottom: '3px solid #B45309' }}>
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="xs" wrap="nowrap">
             <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" />
@@ -260,6 +314,8 @@ function Shell() {
               <IconBolt size={20} color="var(--mantine-color-amber-6)" />
               <Text fw={700}>Wyceny</Text>
             </Group>
+            {/* Werkora: przełącznik modułów (tylko gdy użytkownik ma więcej niż jeden moduł) */}
+            <ModuleSwitcher modules={platform.data?.modules ?? []} current="ESTIMATE" compact={!!mobile} />
           </Group>
           <Group gap="xs" wrap="nowrap">
             {me.data && <TenantSwitcher me={me.data} />}

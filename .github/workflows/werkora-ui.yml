@@ -1,0 +1,28 @@
+name: CI werkora-ui
+'on':
+  push:
+    branches:
+    - main
+    paths:
+    - packages/**
+    - scripts/sync-werkora-ui.mjs
+    - apps/*/frontend/src/werkora/**
+    - apps/planer/src/werkora/**
+    - .github/workflows/werkora-ui.yml
+  pull_request:
+    paths:
+    - packages/**
+    - scripts/sync-werkora-ui.mjs
+    - apps/*/frontend/src/werkora/**
+    - apps/planer/src/werkora/**
+    - .github/workflows/werkora-ui.yml
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    - name: Kopie wspólnych komponentów zgodne ze źródłem
+      run: node scripts/sync-werkora-ui.mjs --check
