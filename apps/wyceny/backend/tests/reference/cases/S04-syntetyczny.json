@@ -1,0 +1,167 @@
+{
+ "id": "S04",
+ "status": "synthetic",
+ "source": "PRZYKŁAD SYNTETYCZNY – fikcyjne ceny, stawki i normy; NIE jest kosztorysem firmy. Rozdzielnica mieszkaniowa – M, R, S, T, D i cztery narzuty",
+ "assumptions": "Jedna rozdzielnica i dostawa. Narzuty: NM 10%, NR 25%, NS 10%, NT 5%. VAT 23%.",
+ "hand_calculation": "P1 Rozdzielnica 2x12 modułów, kompletna (1 kpl): M = 1×1×1×189 + 1×1×1×164,5 + 1×9×1×13,8 + 1×4×1×13,8 + 1×2×1×21,4 = 575,7 ≈ 575,70; R = 1×1×4,5 h×92 zł/h = 414 ≈ 414,00; S = 1×1×18 = 18 ≈ 18,00; koszt bezpośredni 1 007,70; 4,5 rbh; narzuty: NM 10% × M (575,7) = 57,57; NR 25% × R (414) = 103,5; NS 10% × S (18) = 1,8; NT 5% × T (0) = 0; cena jedn. = 1170,57 / 1 ≈ 1 170,57; wartość 1×1 170,57 = 1 170,57\nP2 Dojazd i dostawa materiału (1 kpl): T = 1×68×1,15 = 78,2 ≈ 78,20; koszt bezpośredni 78,20; narzuty: NM 10% × M (0) = 0; NR 25% × R (0) = 0; NS 10% × S (0) = 0; NT 5% × T (78,2) = 3,91; cena jedn. = 82,11 / 1 ≈ 82,11; wartość 1×82,11 = 82,11\nP3 Pomiary i protokół (1 kpl): R = 1×1×3 h×92 zł/h = 276 ≈ 276,00; D = 1×1×35 = 35 ≈ 35,00; koszt bezpośredni 311,00; 3 rbh; narzuty: NM 10% × M (0) = 0; NR 25% × R (276) = 69; NS 10% × S (0) = 0; NT 5% × T (0) = 0; cena jedn. = 380 / 1 ≈ 380,00; wartość 1×380,00 = 380,00\nSumy: M 575,70, R 690,00, S 18,00, T 78,20, D 35,00; koszty bezpośrednie 1 396,90\nNetto = suma wartości pozycji = 1 632,68\nVAT 23% = 1 632,68 × 0,23 ≈ 375,52; brutto = 2 008,20; roboczogodziny 7,5",
+ "project": {
+  "method": "detailed",
+  "vat_rate": "23"
+ },
+ "surcharges": [
+  {
+   "code": "NM",
+   "name": "Narzut na materiały",
+   "pct": "10",
+   "base": [
+    "M"
+   ],
+   "kind": "profit"
+  },
+  {
+   "code": "NR",
+   "name": "Narzut na robociznę",
+   "pct": "25",
+   "base": [
+    "R"
+   ],
+   "kind": "profit"
+  },
+  {
+   "code": "NS",
+   "name": "Narzut na sprzęt",
+   "pct": "10",
+   "base": [
+    "S"
+   ],
+   "kind": "profit"
+  },
+  {
+   "code": "NT",
+   "name": "Narzut na transport",
+   "pct": "5",
+   "base": [
+    "T"
+   ],
+   "kind": "profit"
+  }
+ ],
+ "sections": [
+  {
+   "name": "Rozdzielnica",
+   "items": [
+    {
+     "name": "Rozdzielnica 2x12 modułów, kompletna",
+     "unit": "kpl",
+     "quantity": "1",
+     "components": [
+      {
+       "kind": "M",
+       "name": "Obudowa 2x12 p/t",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "waste_pct": "0",
+       "unit_cost": "189.00"
+      },
+      {
+       "kind": "M",
+       "name": "Wyłącznik RCD 4P 40A 30mA",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "waste_pct": "0",
+       "unit_cost": "164.50"
+      },
+      {
+       "kind": "M",
+       "name": "Wyłącznik nadprądowy B16 1P",
+       "unit": "szt",
+       "qty_per_unit": "9",
+       "waste_pct": "0",
+       "unit_cost": "13.80"
+      },
+      {
+       "kind": "M",
+       "name": "Wyłącznik nadprądowy B10 1P",
+       "unit": "szt",
+       "qty_per_unit": "4",
+       "waste_pct": "0",
+       "unit_cost": "13.80"
+      },
+      {
+       "kind": "M",
+       "name": "Szyna łączeniowa",
+       "unit": "szt",
+       "qty_per_unit": "2",
+       "waste_pct": "0",
+       "unit_cost": "21.40"
+      },
+      {
+       "kind": "R",
+       "name": "Montaż i okablowanie rozdzielnicy",
+       "unit": "kpl",
+       "qty_per_unit": "1",
+       "norm_hours": "4.5",
+       "unit_cost": "92"
+      },
+      {
+       "kind": "S",
+       "name": "Wkrętarka, zaciskarka – amortyzacja",
+       "unit": "kpl",
+       "qty_per_unit": "1",
+       "unit_cost": "18.00"
+      }
+     ]
+    },
+    {
+     "name": "Dojazd i dostawa materiału",
+     "unit": "kpl",
+     "quantity": "1",
+     "components": [
+      {
+       "kind": "T",
+       "name": "Transport (2 kursy × 34 km)",
+       "unit": "km",
+       "qty_per_unit": "68",
+       "unit_cost": "1.15"
+      }
+     ]
+    },
+    {
+     "name": "Pomiary i protokół",
+     "unit": "kpl",
+     "quantity": "1",
+     "components": [
+      {
+       "kind": "R",
+       "name": "Pomiary instalacji",
+       "unit": "kpl",
+       "qty_per_unit": "1",
+       "norm_hours": "3",
+       "unit_cost": "92"
+      },
+      {
+       "kind": "D",
+       "name": "Wydruk protokołu i dokumentacji",
+       "unit": "kpl",
+       "qty_per_unit": "1",
+       "unit_cost": "35.00"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "expected": {
+  "M": "575.70",
+  "R": "690.00",
+  "S": "18.00",
+  "T": "78.20",
+  "D": "35.00",
+  "direct_cost": "1396.90",
+  "net": "1632.68",
+  "vat": "375.52",
+  "gross": "2008.20",
+  "labor_hours": "7.5000"
+ },
+ "tolerance": "0.00"
+}

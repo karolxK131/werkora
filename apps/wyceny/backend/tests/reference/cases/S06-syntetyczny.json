@@ -1,0 +1,120 @@
+{
+ "id": "S06",
+ "status": "synthetic",
+ "source": "PRZYKŁAD SYNTETYCZNY – fikcyjne ceny, stawki i normy; NIE jest kosztorysem firmy. Zaokrąglenie ceny jednostkowej – ilości niepodzielne",
+ "assumptions": "Ilości 3, 7 i 13 szt. dają ceny jednostkowe z końcówką ułamkową; wartość = zaokrąglona cena jedn. × ilość, więc netto różni się od kosztów + narzutów (różnica z zaokrągleń). Narzuty NM 15%, NR 30%. VAT 23%.",
+ "hand_calculation": "P1 Puszka natynkowa hermetyczna (3 szt): M = 3×1×1×7,33 = 21,99 ≈ 21,99; R = 3×1×0,27 h×83,3 zł/h = 67,473 ≈ 67,47; koszt bezpośredni 89,46; 0,81 rbh; narzuty: NM 15% × M (21,99) = 3,2985; NR 30% × R (67,47) = 20,241; cena jedn. = 112,9995 / 3 ≈ 37,67; wartość 3×37,67 = 113,01\nP2 Złączka szynowa (7 szt): M = 7×1×1×3,17 = 22,19 ≈ 22,19; R = 7×1×0,07 h×83,3 zł/h = 40,817 ≈ 40,82; koszt bezpośredni 63,01; 0,49 rbh; narzuty: NM 15% × M (22,19) = 3,3285; NR 30% × R (40,82) = 12,246; cena jedn. = 78,5845 / 7 ≈ 11,23; wartość 7×11,23 = 78,61\nP3 Oznacznik przewodu (13 szt): M = 13×2×1,07×0,41 = 11,4062 ≈ 11,41; R = 13×1×0,03 h×83,3 zł/h = 32,487 ≈ 32,49; koszt bezpośredni 43,90; 0,39 rbh; narzuty: NM 15% × M (11,41) = 1,7115; NR 30% × R (32,49) = 9,747; cena jedn. = 55,3585 / 13 ≈ 4,26; wartość 13×4,26 = 55,38\nSumy: M 55,59, R 140,78, S 0,00, T 0,00, D 0,00; koszty bezpośrednie 196,37\nNetto = suma wartości pozycji = 247,00\nVAT 23% = 247,00 × 0,23 ≈ 56,81; brutto = 303,81; roboczogodziny 1,69",
+ "project": {
+  "method": "detailed",
+  "vat_rate": "23"
+ },
+ "surcharges": [
+  {
+   "code": "NM",
+   "name": "Narzut na materiały",
+   "pct": "15",
+   "base": [
+    "M"
+   ],
+   "kind": "profit"
+  },
+  {
+   "code": "NR",
+   "name": "Narzut na robociznę",
+   "pct": "30",
+   "base": [
+    "R"
+   ],
+   "kind": "profit"
+  }
+ ],
+ "sections": [
+  {
+   "name": "Drobne",
+   "items": [
+    {
+     "name": "Puszka natynkowa hermetyczna",
+     "unit": "szt",
+     "quantity": "3",
+     "components": [
+      {
+       "kind": "M",
+       "name": "Puszka IP65",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "waste_pct": "0",
+       "unit_cost": "7.33"
+      },
+      {
+       "kind": "R",
+       "name": "Montaż puszki",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "norm_hours": "0.27",
+       "unit_cost": "83.30"
+      }
+     ]
+    },
+    {
+     "name": "Złączka szynowa",
+     "unit": "szt",
+     "quantity": "7",
+     "components": [
+      {
+       "kind": "M",
+       "name": "Złączka 4 mm²",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "waste_pct": "0",
+       "unit_cost": "3.17"
+      },
+      {
+       "kind": "R",
+       "name": "Montaż złączki",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "norm_hours": "0.07",
+       "unit_cost": "83.30"
+      }
+     ]
+    },
+    {
+     "name": "Oznacznik przewodu",
+     "unit": "szt",
+     "quantity": "13",
+     "components": [
+      {
+       "kind": "M",
+       "name": "Oznacznik",
+       "unit": "szt",
+       "qty_per_unit": "2",
+       "waste_pct": "7",
+       "unit_cost": "0.41"
+      },
+      {
+       "kind": "R",
+       "name": "Opisanie przewodu",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "norm_hours": "0.03",
+       "unit_cost": "83.30"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "expected": {
+  "M": "55.59",
+  "R": "140.78",
+  "S": "0.00",
+  "T": "0.00",
+  "D": "0.00",
+  "direct_cost": "196.37",
+  "net": "247.00",
+  "vat": "56.81",
+  "gross": "303.81",
+  "labor_hours": "1.6900"
+ },
+ "tolerance": "0.00"
+}

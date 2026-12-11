@@ -1,0 +1,2 @@
+Migracje Alembic. Nowa migracja: alembic revision --autogenerate -m "opis" (po polsku, bez znaków spoza ASCII w nazwie pliku).
+Wykonanie: python -m app.migrate

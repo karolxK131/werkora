@@ -1,0 +1,47 @@
+# Werkora – jedna domena, trzy moduły (krok 5 planu scalenia):
+#   /            Wyceny + platforma kont (logowanie, firmy, moduły: /api/auth, /api/platform, …)
+#   /czas/       Czas pracy (interfejs zbudowany z VITE_WERKORA=1), API pod /api/v1/
+#   /plan/       Projektowanie (statyczna aplikacja PWA, działa też offline)
+# Adresy usług można nadpisać (test bez kontenerów): CZAS_UPSTREAM, WYCENY_UPSTREAM, PLAN_ROOT.
+# WERKORA_SITE=":80" lokalnie (bez certyfikatu), domena na serwerze (certyfikat Let's Encrypt).
+{$WERKORA_SITE} {
+	encode zstd gzip
+	header {
+		-Server
+	}
+	request_body {
+		max_size 25MB
+	}
+
+	# Czas pracy: API pod własnym prefiksem (Wyceny nie używają /api/v1/)
+	handle /api/v1/* {
+		reverse_proxy {$CZAS_UPSTREAM:czas:8000}
+	}
+	redir /czas /czas/ 308
+	handle_path /czas/* {
+		reverse_proxy {$CZAS_UPSTREAM:czas:8000}
+	}
+
+	# Projektowanie: pliki statyczne; service worker nie może trafić do pamięci podręcznej przeglądarki
+	redir /plan /plan/ 308
+	handle_path /plan/* {
+		root * {$PLAN_ROOT:/srv/plan}
+		@sw path /sw.js /index.html /
+		header @sw Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	# Wszystko inne: Wyceny i platforma kont
+	handle {
+		reverse_proxy {$WYCENY_UPSTREAM:wyceny:8000} {
+			health_uri /api/health
+			health_interval 15s
+		}
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

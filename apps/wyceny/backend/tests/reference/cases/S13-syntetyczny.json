@@ -1,0 +1,120 @@
+{
+ "id": "S13",
+ "status": "synthetic",
+ "source": "PRZYKŁAD SYNTETYCZNY – fikcyjne ceny, stawki i normy; NIE jest kosztorysem firmy. Duże ilości – budynek wielorodzinny (klatka schodowa ×4)",
+ "assumptions": "Duże ilości i kwoty (dziesiątki tysięcy zł). Stawka 82 zł/h. Narzuty NM 15%, NR 30%. VAT 8%.",
+ "hand_calculation": "P1 Przewód YDYp 3x1,5 p/t (1250 m): M = 1250×1×1,05×2,89 = 3793,125 ≈ 3 793,13; R = 1250×1×0,055 h×82 zł/h = 5637,5 ≈ 5 637,50; koszt bezpośredni 9 430,63; 68,75 rbh; narzuty: NM 15% × M (3793,13) = 568,9695; NR 30% × R (5637,5) = 1691,25; cena jedn. = 11690,8495 / 1250 ≈ 9,35; wartość 1250×9,35 = 11 687,50\nP2 Oprawa LED z czujnikiem, klatka (48 szt): M = 48×1×1×149 = 7152 ≈ 7 152,00; R = 48×1×0,5 h×82 zł/h = 1968 ≈ 1 968,00; koszt bezpośredni 9 120,00; 24 rbh; narzuty: NM 15% × M (7152) = 1072,8; NR 30% × R (1968) = 590,4; cena jedn. = 10783,2 / 48 ≈ 224,65; wartość 48×224,65 = 10 783,20\nP3 Oprawa awaryjna 1 h (36 szt): M = 36×1×1×212 = 7632 ≈ 7 632,00; R = 36×1×0,6 h×82 zł/h = 1771,2 ≈ 1 771,20; koszt bezpośredni 9 403,20; 21,6 rbh; narzuty: NM 15% × M (7632) = 1144,8; NR 30% × R (1771,2) = 531,36; cena jedn. = 11079,36 / 36 ≈ 307,76; wartość 36×307,76 = 11 079,36\nSumy: M 18 577,13, R 9 376,70, S 0,00, T 0,00, D 0,00; koszty bezpośrednie 27 953,83\nNetto = suma wartości pozycji = 33 550,06\nVAT 8% = 33 550,06 × 0,08 ≈ 2 684,00; brutto = 36 234,06; roboczogodziny 114,35",
+ "project": {
+  "method": "detailed",
+  "vat_rate": "8"
+ },
+ "surcharges": [
+  {
+   "code": "NM",
+   "name": "Narzut na materiały",
+   "pct": "15",
+   "base": [
+    "M"
+   ],
+   "kind": "profit"
+  },
+  {
+   "code": "NR",
+   "name": "Narzut na robociznę",
+   "pct": "30",
+   "base": [
+    "R"
+   ],
+   "kind": "profit"
+  }
+ ],
+ "sections": [
+  {
+   "name": "Części wspólne",
+   "items": [
+    {
+     "name": "Przewód YDYp 3x1,5 p/t",
+     "unit": "m",
+     "quantity": "1250",
+     "components": [
+      {
+       "kind": "M",
+       "name": "YDYp 3x1,5",
+       "unit": "m",
+       "qty_per_unit": "1",
+       "waste_pct": "5",
+       "unit_cost": "2.89"
+      },
+      {
+       "kind": "R",
+       "name": "Układanie p/t",
+       "unit": "m",
+       "qty_per_unit": "1",
+       "norm_hours": "0.055",
+       "unit_cost": "82"
+      }
+     ]
+    },
+    {
+     "name": "Oprawa LED z czujnikiem, klatka",
+     "unit": "szt",
+     "quantity": "48",
+     "components": [
+      {
+       "kind": "M",
+       "name": "Oprawa LED z czujnikiem",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "waste_pct": "0",
+       "unit_cost": "149.00"
+      },
+      {
+       "kind": "R",
+       "name": "Montaż oprawy",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "norm_hours": "0.5",
+       "unit_cost": "82"
+      }
+     ]
+    },
+    {
+     "name": "Oprawa awaryjna 1 h",
+     "unit": "szt",
+     "quantity": "36",
+     "components": [
+      {
+       "kind": "M",
+       "name": "Oprawa awaryjna",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "waste_pct": "0",
+       "unit_cost": "212.00"
+      },
+      {
+       "kind": "R",
+       "name": "Montaż oprawy awaryjnej",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "norm_hours": "0.6",
+       "unit_cost": "82"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "expected": {
+  "M": "18577.13",
+  "R": "9376.70",
+  "S": "0.00",
+  "T": "0.00",
+  "D": "0.00",
+  "direct_cost": "27953.83",
+  "net": "33550.06",
+  "vat": "2684.00",
+  "gross": "36234.06",
+  "labor_hours": "114.3500"
+ },
+ "tolerance": "0.00"
+}

@@ -1,0 +1,13 @@
+# Caddy z wbudowanym Projektowaniem (Planer w trybie Werkora, VITE_WERKORA=1).
+# Budowane z katalogu głównego repozytorium: docker build -f deploy/werkora/Dockerfile.caddy .
+FROM node:22-alpine AS planer
+WORKDIR /src
+COPY apps/planer/package.json apps/planer/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY apps/planer/ ./
+ENV VITE_WERKORA=1
+RUN npm run build
+
+FROM caddy:2.10
+COPY deploy/werkora/Caddyfile /etc/caddy/Caddyfile
+COPY --from=planer /src/dist /srv/plan

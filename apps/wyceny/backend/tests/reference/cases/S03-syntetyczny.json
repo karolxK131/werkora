@@ -1,0 +1,131 @@
+{
+ "id": "S03",
+ "status": "synthetic",
+ "source": "PRZYKŁAD SYNTETYCZNY – fikcyjne ceny, stawki i normy; NIE jest kosztorysem firmy. Okablowanie – długości z ułamkami, odpad 5%, narzuty kosztorysowe PL",
+ "assumptions": "Przewody w metrach z ułamkami, odpad 5%. Stawka 78,50 zł/h. Narzuty: Kz 6% od M (koszt), Kp 65% od R+S (koszt), Z 12% od R+S+Kp (zysk). VAT 23%.",
+ "hand_calculation": "P1 Przewód YDYp 3x2,5 p/t (137,5 m): M = 137,5×1×1,05×4,37 = 630,91875 ≈ 630,92; R = 137,5×1×0,06 h×78,5 zł/h = 647,625 ≈ 647,63; koszt bezpośredni 1 278,55; 8,25 rbh; narzuty: KZ 6% × M (630,92) = 37,8552; KP 65% × R+S (647,63) = 420,9595; Z 12% × R+S+KP (1068,5895) = 128,23074; cena jedn. = 1865,59544 / 137,5 ≈ 13,57; wartość 137,5×13,57 = 1 865,88\nP2 Przewód YDYp 3x1,5 p/t (86,25 m): M = 86,25×1×1,05×2,89 = 261,725625 ≈ 261,73; R = 86,25×1×0,055 h×78,5 zł/h = 372,384375 ≈ 372,38; koszt bezpośredni 634,11; 4,74375 rbh; narzuty: KZ 6% × M (261,73) = 15,7038; KP 65% × R+S (372,38) = 242,047; Z 12% × R+S+KP (614,427) = 73,73124; cena jedn. = 965,59204 / 86,25 ≈ 11,20; wartość 86,25×11,20 = 966,00\nP3 Bruzdowanie ściany (42,7 m): R = 42,7×1×0,12 h×78,5 zł/h = 402,234 ≈ 402,23; S = 42,7×1×1,15 = 49,105 ≈ 49,11; koszt bezpośredni 451,34; 5,124 rbh; narzuty: KZ 6% × M (0) = 0; KP 65% × R+S (451,34) = 293,371; Z 12% × R+S+KP (744,711) = 89,36532; cena jedn. = 834,07632 / 42,7 ≈ 19,53; wartość 42,7×19,53 = 833,93\nSumy: M 892,65, R 1 422,24, S 49,11, T 0,00, D 0,00; koszty bezpośrednie 2 364,00\nNetto = suma wartości pozycji = 3 665,81\nVAT 23% = 3 665,81 × 0,23 ≈ 843,14; brutto = 4 508,95; roboczogodziny 18,1178",
+ "project": {
+  "method": "detailed",
+  "vat_rate": "23"
+ },
+ "surcharges": [
+  {
+   "code": "KZ",
+   "name": "Koszty zakupu",
+   "pct": "6",
+   "base": [
+    "M"
+   ],
+   "kind": "cost"
+  },
+  {
+   "code": "KP",
+   "name": "Koszty pośrednie",
+   "pct": "65",
+   "base": [
+    "R",
+    "S"
+   ],
+   "kind": "cost"
+  },
+  {
+   "code": "Z",
+   "name": "Zysk",
+   "pct": "12",
+   "base": [
+    "R",
+    "S",
+    "KP"
+   ],
+   "kind": "profit"
+  }
+ ],
+ "sections": [
+  {
+   "name": "Przewody",
+   "items": [
+    {
+     "name": "Przewód YDYp 3x2,5 p/t",
+     "unit": "m",
+     "quantity": "137.5",
+     "components": [
+      {
+       "kind": "M",
+       "name": "YDYp 3x2,5",
+       "unit": "m",
+       "qty_per_unit": "1",
+       "waste_pct": "5",
+       "unit_cost": "4.37"
+      },
+      {
+       "kind": "R",
+       "name": "Układanie przewodu p/t",
+       "unit": "m",
+       "qty_per_unit": "1",
+       "norm_hours": "0.06",
+       "unit_cost": "78.50"
+      }
+     ]
+    },
+    {
+     "name": "Przewód YDYp 3x1,5 p/t",
+     "unit": "m",
+     "quantity": "86.25",
+     "components": [
+      {
+       "kind": "M",
+       "name": "YDYp 3x1,5",
+       "unit": "m",
+       "qty_per_unit": "1",
+       "waste_pct": "5",
+       "unit_cost": "2.89"
+      },
+      {
+       "kind": "R",
+       "name": "Układanie przewodu p/t",
+       "unit": "m",
+       "qty_per_unit": "1",
+       "norm_hours": "0.055",
+       "unit_cost": "78.50"
+      }
+     ]
+    },
+    {
+     "name": "Bruzdowanie ściany",
+     "unit": "m",
+     "quantity": "42.7",
+     "components": [
+      {
+       "kind": "R",
+       "name": "Bruzda bruzdownicą",
+       "unit": "m",
+       "qty_per_unit": "1",
+       "norm_hours": "0.12",
+       "unit_cost": "78.50"
+      },
+      {
+       "kind": "S",
+       "name": "Bruzdownica – amortyzacja",
+       "unit": "m",
+       "qty_per_unit": "1",
+       "unit_cost": "1.15"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "expected": {
+  "M": "892.65",
+  "R": "1422.24",
+  "S": "49.11",
+  "T": "0.00",
+  "D": "0.00",
+  "direct_cost": "2364.00",
+  "net": "3665.81",
+  "vat": "843.14",
+  "gross": "4508.95",
+  "labor_hours": "18.1178"
+ },
+ "tolerance": "0.00"
+}

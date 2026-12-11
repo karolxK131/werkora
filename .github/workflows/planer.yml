@@ -1,0 +1,39 @@
+name: CI planer
+'on':
+  push:
+    branches:
+    - main
+    paths:
+    - apps/planer/**
+    - .github/workflows/planer.yml
+  pull_request:
+    paths:
+    - apps/planer/**
+    - .github/workflows/planer.yml
+  workflow_dispatch: null
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: npm
+        cache-dependency-path: apps/planer/package-lock.json
+    - run: npm ci
+    - name: Zakaz pomijania testów
+      run: '! grep -rnE ''\.(skip|only)\('' src e2e'
+    - run: npm run typecheck
+    - run: npm test
+    - run: npx playwright install --with-deps chromium
+    - run: npm run e2e
+    - run: npm run e2e:perf
+    - uses: actions/upload-artifact@v4
+      if: failure()
+      with:
+        name: playwright-traces
+        path: apps/planer/test-results
+    defaults:
+      run:
+        working-directory: apps/planer
