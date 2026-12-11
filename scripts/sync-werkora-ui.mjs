@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const FILES = ['ModuleSwitcher.tsx']
-const TARGETS = ['apps/wyceny/frontend/src/werkora', 'apps/planer/src/werkora']
+const TARGETS = ['apps/wyceny/frontend/src/werkora', 'apps/czas/frontend/src/werkora', 'apps/planer/src/werkora']
 const check = process.argv.includes('--check')
 let bad = 0
 for (const t of TARGETS) {

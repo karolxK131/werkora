@@ -25,6 +25,8 @@ class User(CompanyMixin, TimestampMixin, Base):
     last_login_at: Mapped[datetime | None] = mapped_column(TS)
     # konto ↔ kartoteka (księgowa zewnętrzna może nie mieć kartoteki)
     employee_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("employees.id"), unique=True)
+    # Werkora: identyfikator konta na platformie (wspólne logowanie, app/identity/platform.py)
+    platform_user_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
 
     __table_args__ = (
         UniqueConstraint("company_id", "email", name="uq_users_company_email"),

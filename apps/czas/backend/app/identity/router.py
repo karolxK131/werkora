@@ -21,7 +21,7 @@ from ..core.security import (
     set_session_cookies,
 )
 from ..org.models import Company
-from . import service
+from . import platform, service
 from .models import User, UserSession
 from .schemas import (
     LoginIn,
@@ -39,7 +39,8 @@ router = APIRouter(prefix="/api/v1", tags=["konta"])
 def me_out(db: Session, u: User) -> MeOut:
     company = db.get(Company, u.company_id)
     return MeOut(**UserOut.model_validate(u).model_dump(), permissions=permissions_of(u.role),
-                 company_name=company.name if company else "")
+                 company_name=company.name if company else "",
+                 werkora=u.platform_user_id is not None and platform.enabled())
 
 
 def _start_session(db: Session, u: User, request: Request, response: Response) -> dict:
@@ -68,6 +69,8 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
 
 @router.post("/auth/logout")
 def logout(response: Response, s: UserSession = Depends(current_session), db: Session = Depends(get_db)):
+    if s.id is None:  # Werkora: sesja platformy – wylogowanie na platformie (POST /api/auth/logout)
+        return {"ok": True, "werkora": True}
     db.delete(s)
     db.commit()
     clear_session_cookies(response)
@@ -86,6 +89,8 @@ def logout_all(response: Response, user: User = Depends(require("authenticated")
 @router.post("/auth/change-password")
 def change_password(body: PasswordChangeIn, request: Request, response: Response,
                     user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if user.platform_user_id is not None and platform.enabled():
+        raise HTTPException(400, "Hasło do konta Werkora zmieniasz w ustawieniach konta Werkora")
     service.change_password(db, user, body.current_password, body.new_password)
     return _start_session(db, user, request, response)  # wszystkie sesje zakończone, ta dostaje nową
 

@@ -163,6 +163,10 @@ def _token_from(request: Request) -> tuple[str | None, bool]:
 def current_session(request: Request, db: Session = Depends(get_db)) -> UserSession:
     token, from_cookie = _token_from(request)
     if not token:
+        from ..identity import platform  # Werkora: wspólne logowanie (krok 3a)
+
+        if platform.has_platform_cookie(request):
+            return platform.platform_session(request, db)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Zaloguj się")
     s = db.scalar(select(UserSession).where(UserSession.token_hash == _hash(token)))
     if s is None or s.expires_at <= _now():

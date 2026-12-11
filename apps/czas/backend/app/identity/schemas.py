@@ -34,6 +34,7 @@ class UserOut(BaseModel):
 class MeOut(UserOut):
     permissions: list[str]
     company_name: str
+    werkora: bool = False  # konto Werkora: logowanie i hasło na platformie
 
 
 class UserCreateIn(BaseModel):

@@ -90,6 +90,9 @@ class Settings:
     schema_check: str
     files_dir: Path
     max_upload_mb: int
+    # Werkora (krok 3a): wspólne logowanie przez platformę (backend Wycen). Puste = własne logowanie jak dotąd.
+    platform_url: str = ""
+    platform_tenant_id: str = ""
 
     @property
     def is_production(self) -> bool:
@@ -124,6 +127,13 @@ def load_settings() -> Settings:
     if "*" in origins:
         raise ConfigError("CORS_ORIGINS nie może zawierać '*' (wysyłane są dane logowania)")
 
+    platform_url = (os.environ.get("PLATFORM_URL") or "").strip().rstrip("/")
+    platform_tenant = (os.environ.get("PLATFORM_TENANT_ID") or "").strip().lower()
+    if platform_url and not platform_url.startswith(("http://", "https://")):
+        raise ConfigError("PLATFORM_URL musi zaczynać się od http:// albo https://")
+    if bool(platform_url) != bool(platform_tenant):
+        raise ConfigError("Wspólne logowanie Werkora wymaga obu zmiennych: PLATFORM_URL i PLATFORM_TENANT_ID")
+
     return Settings(
         app_env=env,
         database_url=db_url,
@@ -135,6 +145,8 @@ def load_settings() -> Settings:
         files_dir=Path(os.environ.get("FILES_DIR") or BACKEND_DIR / "var" / "files"),
         max_upload_mb=_int("MAX_UPLOAD_MB", 10, 1, 50),
         schema_check=_choice("SCHEMA_CHECK", "strict" if env == "production" else "warn", ("strict", "warn", "off")),
+        platform_url=platform_url,
+        platform_tenant_id=platform_tenant,
     )
 
 
