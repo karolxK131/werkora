@@ -1,0 +1,124 @@
+name: CI wyceny
+'on':
+  push:
+    branches:
+    - main
+    paths:
+    - apps/wyceny/**
+    - .github/workflows/wyceny.yml
+  pull_request:
+    paths:
+    - apps/wyceny/**
+    - .github/workflows/wyceny.yml
+  workflow_dispatch: null
+permissions:
+  contents: read
+jobs:
+  backend:
+    name: backend (${{ matrix.db }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db:
+        - sqlite
+        - postgres
+        - postgres-rls
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: wyceny
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: wyceny_test
+        ports:
+        - 5432:5432
+        options: --health-cmd "pg_isready -U wyceny" --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: apps/wyceny/backend
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+        cache: pip
+        cache-dependency-path: apps/wyceny/backend/requirements*.txt
+    - name: Instalacja zależności
+      run: 'python -m pip install --upgrade pip
+
+        pip install -r requirements-dev.txt pip-audit
+
+        '
+    - name: Adres bazy
+      run: "if [ \"${{ matrix.db }}\" = \"postgres\" ]; then\n  echo \"DATABASE_URL=postgresql+psycopg://wyceny:ci-only-password@localhost:5432/wyceny_test\" >> \"$GITHUB_ENV\"\n  echo \"MIGRATION_URL=postgresql+psycopg://wyceny:ci-only-password@localhost:5432/wyceny_migr\"\
+        \ >> \"$GITHUB_ENV\"\nelif [ \"${{ matrix.db }}\" = \"postgres-rls\" ]; then\n  # rolę wyceny_app tworzy conftest (app.db_roles.provision) z hasłem z tego adresu – tylko CI\n  echo \"DATABASE_URL=postgresql+psycopg://wyceny_app:ci-only-app-password@localhost:5432/wyceny_test\"\
+        \ >> \"$GITHUB_ENV\"\n  echo \"MIGRATION_DATABASE_URL=postgresql+psycopg://wyceny:ci-only-password@localhost:5432/wyceny_test\" >> \"$GITHUB_ENV\"\n  echo \"RLS_CHECK=strict\" >> \"$GITHUB_ENV\"\
+        \n  echo \"MIGRATION_URL=postgresql+psycopg://wyceny:ci-only-password@localhost:5432/wyceny_migr\" >> \"$GITHUB_ENV\"\nelse\n  echo \"MIGRATION_URL=sqlite:////tmp/ci.db\" >> \"$GITHUB_ENV\"\nfi\n"
+    - name: Magazyn S3 dla archiwum dokumentów (SeaweedFS, etap 5a)
+      if: matrix.db == 'postgres-rls'
+      run: "# MinIO Community nie publikuje już obrazów – zgodny z S3 SeaweedFS (Apache 2.0), tylko CI\nmkdir -p /tmp/s3cfg\necho '{\"identities\":[{\"name\":\"ci\",\"credentials\":[{\"accessKey\":\"ci-only-key\"\
+        ,\"secretKey\":\"ci-only-secret\"}],\"actions\":[\"Admin\",\"Read\",\"Write\",\"List\",\"Tagging\"]}]}' > /tmp/s3cfg/s3.json\ndocker run -d --name s3 -p 8333:8333 -v /tmp/s3cfg:/etc/s3cfg chrislusf/seaweedfs:4.56\
+        \ server -s3 -s3.config=/etc/s3cfg/s3.json -dir=/data\nfor i in $(seq 1 30); do curl -s -o /dev/null http://localhost:8333 && break; sleep 1; done\n{\n  echo \"STORAGE_BACKEND=s3\"; echo \"S3_ENDPOINT_URL=http://localhost:8333\"\
+        ; echo \"S3_BUCKET=wyceny-ci\"\n  echo \"S3_REGION=us-east-1\"; echo \"S3_ACCESS_KEY_ID=ci-only-key\"; echo \"S3_SECRET_ACCESS_KEY=ci-only-secret\"\n} >> \"$GITHUB_ENV\"\n"
+    - name: Testy (pytest)
+      run: python -m pytest -q
+    - name: Kontrola roli aplikacji i RLS (app.db_roles check)
+      if: matrix.db == 'postgres-rls'
+      run: python -m app.db_roles check
+    - name: Migracje na czystej bazie + zgodność modeli + downgrade
+      run: "if [ \"${{ matrix.db }}\" != \"sqlite\" ]; then\n  PGPASSWORD=ci-only-password psql -h localhost -U wyceny -d postgres -c \"CREATE DATABASE wyceny_migr\"\nfi\nexport DATABASE_URL=\"$MIGRATION_URL\"\
+        \ MIGRATION_DATABASE_URL=\"$MIGRATION_URL\"\nalembic upgrade head\nalembic check\nalembic downgrade base\nalembic upgrade head\n"
+    - name: Audyt zależności (pip-audit)
+      if: matrix.db == 'sqlite'
+      run: pip-audit -r requirements.txt
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/wyceny/frontend
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: npm
+        cache-dependency-path: apps/wyceny/frontend/package-lock.json
+    - run: npm ci
+    - name: Lint (oxlint)
+      run: npm run lint
+    - name: Testy (Vitest)
+      run: npm test
+    - name: Build (tsc + vite)
+      run: npm run build
+    - name: Audyt zależności (npm audit)
+      run: npm audit --audit-level=moderate
+  deploy-e2e:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Budowa obrazów (aplikacja, PostgreSQL 18 + WAL-G)
+      run: 'docker build -t wyceny:ci .
+
+        docker build -t wyceny-db:ci deploy/postgres
+
+        '
+    - name: Wdrożenie, PITR, wycofanie, skan OWASP ZAP (deploy/ci/e2e.sh)
+      env:
+        E2E_ZAP: '1'
+        ZAP_OUT: /tmp/zap
+      run: bash deploy/ci/e2e.sh
+    - name: Protokół testu i raporty ZAP
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: protokol-wdrozenia-i-odtworzenia
+        path: '/tmp/wyceny-e2e-report.txt
+
+          /tmp/zap/*.html
+
+          /tmp/zap/*.json'
+        if-no-files-found: ignore
+    defaults:
+      run:
+        working-directory: apps/wyceny
