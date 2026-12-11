@@ -1,0 +1,13 @@
+# Tylko CI i test lokalny (etap 6a): magazyn zgodny z S3 (SeaweedFS) w sieci projektu zamiast dostawców.
+services:
+  s3:
+    image: chrislusf/seaweedfs:4.56
+    command: ["server", "-s3", "-s3.config=/etc/s3cfg/s3.json", "-dir=/data"]
+    volumes: [./ci/s3.json:/etc/s3cfg/s3.json:ro]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333 || wget -q -O /dev/null --server-response http://127.0.0.1:8333 2>&1 | grep -q HTTP"]
+      interval: 3s
+      retries: 30
+  db:
+    depends_on:
+      s3: {condition: service_started}

@@ -1,0 +1,153 @@
+{
+ "id": "S12",
+ "status": "synthetic",
+ "source": "PRZYKŁAD SYNTETYCZNY – fikcyjne ceny, stawki i normy; NIE jest kosztorysem firmy. Hala – oświetlenie LED, podnośnik (S), transport (T), pomiary (D), narzuty kosztorysowe PL",
+ "assumptions": "Wynajem podnośnika jako sprzęt w roboczogodzinach podnośnika na oprawę, transport w km, pomiary jako koszt dodatkowy. Narzuty: Kz 6% od M (koszt), Kp 65% od R+S (koszt), Z 12% od R+S+Kp. VAT 23%.",
+ "hand_calculation": "P1 Oprawa LED high-bay 150 W (32 szt): M = 32×1×1×389 + 32×1×1×24,5 = 13232 ≈ 13 232,00; R = 32×1×1,1 h×95 zł/h = 3344 ≈ 3 344,00; S = 32×0,8×62 = 1587,2 ≈ 1 587,20; koszt bezpośredni 18 163,20; 35,2 rbh; narzuty: KZ 6% × M (13232) = 793,92; KP 65% × R+S (4931,2) = 3205,28; Z 12% × R+S+KP (8136,48) = 976,3776; cena jedn. = 23138,7776 / 32 ≈ 723,09; wartość 32×723,09 = 23 138,88\nP2 Przewód YDY 3x2,5 w korycie (420 m): M = 420×1×1,04×4,05 + 420×0,25×1,02×38,4 = 5881,68 ≈ 5 881,68; R = 420×1×0,07 h×95 zł/h = 2793 ≈ 2 793,00; koszt bezpośredni 8 674,68; 29,4 rbh; narzuty: KZ 6% × M (5881,68) = 352,9008; KP 65% × R+S (2793) = 1815,45; Z 12% × R+S+KP (4608,45) = 553,014; cena jedn. = 11396,0448 / 420 ≈ 27,13; wartość 420×27,13 = 11 394,60\nP3 Logistyka i odbiór (1 kpl): T = 1×90×3,2 = 288 ≈ 288,00; D = 1×1×650 = 650 ≈ 650,00; koszt bezpośredni 938,00; narzuty: KZ 6% × M (0) = 0; KP 65% × R+S (0) = 0; Z 12% × R+S+KP (0) = 0; cena jedn. = 938 / 1 ≈ 938,00; wartość 1×938,00 = 938,00\nSumy: M 19 113,68, R 6 137,00, S 1 587,20, T 288,00, D 650,00; koszty bezpośrednie 27 775,88\nNetto = suma wartości pozycji = 35 471,48\nVAT 23% = 35 471,48 × 0,23 ≈ 8 158,44; brutto = 43 629,92; roboczogodziny 64,6",
+ "project": {
+  "method": "detailed",
+  "vat_rate": "23"
+ },
+ "surcharges": [
+  {
+   "code": "KZ",
+   "name": "Koszty zakupu",
+   "pct": "6",
+   "base": [
+    "M"
+   ],
+   "kind": "cost"
+  },
+  {
+   "code": "KP",
+   "name": "Koszty pośrednie",
+   "pct": "65",
+   "base": [
+    "R",
+    "S"
+   ],
+   "kind": "cost"
+  },
+  {
+   "code": "Z",
+   "name": "Zysk",
+   "pct": "12",
+   "base": [
+    "R",
+    "S",
+    "KP"
+   ],
+   "kind": "profit"
+  }
+ ],
+ "sections": [
+  {
+   "name": "Oświetlenie hali",
+   "items": [
+    {
+     "name": "Oprawa LED high-bay 150 W",
+     "unit": "szt",
+     "quantity": "32",
+     "components": [
+      {
+       "kind": "M",
+       "name": "Oprawa high-bay 150 W",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "waste_pct": "0",
+       "unit_cost": "389.00"
+      },
+      {
+       "kind": "M",
+       "name": "Zawiesie linkowe",
+       "unit": "kpl",
+       "qty_per_unit": "1",
+       "waste_pct": "0",
+       "unit_cost": "24.50"
+      },
+      {
+       "kind": "R",
+       "name": "Montaż oprawy na wysokości",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "norm_hours": "1.1",
+       "unit_cost": "95"
+      },
+      {
+       "kind": "S",
+       "name": "Podnośnik nożycowy – godzina",
+       "unit": "h",
+       "qty_per_unit": "0.8",
+       "unit_cost": "62.00"
+      }
+     ]
+    },
+    {
+     "name": "Przewód YDY 3x2,5 w korycie",
+     "unit": "m",
+     "quantity": "420",
+     "components": [
+      {
+       "kind": "M",
+       "name": "YDY 3x2,5",
+       "unit": "m",
+       "qty_per_unit": "1",
+       "waste_pct": "4",
+       "unit_cost": "4.05"
+      },
+      {
+       "kind": "M",
+       "name": "Koryto 100x60 – udział",
+       "unit": "m",
+       "qty_per_unit": "0.25",
+       "waste_pct": "2",
+       "unit_cost": "38.40"
+      },
+      {
+       "kind": "R",
+       "name": "Układanie w korycie",
+       "unit": "m",
+       "qty_per_unit": "1",
+       "norm_hours": "0.07",
+       "unit_cost": "95"
+      }
+     ]
+    },
+    {
+     "name": "Logistyka i odbiór",
+     "unit": "kpl",
+     "quantity": "1",
+     "components": [
+      {
+       "kind": "T",
+       "name": "Transport podnośnika (2 × 45 km)",
+       "unit": "km",
+       "qty_per_unit": "90",
+       "unit_cost": "3.20"
+      },
+      {
+       "kind": "D",
+       "name": "Pomiary oświetlenia i protokół",
+       "unit": "kpl",
+       "qty_per_unit": "1",
+       "unit_cost": "650.00"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "expected": {
+  "M": "19113.68",
+  "R": "6137.00",
+  "S": "1587.20",
+  "T": "288.00",
+  "D": "650.00",
+  "direct_cost": "27775.88",
+  "net": "35471.48",
+  "vat": "8158.44",
+  "gross": "43629.92",
+  "labor_hours": "64.6000"
+ },
+ "tolerance": "0.00"
+}

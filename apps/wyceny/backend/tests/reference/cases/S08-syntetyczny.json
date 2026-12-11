@@ -1,0 +1,129 @@
+{
+ "id": "S08",
+ "status": "synthetic",
+ "source": "PRZYKŁAD SYNTETYCZNY – fikcyjne ceny, stawki i normy; NIE jest kosztorysem firmy. Wycena ryczałtowa – kwota wpisana ręcznie",
+ "assumptions": "Kalkulacja jak zwykle, ale netto = ryczałt 9 800,00 zł; różnica do sumy pozycji to korekta ryczałtowa. Narzuty NM 15%, NR 30%. VAT 23%.",
+ "hand_calculation": "P1 Gniazdo podwójne n/t IP44 (12 szt): M = 12×1×1×28,5 = 342 ≈ 342,00; R = 12×1×0,4 h×85 zł/h = 408 ≈ 408,00; koszt bezpośredni 750,00; 4,8 rbh; narzuty: NM 15% × M (342) = 51,3; NR 30% × R (408) = 122,4; cena jedn. = 923,7 / 12 ≈ 76,98; wartość 12×76,98 = 923,76\nP2 Przewód YDY 3x2,5 n/t w rurce (140 m): M = 140×1×1,05×4,05 + 140×1×1,05×1,25 = 779,1 ≈ 779,10; R = 140×1×0,09 h×85 zł/h = 1071 ≈ 1 071,00; koszt bezpośredni 1 850,10; 12,6 rbh; narzuty: NM 15% × M (779,1) = 116,865; NR 30% × R (1071) = 321,3; cena jedn. = 2288,265 / 140 ≈ 16,34; wartość 140×16,34 = 2 287,60\nP3 Rozdzielnica 1x12 kompletna (1 kpl): M = 1×1×1×690 = 690 ≈ 690,00; R = 1×1×3 h×85 zł/h = 255 ≈ 255,00; koszt bezpośredni 945,00; 3 rbh; narzuty: NM 15% × M (690) = 103,5; NR 30% × R (255) = 76,5; cena jedn. = 1125 / 1 ≈ 1 125,00; wartość 1×1 125,00 = 1 125,00\nSumy: M 1 811,10, R 1 734,00, S 0,00, T 0,00, D 0,00; koszty bezpośrednie 3 545,10\nSuma wartości pozycji 4 336,36; RYCZAŁT netto 9 800,00 (korekta 5 463,64)\nVAT 23% = 9 800,00 × 0,23 ≈ 2 254,00; brutto = 12 054,00; roboczogodziny 20,4",
+ "project": {
+  "method": "lump_sum",
+  "vat_rate": "23",
+  "lump_sum_net": "9800.00"
+ },
+ "surcharges": [
+  {
+   "code": "NM",
+   "name": "Narzut na materiały",
+   "pct": "15",
+   "base": [
+    "M"
+   ],
+   "kind": "profit"
+  },
+  {
+   "code": "NR",
+   "name": "Narzut na robociznę",
+   "pct": "30",
+   "base": [
+    "R"
+   ],
+   "kind": "profit"
+  }
+ ],
+ "sections": [
+  {
+   "name": "Domek letniskowy",
+   "items": [
+    {
+     "name": "Gniazdo podwójne n/t IP44",
+     "unit": "szt",
+     "quantity": "12",
+     "components": [
+      {
+       "kind": "M",
+       "name": "Gniazdo IP44",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "waste_pct": "0",
+       "unit_cost": "28.50"
+      },
+      {
+       "kind": "R",
+       "name": "Montaż gniazda n/t",
+       "unit": "szt",
+       "qty_per_unit": "1",
+       "norm_hours": "0.4",
+       "unit_cost": "85"
+      }
+     ]
+    },
+    {
+     "name": "Przewód YDY 3x2,5 n/t w rurce",
+     "unit": "m",
+     "quantity": "140",
+     "components": [
+      {
+       "kind": "M",
+       "name": "YDY 3x2,5",
+       "unit": "m",
+       "qty_per_unit": "1",
+       "waste_pct": "5",
+       "unit_cost": "4.05"
+      },
+      {
+       "kind": "M",
+       "name": "Rurka RL 20",
+       "unit": "m",
+       "qty_per_unit": "1",
+       "waste_pct": "5",
+       "unit_cost": "1.25"
+      },
+      {
+       "kind": "R",
+       "name": "Układanie przewodu w rurce",
+       "unit": "m",
+       "qty_per_unit": "1",
+       "norm_hours": "0.09",
+       "unit_cost": "85"
+      }
+     ]
+    },
+    {
+     "name": "Rozdzielnica 1x12 kompletna",
+     "unit": "kpl",
+     "quantity": "1",
+     "components": [
+      {
+       "kind": "M",
+       "name": "Rozdzielnica 1x12 z aparatami",
+       "unit": "kpl",
+       "qty_per_unit": "1",
+       "waste_pct": "0",
+       "unit_cost": "690.00"
+      },
+      {
+       "kind": "R",
+       "name": "Montaż rozdzielnicy",
+       "unit": "kpl",
+       "qty_per_unit": "1",
+       "norm_hours": "3",
+       "unit_cost": "85"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "expected": {
+  "M": "1811.10",
+  "R": "1734.00",
+  "S": "0.00",
+  "T": "0.00",
+  "D": "0.00",
+  "direct_cost": "3545.10",
+  "net": "9800.00",
+  "vat": "2254.00",
+  "gross": "12054.00",
+  "labor_hours": "20.4000"
+ },
+ "tolerance": "0.00"
+}

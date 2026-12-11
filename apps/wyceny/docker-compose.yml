@@ -1,0 +1,12 @@
+# Lokalna baza PostgreSQL do developmentu (opcjonalnie).
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: wyceny
+      POSTGRES_USER: wyceny
+      POSTGRES_PASSWORD: wyceny
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+volumes:
+  pgdata:

@@ -1,0 +1,15 @@
+node_modules/
+frontend/dist/
+__pycache__/
+*.pyc
+*.db
+.env
+.venv/
+.pytest_cache/
+backend/backups/
+backend/documents/
+backend/pierwsze-logowanie.txt
+
+# etap 6: konfiguracja serwera i testu wdrożenia
+deploy/.env
+deploy/.env.*

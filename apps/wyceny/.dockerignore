@@ -1,0 +1,19 @@
+# Do obrazu trafia tylko kod – bez baz, kopii, sekretów i zależności zbudowanych lokalnie
+**/.git
+**/node_modules
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.env
+**/.env.*
+!**/.env.example
+backend/*.db
+backend/*.db-*
+backend/backups
+backend/documents
+backend/pierwsze-logowanie.txt
+backend/start.log
+frontend/dist
+deploy/.env
+docs
+*.bundle

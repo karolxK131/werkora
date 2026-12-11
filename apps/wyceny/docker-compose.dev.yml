@@ -1,0 +1,18 @@
+# PostgreSQL 18 dla programisty (etap 2). NIE do produkcji – produkcja: etap 6 (DEPLOYMENT_GUIDE).
+#   docker compose -f docker-compose.dev.yml up -d
+#   DATABASE_URL=postgresql+psycopg://wyceny:dev-only@localhost:5432/wyceny python -m app.migrate
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: wyceny
+      POSTGRES_PASSWORD: dev-only   # hasło tylko dla lokalnej bazy deweloperskiej
+      POSTGRES_DB: wyceny
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "wyceny"]
+      interval: 5s
+      retries: 10
+volumes:
+  pgdata:
