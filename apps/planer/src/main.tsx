@@ -7,6 +7,8 @@ import './ui/app.css'
 import { pageToView } from './geometry/view'
 import { currentPageData, currentView } from './store/editor'
 import { startPwa } from './pwa/pwa'
+import { WERKORA, WerkoraGate } from './werkora/WerkoraGate'
+import './werkora/werkora.css'
 
 const store = createEditorStore(openPdf)
 setEditorStore(store)
@@ -21,9 +23,16 @@ setEditorStore(store)
 }
 
 startPwa()
+if (WERKORA) document.documentElement.classList.add('werkora')
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {WERKORA ? (
+      <WerkoraGate>
+        <App />
+      </WerkoraGate>
+    ) : (
+      <App />
+    )}
   </StrictMode>,
 )

@@ -31,6 +31,18 @@ const pairs = [
   ['ostrzeżenie', v('warn'), v('surface'), 4.5],
   ['błąd', v('danger'), v('surface'), 4.5],
   ['OK', v('ok'), v('surface'), 4.5],
+  // Werkora (src/werkora/werkora.css, ModuleSwitcher): zielony akcent Projektowania i kolory modułów
+  ['Werkora: biały na przycisku głównym', '#FFFFFF', '#166534', 4.5],
+  ['Werkora: biały na przycisku (najechanie)', '#FFFFFF', '#14532D', 4.5],
+  ['Werkora: tekst stanu aktywnego', '#14532D', '#DCFCE7', 4.5],
+  ['Werkora: akcent na tle', '#16A34A', v('bg'), 3],
+  ['Werkora: akcent na polu', '#16A34A', v('surface'), 3],
+  ['Werkora: Czas pracy – biały na aktywnym', '#FFFFFF', '#1D4ED8', 4.5],
+  ['Werkora: Czas pracy – tekst na polu', '#1D4ED8', v('surface'), 4.5],
+  ['Werkora: Wyceny – biały na aktywnym', '#FFFFFF', '#B45309', 4.5],
+  ['Werkora: Wyceny – tekst na polu', '#B45309', v('surface'), 4.5],
+  ['Werkora: Projektowanie – tekst na polu', '#166534', v('surface'), 4.5],
+  ['Werkora: tryb offline', '#14532D', '#DCFCE7', 4.5],
 ]
 let bad = 0
 for (const [label, fg, bg, min] of pairs) {
