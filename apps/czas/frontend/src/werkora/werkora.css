@@ -1,0 +1,4 @@
+/* Werkora – pasek modułu w kolorze Czasu pracy (niebieski #1D4ED8). Akcent ikon i przyciski: theme.ts. */
+html.werkora .app-header {
+  border-bottom: 3px solid #1d4ed8;
+}

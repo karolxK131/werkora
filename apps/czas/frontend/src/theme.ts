@@ -9,6 +9,7 @@
  * - nagłówek aplikacji jest grafitowy #374151, logo na nim w amber-5 (4,8:1).
  */
 import { createTheme, type CSSVariablesResolver, type MantineColorsTuple } from '@mantine/core'
+import { WERKORA } from './werkora/mode'
 
 /** Wartości bazowe palety (podane przez Karola). */
 export const PALETTE = {
@@ -28,6 +29,13 @@ const graphite: MantineColorsTuple = [
   '#FAFAF9', '#F3F4F6', '#E5E7EB', '#D1D5DB', '#9CA3AF', '#6B7280', '#4B5563', '#374151', '#1F2937', '#111827',
 ]
 /**
+ * Werkora: niebieski akcent modułu Czas pracy (odcień 7 = #1D4ED8, biały tekst 6,7:1; w ciemnym motywie
+ * odcień 6 #2563EB, 5,2:1). Używany tylko w buildzie VITE_WERKORA=1 – samodzielny Czas pracy zostaje bursztynowy.
+ */
+const werkora: MantineColorsTuple = [
+  '#EFF6FF', '#DBEAFE', '#BFDBFE', '#93C5FD', '#60A5FA', '#3B82F6', '#2563EB', '#1D4ED8', '#1E40AF', '#1E3A8A',
+]
+/**
  * Pomarańcz ostrzeżeń: wyraźnie czerwieńszy od akcentu (#EA580C zamiast #FD7E14 z Mantine),
  * żeby „uwaga” nie myliła się z przyciskiem głównym.
  */
@@ -40,7 +48,7 @@ const orange: MantineColorsTuple = [
  * więc zmiana palety to zmiana w jednym pliku.
  */
 export const TONE = {
-  accent: 'amber',
+  accent: WERKORA ? 'werkora' : 'amber',
   success: 'teal',
   info: 'blue',
   warning: 'orange',
@@ -52,13 +60,13 @@ export const TONE = {
 
 /** Palety, dla których w trybie jasnym tekst (light badge, c="…", linki) dostaje ciemniejszy odcień. */
 export const TEXT_SHADE: Record<string, number> = {
-  amber: 8, graphite: 7, orange: 8, red: 9, teal: 9, blue: 9, violet: 8, gray: 7, green: 9, yellow: 9, cyan: 9, grape: 8,
+  amber: 8, werkora: 8, graphite: 7, orange: 8, red: 9, teal: 9, blue: 9, violet: 8, gray: 7, green: 9, yellow: 9, cyan: 9, grape: 8,
 }
 
 export const theme = createTheme({
-  primaryColor: 'amber',
-  primaryShade: { light: 6, dark: 5 },
-  colors: { amber, graphite, orange },
+  primaryColor: WERKORA ? 'werkora' : 'amber',
+  primaryShade: WERKORA ? { light: 7, dark: 6 } : { light: 6, dark: 5 },
+  colors: { amber, graphite, orange, werkora },
   black: PALETTE.ink,
   // Jasne wypełnienia (bursztyn, morski, pomarańcz) dostają ciemny tekst – patrz kontrast wyżej.
   autoContrast: true,
@@ -73,21 +81,24 @@ export const theme = createTheme({
   },
 })
 
+/** Paleta akcentu: bursztyn w samodzielnym Czasie pracy, niebieski modułu w Werkorze. */
+const A = WERKORA ? 'werkora' : 'amber'
+
 export const cssVariablesResolver: CSSVariablesResolver = (t) => {
   const light: Record<string, string> = {
     '--app-bg': PALETTE.background,
     '--app-heading': PALETTE.heading,
     '--app-header-bg': 'var(--mantine-color-graphite-7)',
     '--app-header-fg': 'var(--mantine-color-white)',
-    '--app-header-accent': 'var(--mantine-color-amber-5)',
-    '--app-accent-text': 'var(--mantine-color-amber-7)',
-    '--app-today-bg': 'var(--mantine-color-amber-0)',
-    '--app-today-border': 'var(--mantine-color-amber-6)',
+    '--app-header-accent': `var(--mantine-color-${A}-${WERKORA ? 4 : 5})`,
+    '--app-accent-text': `var(--mantine-color-${A}-7)`,
+    '--app-today-bg': `var(--mantine-color-${A}-0)`,
+    '--app-today-border': `var(--mantine-color-${A}-6)`,
     '--app-weekend-bg': 'var(--mantine-color-graphite-0)',
     '--app-column-bg': 'var(--mantine-color-graphite-1)',
-    '--app-drop-bg': 'var(--mantine-color-amber-1)',
+    '--app-drop-bg': `var(--mantine-color-${A}-1)`,
     '--mantine-color-dimmed': PALETTE.dimmed,
-    '--mantine-color-anchor': 'var(--mantine-color-amber-7)',
+    '--mantine-color-anchor': `var(--mantine-color-${A}-7)`,
     '--mantine-color-placeholder': 'var(--mantine-color-graphite-5)',
   }
   for (const [name, shade] of Object.entries(TEXT_SHADE)) {
@@ -103,13 +114,13 @@ export const cssVariablesResolver: CSSVariablesResolver = (t) => {
       '--app-heading': 'var(--mantine-color-dark-0)',
       '--app-header-bg': 'var(--mantine-color-dark-7)',
       '--app-header-fg': 'var(--mantine-color-dark-0)',
-      '--app-header-accent': 'var(--mantine-color-amber-4)',
-      '--app-accent-text': 'var(--mantine-color-amber-4)',
-      '--app-today-bg': 'rgba(217, 119, 6, 0.18)',
-      '--app-today-border': 'var(--mantine-color-amber-5)',
+      '--app-header-accent': `var(--mantine-color-${A}-4)`,
+      '--app-accent-text': `var(--mantine-color-${A}-4)`,
+      '--app-today-bg': WERKORA ? 'rgba(37, 99, 235, 0.18)' : 'rgba(217, 119, 6, 0.18)',
+      '--app-today-border': `var(--mantine-color-${A}-5)`,
       '--app-weekend-bg': 'var(--mantine-color-dark-7)',
       '--app-column-bg': 'var(--mantine-color-dark-7)',
-      '--app-drop-bg': 'rgba(217, 119, 6, 0.22)',
+      '--app-drop-bg': WERKORA ? 'rgba(37, 99, 235, 0.22)' : 'rgba(217, 119, 6, 0.22)',
     },
   }
 }

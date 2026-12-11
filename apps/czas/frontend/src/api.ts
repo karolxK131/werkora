@@ -1,5 +1,6 @@
 import { notifications } from '@mantine/notifications'
 import { TONE } from './theme'
+import { PLATFORM_CSRF_COOKIES, WERKORA, platformLoginUrl, platformLogout, readCookie } from './werkora/mode'
 
 // Sesja w cookie HttpOnly ustawianym przez serwer – skrypty strony nie widzą tokenu.
 // Cookie „kadry_csrf” (czytelne) jest znacznikiem zalogowania i tokenem CSRF dla zapisów.
@@ -7,8 +8,8 @@ const CSRF_COOKIE = 'kadry_csrf'
 const BASE = '/api/v1'
 
 export function csrfToken(): string | null {
-  const m = document.cookie.split('; ').find((c) => c.startsWith(`${CSRF_COOKIE}=`))
-  return m ? decodeURIComponent(m.slice(CSRF_COOKIE.length + 1)) : null
+  // W Werkorze sesję daje platforma – jej cookie CSRF jest też znacznikiem zalogowania.
+  return readCookie(WERKORA ? [CSRF_COOKIE, ...PLATFORM_CSRF_COOKIES] : [CSRF_COOKIE])
 }
 
 /** Czy przeglądarka ma (prawdopodobnie) aktywną sesję. Ostatecznie decyduje serwer (401 → logowanie). */
@@ -49,7 +50,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   })
   if (r.status === 401 && !path.startsWith('/auth/')) {
     clearSession()
-    window.location.href = '/login'
+    window.location.href = WERKORA ? platformLoginUrl() : '/login'
     throw new ApiError(401, 'Sesja wygasła')
   }
   if (!r.ok) {
@@ -66,6 +67,11 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
 }
 
 export async function logout() {
+  if (WERKORA) {
+    await platformLogout()
+    clearSession()
+    return
+  }
   try {
     await api('/auth/logout', { method: 'POST' })
   } catch {
@@ -105,7 +111,7 @@ export type User = {
   employee_id: number | null
 }
 
-export type Me = User & { permissions: string[]; company_name: string }
+export type Me = User & { permissions: string[]; company_name: string; werkora?: boolean }
 
 // ---------------- etap 3: kartoteki ----------------
 

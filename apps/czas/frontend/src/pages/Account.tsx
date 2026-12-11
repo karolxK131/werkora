@@ -20,13 +20,25 @@ export default function Account() {
         </Text>
       </Card>
       {me.employee_id && <MyDocuments />}
-      <Card withBorder>
-        <Title order={4} mb="sm">
-          Zmiana hasła
-        </Title>
-        <PasswordChangeForm />
-      </Card>
-      <Button
+      {me.werkora ? (
+        <Card withBorder>
+          <Title order={4} mb="xs">
+            Konto Werkora
+          </Title>
+          <Text size="sm">
+            Logujesz się wspólnym kontem Werkora (Czas pracy, Wyceny, Projektowanie). Hasło i weryfikację dwuetapową
+            ustawia się w koncie Werkora, nie w module Czas pracy.
+          </Text>
+        </Card>
+      ) : (
+        <Card withBorder>
+          <Title order={4} mb="sm">
+            Zmiana hasła
+          </Title>
+          <PasswordChangeForm />
+        </Card>
+      )}
+      {!me.werkora && <Button
         variant="light"
         color={TONE.danger}
         onClick={async () => {
@@ -41,7 +53,7 @@ export default function Account() {
         }}
       >
         Wyloguj ze wszystkich urządzeń
-      </Button>
+      </Button>}
     </Stack>
   )
 }

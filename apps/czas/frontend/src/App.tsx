@@ -13,7 +13,7 @@ import {
   useComputedColorScheme,
   useMantineColorScheme,
 } from '@mantine/core'
-import { useDisclosure } from '@mantine/hooks'
+import { useDisclosure, useMediaQuery } from '@mantine/hooks'
 import {
   IconBeach,
   IconBriefcase,
@@ -39,10 +39,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { api, isLoggedIn, logout } from './api'
 import ForcePasswordChange from './components/ForcePasswordChange'
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import Home from './pages/Home'
 import Login from './pages/Login'
 import { can, useMe } from './useMe'
+import { ModuleSwitcher } from './werkora/ModuleSwitcher'
+import { WERKORA, fetchPlatformMe, platformLoginUrl } from './werkora/mode'
 
 // Ekrany rzadziej używane ładowane osobno (szybszy start na telefonie).
 const Account = lazy(() => import('./pages/Account'))
@@ -137,6 +139,9 @@ function useNavCounts(approver: boolean, leaveApprover: boolean) {
 function Shell() {
   const [opened, { toggle, close }] = useDisclosure()
   const { data: me, isLoading } = useMe()
+  // Werkora: moduły firmy do przełącznika u góry (Czas pracy · Wyceny · Projektowanie) z platformy.
+  const platform = useQuery({ queryKey: ['platform-me'], queryFn: fetchPlatformMe, enabled: WERKORA, staleTime: 60_000 })
+  const mobile = useMediaQuery('(max-width: 48em)')
   const nav = useNavigate()
   const loc = useLocation()
   const qc = useQueryClient()
@@ -167,6 +172,9 @@ function Shell() {
               {me.company_name}
             </Text>
           </Group>
+          {WERKORA && platform.data && (
+            <ModuleSwitcher modules={platform.data.modules} current="TIME" compact={!!mobile} />
+          )}
           <Group gap="xs" wrap="nowrap">
             <Tooltip label="Tryb jasny / ciemny">
               <ActionIcon
@@ -186,7 +194,8 @@ function Shell() {
                 onClick={async () => {
                   await logout()
                   qc.clear()
-                  nav('/login', { replace: true })
+                  if (WERKORA) window.location.assign('/login')
+                  else nav('/login', { replace: true })
                 }}
               >
                 <IconLogout size={18} />
@@ -265,13 +274,25 @@ function Shell() {
 // Sprawdzenie sesji przy każdym renderze trasy (nie raz, przy renderze App) – inaczej po zalogowaniu
 // trasa „/” mogła użyć starej wartości i odesłać z powrotem na /login (pętla przekierowań).
 function Protected() {
-  return isLoggedIn() ? <Shell /> : <Navigate to="/login" replace />
+  if (isLoggedIn()) return <Shell />
+  if (WERKORA) return <ToPlatformLogin />
+  return <Navigate to="/login" replace />
+}
+
+/** Werkora: logowanie jest jedno – na stronie platformy, z powrotem tutaj po zalogowaniu. */
+function ToPlatformLogin() {
+  useEffect(() => window.location.replace(platformLoginUrl()), [])
+  return (
+    <Center h="100vh">
+      <Loader />
+    </Center>
+  )
 }
 
 export default function App() {
   return (
     <Routes>
-      <Route path="/login" element={<Login />} />
+      <Route path="/login" element={WERKORA ? <ToPlatformLogin /> : <Login />} />
       <Route path="/*" element={<Protected />} />
     </Routes>
   )

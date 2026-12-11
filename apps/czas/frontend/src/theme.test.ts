@@ -62,3 +62,18 @@ describe('paleta grafit-bursztyn', () => {
     expect(c(TONE.warning, 6)).not.toBe(c(TONE.accent, 6))
   })
 })
+
+describe('Werkora: niebieski akcent Czasu pracy', () => {
+  it('przyciski (biały tekst) w obu motywach i tekst akcentu', () => {
+    expect(c('werkora', 7)).toBe('#1D4ED8')
+    expect(ratio('#FFFFFF', c('werkora', 7))).toBeGreaterThanOrEqual(4.5) // jasny motyw
+    expect(ratio('#FFFFFF', c('werkora', 6))).toBeGreaterThanOrEqual(4.5) // ciemny motyw
+    expect(lum(c('werkora', 7))).toBeLessThan(full.luminanceThreshold) // autoContrast wybiera biały
+    expect(lum(c('werkora', 6))).toBeLessThan(full.luminanceThreshold)
+    for (const bg of [PALETTE.background, '#FFFFFF']) expect(ratio(c('werkora', 7), bg)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('ikona na grafitowym pasku', () => {
+    expect(ratio(c('werkora', 4), c('graphite', 7))).toBeGreaterThanOrEqual(3)
+  })
+})
