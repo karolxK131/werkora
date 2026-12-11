@@ -218,7 +218,7 @@ def change_password(body: PasswordChange, request: Request, response: Response, 
 class UserIn(BaseModel):
     email: str
     name: str
-    role: str = Field(pattern="^(admin|estimator|viewer)$")
+    role: str = Field(pattern="^(admin|estimator|viewer|none)$")  # none: bez Wycen (Werkora)
     password: str | None = Field(default=None, min_length=8)
     active: bool = True
 

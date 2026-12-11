@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Any
 
-ROLES = ("owner", "admin", "estimator", "employee")
+ROLES = ("owner", "admin", "estimator", "employee", "member")  # member: bez Wycen (app/platform.py)
 
 PERMISSIONS: dict[str, frozenset[str]] = {
     "view": frozenset(ROLES),                              # podgląd (dla employee – tylko EMPLOYEE_ROUTES)
@@ -90,6 +90,7 @@ COMPANY_VIEW = {k: True for k in (
 EMPLOYEE_ROUTES: dict[tuple[str, str], Any] = {
     # konto i sesja
     ("GET", "/api/auth/me"): PASS,
+    ("GET", "/api/platform/me"): PASS,  # Werkora: moduły w przełączniku (bez kosztów)
     ("POST", "/api/auth/change-password"): PASS,
     ("POST", "/api/session/tenant"): PASS,
     ("POST", "/api/auth/logout"): PASS,

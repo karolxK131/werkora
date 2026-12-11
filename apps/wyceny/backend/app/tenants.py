@@ -41,6 +41,8 @@ def create_tenant(db: Session, name: str, owner: User, examples: bool = False) -
     db.add(TenantMember(tenant_id=t.id, user_id=owner.id, role="owner"))
     db.flush()
     with use_tenant(db, t.id):
+        from .models import TenantModule
+        db.add(TenantModule(module="ESTIMATE", active=True))  # Werkora: nowa firma ma Wyceny (jak dotąd)
         seed_start(db)
         if examples:
             seed_examples(db)

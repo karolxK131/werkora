@@ -114,8 +114,8 @@ def verify_password(pw: str, hashed: str) -> bool:
 
 # Rola w firmie (etap 3) → dotychczasowe poziomy uprawnień. Pełny model ról (Owner, Employee bez kosztów)
 # – etap 4 (EMPLOYEE_ROLE_SECURITY_SPEC.md).
-LEGACY_ROLE = {"owner": "admin", "admin": "admin", "estimator": "estimator", "employee": "viewer"}
-ROLE_FROM_LEGACY = {"admin": "admin", "estimator": "estimator", "viewer": "employee"}
+LEGACY_ROLE = {"owner": "admin", "admin": "admin", "estimator": "estimator", "employee": "viewer", "member": "none"}
+ROLE_FROM_LEGACY = {"admin": "admin", "estimator": "estimator", "viewer": "employee", "none": "member"}
 
 
 def memberships(db: Session, user: User) -> list[TenantMember]:
@@ -276,6 +276,9 @@ def current_user(request: Request, s: UserSession = Depends(current_session), db
         if user.mfa_required and not user.totp_secret and request.url.path not in MFA_SETUP_PATHS:
             raise HTTPException(status.HTTP_403_FORBIDDEN, MFA_SETUP_REQUIRED)
         set_tenant(db, m.tenant_id)
+        from .platform import module_gate  # Werkora: licencja i rola w module Wyceny (krok 2)
+
+        module_gate(request, db, m.role)
         if m.role == "employee":
             _employee_gate(request)
     elif request.url.path not in TENANTLESS_PATHS:

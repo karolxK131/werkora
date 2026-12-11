@@ -34,7 +34,7 @@ OPS = [(m.upper(), path, op) for path, v in OPENAPI["paths"].items() for m, op i
 
 # Parametr ścieżki → rodzaj obiektu (zależnie od trasy: {cid} to klient albo składnik, {sid} sekcja albo dostawca).
 PATH_KINDS = {
-    ("/api/auth/users/", "uid"): "user", ("/api/tenant/members/", "uid"): "user", ("/api/auth/sessions/", "sid"): "session", ("/api/labor-trades/", "tid"): "trade", ("/api/templates/", "tid"): "template",
+    ("/api/auth/users/", "uid"): "user", ("/api/platform/members/", "uid"): "user", ("/api/tenant/members/", "uid"): "user", ("/api/auth/sessions/", "sid"): "session", ("/api/labor-trades/", "tid"): "trade", ("/api/templates/", "tid"): "template",
     ("/api/clients/", "cid"): "client", ("/api/components/", "cid"): "component", ("/api/suppliers/", "sid"): "supplier",
     ("/api/sections/", "sid"): "section", ("/api/materials/", "mid"): "material", ("/api/labor-norms/", "nid"): "norm",
     ("/api/assemblies/", "aid"): "assembly", ("/api/projects/", "pid"): "project", ("/api/items/", "iid"): "item",

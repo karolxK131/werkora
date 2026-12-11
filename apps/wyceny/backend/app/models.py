@@ -84,7 +84,8 @@ class TenantMixin:
 
 # ---------------- firmy (etap 3) ----------------
 
-TENANT_ROLES = ("owner", "admin", "estimator", "employee")
+# member (Werkora, krok 2): członek firmy bez dostępu do Wycen – np. monter korzystający tylko z Czasu pracy
+TENANT_ROLES = ("owner", "admin", "estimator", "employee", "member")
 
 
 class Tenant(Base, TimestampMixin):
@@ -102,7 +103,10 @@ class Tenant(Base, TimestampMixin):
 
 
 class TenantMember(Base, TimestampMixin):
-    """Członkostwo konta w firmie z rolą (owner / admin / estimator / employee)."""
+    """Członkostwo konta w firmie z rolą (owner / admin / estimator / employee / member).
+
+    Rola jest jednocześnie rolą w firmie (owner/admin) i rolą w module Wyceny (estimator/employee); member
+    nie ma dostępu do Wycen. Role w pozostałych modułach Werkora: MemberModuleRole."""
 
     __tablename__ = "tenant_members"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -112,7 +116,7 @@ class TenantMember(Base, TimestampMixin):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     tenant: Mapped[Tenant] = relationship()
     __table_args__ = (UniqueConstraint("tenant_id", "user_id", name="uq_tenant_members_tenant_user"),
-                      CheckConstraint("role IN ('owner', 'admin', 'estimator', 'employee')",
+                      CheckConstraint("role IN ('owner', 'admin', 'estimator', 'employee', 'member')",
                                       name="ck_tenant_members_role"))
 
 
@@ -742,6 +746,39 @@ class AuditLog(Base):
     # E7-04a: zdarzenia bezpieczeństwa – adres i przeglądarka (ASVS 16.2); puste dla zdarzeń bez żądania
     ip: Mapped[str] = mapped_column(String(64), default="", server_default="")
     user_agent: Mapped[str] = mapped_column(String(200), default="", server_default="")
+
+
+# ---------------- Werkora: moduły firmy i role w modułach (krok 2 planu scalenia) ----------------
+
+MODULES = ("ESTIMATE", "TIME", "PROJECTS")  # kody jak w sklepie Werkora (Wyceny, Czas pracy, Projektowanie)
+# Role w modułach innych niż Wyceny (rola w Wycenach = TenantMember.role). Właściciel i administrator firmy
+# mają pełny dostęp do każdego modułu, który firma ma.
+MODULE_ROLES = {"TIME": ("admin", "manager", "employee", "accountant"), "PROJECTS": ("designer", "viewer")}
+
+
+class TenantModule(Base, TimestampMixin, TenantMixin):
+    """Moduł, do którego firma ma dostęp (licencja). Na razie włączany przez operatora
+    (python -m app.platform), później ze sklepu Werkora (API licencji)."""
+
+    __tablename__ = "tenant_modules"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    module: Mapped[str] = mapped_column(String(20))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    valid_until: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    __table_args__ = (UniqueConstraint("tenant_id", "module", name="uq_tenant_modules_tenant_module"),
+                      CheckConstraint("module IN ('ESTIMATE', 'TIME', 'PROJECTS')", name="ck_tenant_modules_module"))
+
+
+class MemberModuleRole(Base, TimestampMixin, TenantMixin):
+    """Rola członka firmy w module Czas pracy albo Projektowanie."""
+
+    __tablename__ = "member_module_roles"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    module: Mapped[str] = mapped_column(String(20))
+    role: Mapped[str] = mapped_column(String(20))
+    __table_args__ = (UniqueConstraint("tenant_id", "user_id", "module", name="uq_member_module_roles"),
+                      CheckConstraint("module IN ('TIME', 'PROJECTS')", name="ck_member_module_roles_module"))
 
 
 # Rejestracja filtra firmy (zdarzenia sesji) – zawsze razem z modelem.
