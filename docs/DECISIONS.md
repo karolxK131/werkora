@@ -87,4 +87,10 @@ Karol: trzy moduły mają mieć wspólną bazę i korzystać z danych nawzajem; 
   (`estimated_hours`). Koszt bieżącego, niezamkniętego miesiąca celowo nie jest liczony w bazie
   (liczy go silnik kosztów Czasu pracy) – Wyceny pokazują koszt tylko z miesięcy zamkniętych.
   Ekran: zakładka Realizacja (raporty z budowy, osobna gałąź) – po jej scaleniu.
-- **Dalej:** 4b materiały z Projektowania do pozycji wyceny; 5 projekty Projektowania na serwerze.
+- **Faza 4b (zrobiona):** Projektowanie → Wyceny. W Werkorze panel Zestawienie ma przycisk „Do Wycen”:
+  użytkownik wybiera otwarte zlecenie, a zestawienie materiałów planu idzie do
+  `POST /api/projects/{pid}/plan-import` (uprawnienie edycji, CSRF platformy). Powstaje nowa sekcja
+  „Projektowanie: <plan>”; materiał o tej samej nazwie co w bibliotece firmy dostaje cenę z biblioteki,
+  reszta to pozycje ręczne bez ceny, pozycje bez skali są pomijane (z licznikiem). Ponowne wysłanie dodaje
+  kolejną sekcję, nic nie nadpisuje. Plan nadal zostaje w przeglądarce – wysyłane jest tylko zestawienie.
+- **Dalej:** faza 5 – projekty Projektowania zapisywane na serwerze (z pracą offline).

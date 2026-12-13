@@ -182,9 +182,9 @@ install_security_headers(app)  # obejmuje też odpowiedzi 413/429 z limitów
 install_request_logging(app)
 
 from . import platform  # noqa: E402
-from .routers import werkora_time  # noqa: E402
+from .routers import werkora_plan, werkora_time  # noqa: E402
 
-for r in (platform.router, auth.router, mfa.router, mfa.tenant_router, tenant_data.tenant_router, tenant_data.account_router, auth.session_router, auth.tenant_router, settings.router, materials.router, library.router, projects.router, offers.router, werkora_time.router):
+for r in (platform.router, auth.router, mfa.router, mfa.tenant_router, tenant_data.tenant_router, tenant_data.account_router, auth.session_router, auth.tenant_router, settings.router, materials.router, library.router, projects.router, offers.router, werkora_time.router, werkora_plan.router):
     app.include_router(r)
 
 

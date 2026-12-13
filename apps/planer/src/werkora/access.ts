@@ -2,7 +2,7 @@
 //
 // Planer działa w przeglądarce (local-first). Po zalogowaniu w Werkora program pyta serwer o moduły
 // (GET /api/platform/me) i zapamiętuje potwierdzenie dostępu na OFFLINE_DAYS dni – w tym czasie Projektowanie
-// otwiera się także bez sieci (tablet na budowie). Dane projektów nigdy nie są wysyłane na serwer.
+// otwiera się także bez sieci (tablet na budowie). Plany zostają w przeglądarce; na serwer trafia tylko zestawienie materiałów wysłane przyciskiem „Do Wycen”.
 import type { WerkoraModule } from './ModuleSwitcher'
 
 export const OFFLINE_DAYS = 7

@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useEditor } from '../store/editor'
 import { buildReport, CATEGORY_LABELS } from '../reports/summary'
+import { WERKORA } from '../werkora/WerkoraGate'
+import { SendToEstimate } from '../werkora/SendToEstimate'
 
 const ACC = { calibrated: '', declared: '≈', none: '?' } as const
 const nf = (n: number | null) => (n === null ? '—' : n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
@@ -11,6 +13,7 @@ export function ReportsPanel() {
   const [scope, setScope] = useState<'project' | 'page'>('project')
   const sc = { page: scope === 'page' ? currentPage : null }
   const r = useMemo(() => buildReport(project, sc), [project, scope, currentPage])
+  const [sending, setSending] = useState(false)
   return (
     <div className="reports" data-testid="reports-panel">
       <div className="pad row-inline">
@@ -20,7 +23,11 @@ export function ReportsPanel() {
         </select>
         <button onClick={async () => (await import('../io/exportActions')).exportReportCsv(sc)} data-testid="btn-report-csv">CSV</button>
         <button onClick={async () => (await import('../io/exportActions')).exportReportAsPdf(sc)} data-testid="btn-report-pdf">PDF</button>
+        {WERKORA && r.materials.length > 0 && (
+          <button onClick={() => setSending(true)} title="Dodaj materiały jako pozycje zlecenia w Wycenach" data-testid="btn-send-estimate-open">Do Wycen</button>
+        )}
       </div>
+      {sending && <SendToEstimate planName={project.name} materials={r.materials} onClose={() => setSending(false)} />}
       <div className="pad-x muted">Punktów: <b data-testid="report-total">{r.totalPoints}</b></div>
       {r.warnings.map((w, i) => <p key={i} className="pad-x warn small">{w}</p>)}
       <h4>Kategorie</h4>
