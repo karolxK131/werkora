@@ -29,7 +29,8 @@ z własną rolą (`initdb/10-czas.sh`, `DATABASE_SCHEMA=czas`). Plan dalszego ł
 **Wiele firm i RLS** (faza 2): aplikacja Czasu łączy się rolą `czas_app` (nie właściciel tabel), więc
 polityki RLS w bazie oddzielają firmy (`app.company_id` / `app.tenant_id`). Migracje robi `czas-migrate`
 rolą właściciela `czas`. Każda firma Werkory dostaje własną firmę w Czasie przy pierwszym wejściu szefa.
-Własne logowanie Czasu (bez platformy) w tym układzie nie działa – w Werkorze loguje platforma.
+Wspólne dane (faza 3): `wyceny-migrate` nadaje `czas_app` odczyt zleceń i klientów Wycen – projekt w Czasie pracy
+wybiera zlecenie z Wycen. Własne logowanie Czasu (bez platformy) w tym układzie nie działa – w Werkorze loguje platforma.
 Wolumen bazy z fazy 1 (bez roli `czas_app`) trzeba założyć od nowa albo dodać rolę ręcznie wg `initdb/10-czas.sh`.
 
 Pierwsze wejście szefa do Czasu pracy zakłada tam firmę (D-W2 w `docs/DECISIONS.md`).

@@ -45,6 +45,19 @@ export type Project = {
   members_count: number
   can_manage: boolean
   members?: { employee_id: number; name: string; minutes: number }[]
+  estimate_project_id?: number | null
+  estimate?: EstimateJob | null
+}
+
+/** Werkora (wspólna baza): zlecenie z Wycen. */
+export type EstimateJob = {
+  id: number
+  number: string | null
+  name: string
+  status: string
+  address: string | null
+  client_id: number | null
+  client_name: string | null
 }
 
 const PROJECT_STATUS: Record<string, { label: string; color: string }> = {
@@ -140,6 +153,9 @@ export function ProjectDetail() {
         <div>
           <Title order={2}>{p.name}</Title>
           <Text c="dimmed">{[p.number, p.client_name, p.location].filter(Boolean).join(' · ')}</Text>
+          {p.estimate && (
+            <Text size="sm">Zlecenie z Wycen: <Anchor href={`/projekty/${p.estimate.id}`}>{p.estimate.number ? `${p.estimate.number} · ` : ''}{p.estimate.name}</Anchor></Text>
+          )}
         </div>
         <Badge color={PROJECT_STATUS[p.status].color}>{PROJECT_STATUS[p.status].label}</Badge>
       </Group>
@@ -195,8 +211,21 @@ function ProjectModal({ project, onClose, onSaved }: { project?: Project; onClos
     status: project?.status ?? 'active',
     budget_h: project?.budget_minutes ? project.budget_minutes / 60 : ('' as number | ''),
     notes: project?.notes ?? '',
+    estimate_project_id: (project?.estimate_project_id ?? null) as number | null,
   })
   const [busy, setBusy] = useState(false)
+  const jobs = useQuery({ queryKey: ['estimate-jobs'], queryFn: () => api<{ enabled: boolean; items: EstimateJob[] }>('/projects/estimate-jobs') })
+  const jobItems = [...(jobs.data?.items ?? [])]
+  if (project?.estimate && !jobItems.some((j) => j.id === project.estimate!.id)) jobItems.push(project.estimate)
+  const pickJob = (v: string | null) => {
+    const j = jobItems.find((x) => String(x.id) === v)
+    if (!j) return setF({ ...f, estimate_project_id: null })
+    // puste pola uzupełniamy ze zlecenia, wpisanych nie nadpisujemy
+    setF({
+      ...f, estimate_project_id: j.id, name: f.name || j.name, number: f.number || j.number || '',
+      client_name: f.client_name || j.client_name || '', location: f.location || j.address || '',
+    })
+  }
   const save = async () => {
     setBusy(true)
     try {
@@ -204,7 +233,7 @@ function ProjectModal({ project, onClose, onSaved }: { project?: Project; onClos
         number: f.number || null, name: f.name, client_name: f.client_name || null, location: f.location || null,
         start_date: f.start_date || null, end_date: f.end_date || null, status: f.status,
         budget_minutes: f.budget_h === '' ? null : Math.round(Number(f.budget_h) * 60), notes: f.notes || null,
-        manager_user_id: project?.manager_user_id ?? null,
+        manager_user_id: project?.manager_user_id ?? null, estimate_project_id: f.estimate_project_id,
       }
       const p = await api<Project>(project ? `/projects/${project.id}` : '/projects', { method: project ? 'PUT' : 'POST', body })
       notifyOk('Zapisano projekt')
@@ -220,6 +249,12 @@ function ProjectModal({ project, onClose, onSaved }: { project?: Project; onClos
   return (
     <Modal opened onClose={onClose} title={project ? 'Edycja projektu' : 'Nowy projekt'}>
       <Stack gap="xs">
+        {jobs.data?.enabled && (
+          <Select label="Zlecenie z Wycen" description="Klient, adres i numer zostaną wzięte ze zlecenia" searchable clearable
+                  placeholder="Bez zlecenia" nothingFoundMessage="Brak zleceń" value={f.estimate_project_id ? String(f.estimate_project_id) : null}
+                  onChange={pickJob}
+                  data={jobItems.map((j) => ({ value: String(j.id), label: [j.number, j.name, j.client_name].filter(Boolean).join(' · ') }))} />
+        )}
         <Group grow>
           <TextInput label="Numer" {...t('number')} />
           <Select label="Status" value={f.status} allowDeselect={false} onChange={(v) => setF({ ...f, status: v || 'active' })}

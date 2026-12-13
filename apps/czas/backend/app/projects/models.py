@@ -42,11 +42,14 @@ class Project(CompanyMixin, TimestampMixin, Base):
     manager_user_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
     notes: Mapped[str | None] = mapped_column(Text)
     archived_at: Mapped[datetime | None] = mapped_column(TS)
+    # Werkora (wspólna baza, faza 3): zlecenie z Wycen (public.projects.id); bez klucza obcego między schematami
+    estimate_project_id: Mapped[int | None] = mapped_column(BigInteger)
 
     members: Mapped[list[ProjectMember]] = relationship(back_populates="project", cascade="all, delete-orphan")
 
     __table_args__ = (
         UniqueConstraint("company_id", "number", name="uq_projects_number"),
+        UniqueConstraint("company_id", "estimate_project_id", name="uq_projects_estimate"),
         CheckConstraint("status IN ('planned', 'active', 'on_hold', 'completed', 'cancelled')",
                         name="ck_projects_status"),
         CheckConstraint("budget_minutes IS NULL OR budget_minutes >= 0", name="ck_projects_budget"),

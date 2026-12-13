@@ -70,7 +70,10 @@ jobs:
         # tabele o tych samych nazwach co w Czasie pracy i wersja migracji Wycen w public – nie mogą przeszkadzać
         PGPASSWORD=ci-only-password psql -h localhost -U kadry -d werkora_shared -v ON_ERROR_STOP=1 -c "
           CREATE TABLE public.users (id int primary key, email text);
-          CREATE TABLE public.projects (id int primary key, name text);
+          CREATE TABLE public.clients (id int primary key, tenant_id uuid not null, name text not null);
+          CREATE TABLE public.projects (id int primary key, tenant_id uuid not null, number text, name text not null,
+            variant_name text not null default '', status text not null, investment_address text not null default '',
+            client_id int, deleted_at timestamptz, updated_at timestamptz not null default now());
           CREATE TABLE public.company_settings (id int primary key);
           CREATE TABLE public.audit_log (id int primary key);
           CREATE TABLE public.alembic_version (version_num varchar(32) primary key);

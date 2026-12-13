@@ -199,6 +199,11 @@ def current_user(request: Request, s: UserSession = Depends(current_session), db
     from .tenancy import set_context  # RLS: dalsze zapytania żądania widzą tylko dane tej firmy
 
     set_context(db, company_id=user.company_id)
+    from ..org.models import Company
+
+    tenant = db.scalar(select(Company.tenant_id).where(Company.id == user.company_id))
+    if tenant is not None:
+        set_context(db, tenant_id=tenant)  # wspólne tabele Wycen (RLS na app.tenant_id)
     return user
 
 

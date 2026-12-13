@@ -71,5 +71,11 @@ Karol: trzy moduły mają mieć wspólną bazę i korzystać z danych nawzajem; 
   `PLATFORM_TENANT_ID` opcjonalny: zawęża instalację do jednej firmy i przejmuje starą firmę bez tenanta.
   Własne logowanie Czasu pracy pod `czas_app` nie działa (sesja szukana przed ustaleniem firmy) –
   w Werkorze loguje platforma; poza Werkorą Czas pracy działa jak dawniej (właściciel, RLS pomijany).
-- **Faza 3:** zleceniem jest projekt Wycen (`public.projects.id`) – tak samo jak w raportach z budowy;
-  projekty Czasu pracy wskazują zlecenie, klienci wspólni (`public.clients`).
+- **Faza 3 (zrobiona):** zleceniem jest projekt Wycen (`public.projects.id`) – tak samo jak w raportach
+  z budowy. Projekt Czasu pracy ma `estimate_project_id` (jedno zlecenie = najwyżej jeden projekt w firmie);
+  przy powiązaniu puste pola klient / miejsce / numer biorą się ze zlecenia i klienta Wycen (`public.clients`),
+  a lista i karta projektu pokazują zlecenie na żywo (bez kopiowania). Czas pracy czyta tabele Wycen wprost:
+  `db_roles provision` nadaje `czas_app` tylko SELECT na `clients` i `projects` (nic więcej – np. `users`
+  niedostępne); zapytania filtrują po `tenant_id` firmy, a RLS Wycen (`app.tenant_id`, ustawiany po
+  zalogowaniu) jest drugą warstwą. Bez klucza obcego między schematami – Czas pracy działa też osobno
+  (wtedy wybór zlecenia jest ukryty).

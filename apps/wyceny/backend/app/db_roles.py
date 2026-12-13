@@ -135,6 +135,23 @@ def provision(conn: Connection, app_role: str, password: str | None) -> list[str
     return steps
 
 
+# Werkora (wspólna baza, faza 3): Czas pracy czyta zlecenia i klientów Wycen. Tylko odczyt, tylko te tabele;
+# polityki RLS Wycen (app.tenant_id) obowiązują też rolę Czasu – widzi wyłącznie swoją firmę.
+CZAS_ROLE = "czas_app"
+SHARED_WITH_CZAS = ("clients", "projects")
+
+
+def share_with_czas(conn: Connection) -> list[str]:
+    """Nadaje roli aplikacji Czasu pracy odczyt wspólnych tabel, jeśli ta rola istnieje (instalacja Werkora)."""
+    if not conn.execute(text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": CZAS_ROLE}).scalar():
+        return []
+    schema = conn.execute(text("SELECT current_schema()")).scalar()
+    conn.execute(text(f'GRANT USAGE ON SCHEMA "{schema}" TO {CZAS_ROLE}'))
+    for t in SHARED_WITH_CZAS:
+        conn.execute(text(f'GRANT SELECT ON "{schema}".{t} TO {CZAS_ROLE}'))
+    return [f"Czas pracy ({CZAS_ROLE}) może czytać: {', '.join(SHARED_WITH_CZAS)} (pod RLS firmy)"]
+
+
 def _read_password(a) -> str | None:
     if a.password_file:
         return Path(a.password_file).read_text(encoding="utf-8").strip()
@@ -162,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         eng = create_engine(url)
         with eng.begin() as conn:
-            for s in provision(conn, a.app_role, _read_password(a)):
+            for s in provision(conn, a.app_role, _read_password(a)) + share_with_czas(conn):
                 print("•", s)
         eng.dispose()
         return 0
