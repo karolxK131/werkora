@@ -93,4 +93,12 @@ Karol: trzy moduły mają mieć wspólną bazę i korzystać z danych nawzajem; 
   „Projektowanie: <plan>”; materiał o tej samej nazwie co w bibliotece firmy dostaje cenę z biblioteki,
   reszta to pozycje ręczne bez ceny, pozycje bez skali są pomijane (z licznikiem). Ponowne wysłanie dodaje
   kolejną sekcję, nic nie nadpisuje. Plan nadal zostaje w przeglądarce – wysyłane jest tylko zestawienie.
-- **Dalej:** faza 5 – projekty Projektowania zapisywane na serwerze (z pracą offline).
+- **Faza 5 (zrobiona, decyzja Karola 13.12: „Tak, z pracą offline”):** plany Projektowania na serwerze firmy.
+  Wyceny/platforma: tabela `plan_files` (migracja d1e2f3a4b5c6, RLS z FORCE), treść w magazynie dokumentów
+  (`{firma}/plans/{uid}/{rewizja}.planer`, kontrola integralności je zna, usunięcie firmy je kasuje), trasy
+  `/api/platform/plans` (lista, pobranie, zapis z `base_revision` → 409 przy konflikcie, usunięcie) dla osób
+  z rolą w module PROJECTS (także monter z rolą „Pracownik”). Projektowanie w Werkorze: „Zapisz” (Ctrl+S)
+  zapisuje na serwer, „Zapisz jako” (Ctrl+Shift+S) – plik jak dotąd; „Plany firmy” otwiera plan z serwera.
+  Konflikt: pytanie „Nadpisz serwer / Otwórz z serwera”. Bez sieci zapis zostaje w autozapisie z flagą
+  „do wysłania” i wysyła się sam po powrocie sieci albo przy starcie. Uwaga przy scalaniu z raportami z budowy:
+  obie gałęzie dodają migrację po b8c2d3e4f5a6 – drugi scalany ustawia `down_revision` na głowę pierwszego.

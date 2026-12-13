@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { decide, fetchPlatform, loginUrl, readCache, writeCache, OFFLINE_DAYS, type Access } from './access'
 import { ModuleSwitcher } from './ModuleSwitcher'
+import { startPlanSync } from './planSync'
 
 /** Czy Planer działa jako moduł Werkora (build z VITE_WERKORA=1). Bez tego – samodzielny Planer jak dotąd. */
 export const WERKORA = import.meta.env.VITE_WERKORA === '1'
@@ -18,6 +19,7 @@ export function WerkoraGate({ children }: { children: ReactNode }) {
       writeCache(a)
       if (!alive) return
       if (a.kind === 'login') location.assign(loginUrl())
+      if (a.kind === 'granted') startPlanSync()  // faza 5: zaległe zapisy idą na serwer po powrocie sieci
       setAccess(a)
     })
     return () => {

@@ -37,7 +37,7 @@ PATH_KINDS = {
     ("/api/auth/users/", "uid"): "user", ("/api/platform/members/", "uid"): "user", ("/api/tenant/members/", "uid"): "user", ("/api/auth/sessions/", "sid"): "session", ("/api/labor-trades/", "tid"): "trade", ("/api/templates/", "tid"): "template",
     ("/api/clients/", "cid"): "client", ("/api/components/", "cid"): "component", ("/api/suppliers/", "sid"): "supplier",
     ("/api/sections/", "sid"): "section", ("/api/materials/", "mid"): "material", ("/api/labor-norms/", "nid"): "norm",
-    ("/api/assemblies/", "aid"): "assembly", ("/api/projects/", "pid"): "project", ("/api/items/", "iid"): "item",
+    ("/api/assemblies/", "aid"): "assembly", ("/api/platform/plans/", "uid"): "plan", ("/api/projects/", "pid"): "project", ("/api/items/", "iid"): "item",
     ("/api/versions/", "vid"): "version", ("/api/offers/", "oid"): "offer",
 }
 # Trasy, w których parametr NIE jest identyfikatorem obiektu innej firmy (uzasadnienie przy każdej):
@@ -45,6 +45,8 @@ OWN_KEY_ROUTES = {
     ("PUT", "/api/difficulty-factors/{code}"): "kod współczynnika jest kluczem w obrębie WŁASNEJ firmy (upsert)",
     ("DELETE", "/api/difficulty-factors/{code}"): "kod współczynnika jest kluczem w obrębie WŁASNEJ firmy",
     ("GET", "/api/materials/export/{fmt}"): "format eksportu (csv/xlsx), nie obiekt – sprawdzany w teście list",
+    ("PUT", "/api/platform/plans/{uid}"): "uid planu Projektowania jest kluczem w obrębie WŁASNEJ firmy (zapis tworzy "
+                                          "plan firmy C, plan A bez zmian – test_werkora_plans i suma kontrolna A)",
     ("GET", "/api/assemblies/{aid}/versions/{version}"): "numer wersji w obrębie zestawu – zestaw innej firmy daje 404 przez {aid} (test_assembly_history)",
 }
 # Pola treści żądania wskazujące obiekty firmy → rodzaj obiektu.
@@ -176,6 +178,16 @@ def world(client, auth):
     assert client.post(f"/api/projects/{demo.id}/versions", headers=auth, json={}).status_code == 200
     assert client.post(f"/api/projects/{demo.id}/offers", headers=auth, json={}).status_code == 200
     make_user(client, auth, "tylko-firma-a@example.com", "viewer")
+    # Werkora: plan Projektowania firmy A (moduł PROJECTS w obu firmach – patrz niżej dla C)
+    from app.platform import set_module
+
+    with SessionLocal() as db:
+        set_module(db, a, "PROJECTS", True)
+        db.commit()
+    plan_uid = str(uuid.uuid4())
+    r = client.put(f"/api/platform/plans/{plan_uid}", headers={**auth, "Content-Type": "application/x-planer"},
+                   params={"name": f"{MARKER} plan", "base_revision": 0}, content=b"PK\x03\x04" + MARKER.encode())
+    assert r.status_code == 200, r.text
     ids = {}
     with SessionLocal() as db, use_tenant(db, a):
         first = lambda cls, *w: db.scalars(select(cls).where(*w).order_by(cls.id)).first().id  # noqa: E731
@@ -188,6 +200,7 @@ def world(client, auth):
             "item": first(EstimateItem), "component": first(ItemComponent),
             "version": demo.id and db.scalars(select(__import__("app.models", fromlist=["ProjectVersion"])
                                                      .ProjectVersion)).first().id,
+            "plan": plan_uid,
             "offer": db.scalars(select(__import__("app.models", fromlist=["Offer"]).Offer)).first().id,
             "user": db.scalar(select(User.id).where(User.email == "tylko-firma-a@example.com")),
             # sesja konta z firmy A (tabela globalna – właściciel C nie może jej zobaczyć ani zakończyć)
@@ -201,6 +214,7 @@ def world(client, auth):
         db.add(owner)
         db.flush()
         c = create_tenant(db, "Firma C (izolacja)", owner).id
+        set_module(db, c, "PROJECTS", True)
         db.commit()
     r = client.post("/api/auth/login", data={"username": "wlasciciel-c@example.com", "password": "Haslo-Firmy-C-1"})
     assert r.status_code == 200, r.text
