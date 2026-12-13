@@ -40,7 +40,8 @@ describe('App', () => {
     renderApp(<App />)
     await waitFor(() => expect(screen.getByText('Dzień dobry, Anna')).toBeTruthy())
     expect(screen.queryByText('Użytkownicy')).toBeNull()
-    expect(screen.getByText('Moje konto')).toBeTruthy()
+    // ustawienia tylko pod zębatką w nagłówku: bez uprawnienia do ustawień firmy prowadzi do „Moje konto”
+    expect(screen.getByTestId('werkora-settings').getAttribute('href')).toBe('/konto')
   })
 
   it('szef widzi zarządzanie użytkownikami', async () => {
@@ -48,7 +49,8 @@ describe('App', () => {
     mockFetch(me('OWNER', ['authenticated', 'user.manage', 'settings.manage']))
     renderApp(<App />)
     await waitFor(() => expect(screen.getByText('Użytkownicy')).toBeTruthy())
-    expect(screen.getByText('Ustawienia firmy')).toBeTruthy()
+    expect(screen.queryByText('Ustawienia firmy')).toBeNull() // nie ma ich już w menu
+    expect(screen.getByTestId('werkora-settings').getAttribute('href')).toBe('/ustawienia')
   })
 
   it('hasło startowe wymusza zmianę hasła', async () => {

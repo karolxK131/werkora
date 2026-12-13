@@ -21,7 +21,6 @@ import {
   IconFileInvoice,
   IconFileTypePdf,
   IconLayoutDashboard,
-  IconSettings,
   IconStack2,
   IconTemplate,
   IconUsers,
@@ -62,8 +61,6 @@ const LIBRARY: NavItem[] = [
   { to: '/dostawcy', label: 'Dostawcy', icon: IconBuildingWarehouse, costsOnly: true },
   { to: '/szablony', label: 'Szablony projektów', icon: IconTemplate },
 ]
-
-const SETTINGS_NAV: NavItem = { to: '/ustawienia', label: 'Ustawienia', icon: IconSettings }
 
 /** Werkora: konto, firma i moduły do przełącznika u góry ekranu (GET /api/platform/me). */
 export function usePlatform(enabled = true) {
@@ -195,8 +192,8 @@ const NAV: NavSection[] = [
   { items: MAIN_NAV.slice(0, 1) },
   { title: 'Wyceny', items: MAIN_NAV.slice(1) },
   { title: 'Biblioteka', items: LIBRARY },
-  { title: 'Konto', items: [SETTINGS_NAV] },
 ]
+// Ustawienia nie są w menu – otwiera je zębatka w prawym górnym rogu (jak w innych modułach Werkora).
 
 const isActive = (pathname: string, to: string) => (to === '/' ? pathname === '/' : pathname.startsWith(to))
 
@@ -240,6 +237,7 @@ function SideNav({ onNavigate }: { onNavigate: () => void }) {
 function Shell() {
   const [opened, { toggle, close }] = useDisclosure()
   const nav = useNavigate()
+  const loc = useLocation()
   const me = useMe()
   // dopiero po wymuszonej zmianie hasła / konfiguracji 2FA – wcześniej serwer odpowiada 403
   const platform = usePlatform(!!me.data?.tenant_id && !me.data.must_change_password && !me.data.mfa_setup_required)
@@ -272,6 +270,12 @@ function Shell() {
           onToggleDark={() => setColorScheme(scheme === 'dark' ? 'light' : 'dark')}
           compact={!!mobile}
           homeHref="/"
+          settingsHref="/ustawienia"
+          onSettings={() => {
+            nav('/ustawienia')
+            close()
+          }}
+          settingsActive={loc.pathname.startsWith('/ustawienia')}
           start={<Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" />}
           extra={me.data && !mobile ? <TenantSwitcher me={me.data} /> : undefined}
           onLogout={async () => {

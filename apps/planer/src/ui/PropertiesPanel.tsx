@@ -126,7 +126,8 @@ export function PropertiesPanel() {
           <button onClick={insertLegend} data-testid="btn-legend" title="Wstaw legendę użytych symboli na bieżącej stronie">Wstaw legendę</button>
         </div>
         <PageScaleSection />
-        <ProjectSettingsSection />
+        {/* Werkora: ustawienia projektu otwiera zębatka w nagłówku (jak w innych modułach), nie panel */}
+        {import.meta.env.VITE_WERKORA !== '1' && <ProjectSettingsSection />}
       </div>
     )
   if (els.length === 1) {

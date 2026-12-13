@@ -4,7 +4,7 @@
 //
 // Układ jest taki sam w każdym module, różni się tylko kolor akcentu:
 //   lewy górny róg  – znak „W”, napis „Werkora”, pod nim nazwa uruchomionego modułu,
-//   prawy górny róg – menu rozwijane modułów, tryb nocny, nazwa i rola użytkownika, wylogowanie.
+//   prawy górny róg – menu rozwijane modułów, ustawienia modułu, tryb nocny, nazwa i rola użytkownika, wylogowanie.
 // Bez zależności poza Reactem (Mantine w Wycenach i Czasie pracy, własne style w Projektowaniu).
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { MODULE_COLORS, MODULE_COLORS_ON_DARK, ModuleIcon, type WerkoraModule } from './ModuleSwitcher'
@@ -72,6 +72,12 @@ const GRID = (
     <rect x="14" y="4" width="6" height="6" rx="1" />
     <rect x="4" y="14" width="6" height="6" rx="1" />
     <rect x="14" y="14" width="6" height="6" rx="1" />
+  </>
+)
+const GEAR = (
+  <>
+    <path d="M10.3 4.3c.4-1.8 3-1.8 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 0 0 1 2.5c1.8.5 1.8 3 0 3.5a1.7 1.7 0 0 0-1 2.5c.9 1.6-.9 3.3-2.4 2.4a1.7 1.7 0 0 0-2.6 1.1c-.4 1.8-3 1.8-3.4 0a1.7 1.7 0 0 0-2.6-1.1c-1.5.9-3.3-.8-2.4-2.4a1.7 1.7 0 0 0-1-2.5c-1.8-.5-1.8-3 0-3.5a1.7 1.7 0 0 0 1-2.5c-.9-1.6.9-3.3 2.4-2.4a1.7 1.7 0 0 0 2.6-1.1z" />
+    <circle cx="12" cy="12" r="3" />
   </>
 )
 const CHEVRON = <path d="M6 9l6 6 6-6" />
@@ -196,6 +202,8 @@ const visuallyHidden: CSSProperties = {
  * Nagłówek modułu Werkora. Rysuje się na całej szerokości; aplikacja wstawia go do swojego paska
  * (AppShell.Header w Mantine albo własny element w Projektowaniu).
  * `start` – np. przycisk menu na telefonie (przed logo), `extra` – dodatki przed menu modułów (wybór firmy, „offline”).
+ * `settingsHref` / `onSettings` – ikona ustawień modułu (zębatka); `settingsActive` – ustawienia są właśnie otwarte.
+ * Ustawień nie ma w menu bocznym modułów – tylko tutaj.
  */
 export function WerkoraHeader({
   module,
@@ -209,6 +217,9 @@ export function WerkoraHeader({
   start,
   extra,
   homeHref,
+  settingsHref,
+  onSettings,
+  settingsActive = false,
 }: {
   module: Code
   modules: WerkoraModule[]
@@ -221,6 +232,9 @@ export function WerkoraHeader({
   start?: ReactNode
   extra?: ReactNode
   homeHref?: string
+  settingsHref?: string
+  onSettings?: () => void
+  settingsActive?: boolean
 }) {
   const p = palette(dark)
   const accent = MODULE_COLORS[module]
@@ -255,6 +269,20 @@ export function WerkoraHeader({
       <span style={{ flex: 1 }} />
       {extra}
       <ModuleMenu modules={modules} current={module} dark={dark} compact={compact} />
+      {(settingsHref || onSettings) && (
+        <a href={settingsHref ?? '#'} aria-label="Ustawienia" title="Ustawienia" aria-current={settingsActive ? 'page' : undefined}
+          data-testid="werkora-settings"
+          onClick={(e) => {
+            if (!onSettings) return
+            e.preventDefault()
+            onSettings()
+          }}
+          style={{ ...iconBtn, textDecoration: 'none', boxSizing: 'border-box',
+            ...(settingsActive ? { borderColor: accent, color: accentText, boxShadow: `inset 0 0 0 1px ${accent}` } : {}) }}
+        >
+          <Icon d={GEAR} />
+        </a>
+      )}
       <button type="button" style={iconBtn} onClick={onToggleDark}
         aria-label={dark ? 'Tryb dzienny' : 'Tryb nocny'} title={dark ? 'Tryb dzienny' : 'Tryb nocny'}
       >

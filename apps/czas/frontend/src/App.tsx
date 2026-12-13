@@ -9,6 +9,7 @@ import {
   NavLink,
   ScrollArea,
   Stack,
+  Tabs,
   Text,
   useComputedColorScheme,
   useMantineColorScheme,
@@ -26,9 +27,7 @@ import {
   IconFileCertificate,
   IconId,
   IconListCheck,
-  IconSettings,
   IconSitemap,
-  IconUser,
   IconUsers,
 } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -109,14 +108,31 @@ const NAV: NavSection[] = [
     items: [
       { to: '/organizacja', label: 'Organizacja', icon: IconSitemap, perm: 'employee.manage' },
       { to: '/uzytkownicy', label: 'Użytkownicy', icon: IconUsers, perm: 'user.manage' },
-      { to: '/ustawienia', label: 'Ustawienia firmy', icon: IconSettings, perm: 'settings.manage' },
     ],
   },
-  {
-    title: 'Konto',
-    items: [{ to: '/konto', label: 'Moje konto', icon: IconUser }],
-  },
 ]
+// Ustawienia firmy i Moje konto nie są w menu – otwiera je zębatka w prawym górnym rogu (jak w innych modułach Werkora).
+
+/** Ustawienia (zębatka w nagłówku): zakładki „Ustawienia firmy” (z uprawnieniem) i „Moje konto”. */
+function SettingsHub({ company }: { company: boolean }) {
+  const loc = useLocation()
+  const nav = useNavigate()
+  const tab = company && loc.pathname.startsWith('/ustawienia') ? 'company' : 'account'
+  return (
+    <Stack gap="md">
+      <Tabs value={tab} onChange={(v) => nav(v === 'company' ? '/ustawienia' : '/konto')} keepMounted={false}>
+        <Tabs.List mb="md">
+          {company && <Tabs.Tab value="company">Ustawienia firmy</Tabs.Tab>}
+          <Tabs.Tab value="account">Moje konto</Tabs.Tab>
+        </Tabs.List>
+        <Tabs.Panel value="company">{company && <Settings />}</Tabs.Panel>
+        <Tabs.Panel value="account">
+          <Account />
+        </Tabs.Panel>
+      </Tabs>
+    </Stack>
+  )
+}
 
 /** Liczba spraw czekających na użytkownika – te same zapytania co na stronie Start (wspólny cache). */
 function useNavCounts(approver: boolean, leaveApprover: boolean) {
@@ -189,6 +205,12 @@ function Shell() {
           onToggleDark={() => setColorScheme(scheme === 'dark' ? 'light' : 'dark')}
           compact={!!mobile}
           homeHref={import.meta.env.BASE_URL}
+          onSettings={() => {
+            nav(can(me, 'settings.manage') ? '/ustawienia' : '/konto')
+            close()
+          }}
+          settingsHref={import.meta.env.BASE_URL.replace(/\/$/, '') + (can(me, 'settings.manage') ? '/ustawienia' : '/konto')}
+          settingsActive={loc.pathname.startsWith('/ustawienia') || loc.pathname.startsWith('/konto')}
           start={<Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" />}
           onLogout={async () => {
             await logout()
@@ -236,7 +258,7 @@ function Shell() {
         <Suspense fallback={<Loader />}>
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/konto" element={<Account />} />
+          <Route path="/konto" element={<SettingsHub company={can(me, 'settings.manage')} />} />
           <Route path="/karta" element={<MyTimesheet />} />
           <Route path="/karta/:week" element={<MyTimesheet />} />
           <Route path="/karty/:id" element={<TimesheetReview />} />
@@ -256,7 +278,7 @@ function Shell() {
           <Route path="/pracownicy/:id" element={<EmployeeDetail />} />
           {can(me, 'employee.manage') && <Route path="/organizacja" element={<Organization />} />}
           {can(me, 'user.manage') && <Route path="/uzytkownicy" element={<Users />} />}
-          {can(me, 'settings.manage') && <Route path="/ustawienia" element={<Settings />} />}
+          <Route path="/ustawienia" element={<SettingsHub company={can(me, 'settings.manage')} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </Suspense>
