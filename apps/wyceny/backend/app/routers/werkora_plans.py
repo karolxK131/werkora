@@ -27,12 +27,22 @@ from ..storage import get_storage, sha256_bytes
 router = APIRouter(prefix="/api/platform/plans", tags=["werkora"])
 
 NO_PROJECTS = "Nie masz dostępu do modułu Projektowanie"
+NO_PROJECTS_EDIT = "Rola „podgląd” w Projektowaniu nie pozwala zapisywać planów"
+WRITE_ROLES = ("owner", "admin", "designer")
 ZIP_MAGIC = b"PK\x03\x04"
 
 
 def projects_user(user: User = Depends(current_user), db: Session = Depends(get_db)) -> User:
-    if "PROJECTS" not in user_module_roles(db, user, user.tenant_role, active_modules(db)):
+    role = user_module_roles(db, user, user.tenant_role, active_modules(db)).get("PROJECTS")
+    if role is None:
         raise HTTPException(403, NO_PROJECTS)
+    user.projects_role = role  # atrybut pomocniczy (nie kolumna)
+    return user
+
+
+def projects_editor(user: User = Depends(projects_user)) -> User:
+    if user.projects_role not in WRITE_ROLES:
+        raise HTTPException(403, NO_PROJECTS_EDIT)
     return user
 
 
@@ -71,7 +81,7 @@ def get_plan(uid: uuid.UUID, _: User = Depends(projects_user), db: Session = Dep
 @router.put("/{uid}")
 async def save_plan(uid: uuid.UUID, request: Request, name: str = Query(min_length=1, max_length=200),
                     base_revision: int = Query(ge=0), estimate_project_id: int | None = Query(default=None, ge=1),
-                    user: User = Depends(projects_user), db: Session = Depends(get_db)):
+                    user: User = Depends(projects_editor), db: Session = Depends(get_db)):
     data = await request.body()
     if not data.startswith(ZIP_MAGIC):
         raise HTTPException(422, "To nie jest plik projektu Projektowania")
@@ -116,7 +126,7 @@ async def save_plan(uid: uuid.UUID, request: Request, name: str = Query(min_leng
 
 
 @router.delete("/{uid}")
-def delete_plan(uid: uuid.UUID, user: User = Depends(projects_user), db: Session = Depends(get_db)):
+def delete_plan(uid: uuid.UUID, user: User = Depends(projects_editor), db: Session = Depends(get_db)):
     f = _get(db, uid, lock=True)
     if f is None:
         raise HTTPException(404, "Nie znaleziono planu")

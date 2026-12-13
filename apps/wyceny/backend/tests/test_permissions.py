@@ -102,6 +102,20 @@ def firm(client):
                "component": first(ItemComponent), "version": first(ProjectVersion), "offer": first(Offer),
                "user": db.scalar(select(User.id).where(User.email == "estimator-d@example.com")),
                "session": 0}  # cudza/nieistniejąca sesja → 404 dla każdej roli; własne sesje: test_security.py
+    # Werkora: moduł Projektowanie – wszyscy z rolą w module (estimator i pracownik: projektant) i jeden plan
+    from app.models import MemberModuleRole
+    from app.platform import set_module
+
+    with SessionLocal() as db, use_tenant(db, tid):
+        set_module(db, tid, "PROJECTS", True)
+        for email in ("estimator-d@example.com", "employee-d@example.com"):
+            uid_ = db.scalar(select(User.id).where(User.email == email))
+            db.add(MemberModuleRole(tenant_id=tid, user_id=uid_, module="PROJECTS", role="designer"))
+        db.commit()
+    ids["plan"] = str(uuid.uuid4())
+    r = client.put(f"/api/platform/plans/{ids['plan']}", headers={**ho, "Content-Type": "application/x-planer"},
+                   params={"name": "Plan D", "base_revision": 0}, content=b"PK\x03\x04plan")
+    assert r.status_code == 200, r.text
     return {"heads": heads, "ids": ids}
 
 

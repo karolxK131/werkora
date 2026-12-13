@@ -78,3 +78,26 @@ def test_other_firm_does_not_see_plans(client, projects_firm):
     assert put(client, other, uid, PLAN, 1).status_code == 404
     assert client.delete(f"/api/platform/plans/{uid}", headers=other).status_code == 404
     assert client.get(f"/api/platform/plans/{uid}", headers=projects_firm["owner"]).content == PLAN
+
+
+def test_viewer_role_reads_but_cannot_save(client, projects_firm):
+    from app.db import SessionLocal
+    from app.models import MemberModuleRole, User
+    from tests.test_platform import login as plogin
+
+    h = projects_firm["owner"]
+    uid = uuid.uuid4()
+    assert put(client, h, uid, PLAN, 0).status_code == 200
+    from tests.conftest import make_user
+
+    make_user(client, h, "podglad-p@example.com", "none")  # członek firmy bez Wycen
+    from app.tenancy import use_tenant
+
+    with SessionLocal() as db, use_tenant(db, projects_firm["id"]):
+        u = db.query(User).filter_by(email="podglad-p@example.com").one()
+        db.add(MemberModuleRole(tenant_id=projects_firm["id"], user_id=u.id, module="PROJECTS", role="viewer"))
+        db.commit()
+    v = plogin(client, "podglad-p@example.com")
+    assert client.get(f"/api/platform/plans/{uid}", headers=v).content == PLAN
+    assert put(client, v, uid, PLAN + b"x", 1).status_code == 403
+    assert client.delete(f"/api/platform/plans/{uid}", headers=v).status_code == 403

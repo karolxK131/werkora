@@ -97,7 +97,7 @@ Karol: trzy moduły mają mieć wspólną bazę i korzystać z danych nawzajem; 
   Wyceny/platforma: tabela `plan_files` (migracja d1e2f3a4b5c6, RLS z FORCE), treść w magazynie dokumentów
   (`{firma}/plans/{uid}/{rewizja}.planer`, kontrola integralności je zna, usunięcie firmy je kasuje), trasy
   `/api/platform/plans` (lista, pobranie, zapis z `base_revision` → 409 przy konflikcie, usunięcie) dla osób
-  z rolą w module PROJECTS (także monter z rolą „Pracownik”). Projektowanie w Werkorze: „Zapisz” (Ctrl+S)
+  z rolą w module PROJECTS; zapis i usuwanie – właściciel, administrator i rola „designer”, rola „viewer” tylko czyta. Projektowanie w Werkorze: „Zapisz” (Ctrl+S)
   zapisuje na serwer, „Zapisz jako” (Ctrl+Shift+S) – plik jak dotąd; „Plany firmy” otwiera plan z serwera.
   Konflikt: pytanie „Nadpisz serwer / Otwórz z serwera”. Bez sieci zapis zostaje w autozapisie z flagą
   „do wysłania” i wysyła się sam po powrocie sieci albo przy starcie. Uwaga przy scalaniu z raportami z budowy:
