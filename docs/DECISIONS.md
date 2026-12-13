@@ -79,3 +79,12 @@ Karol: trzy moduły mają mieć wspólną bazę i korzystać z danych nawzajem; 
   niedostępne); zapytania filtrują po `tenant_id` firmy, a RLS Wycen (`app.tenant_id`, ustawiany po
   zalogowaniu) jest drugą warstwą. Bez klucza obcego między schematami – Czas pracy działa też osobno
   (wtedy wybór zlecenia jest ukryty).
+- **Faza 4a (zrobiona – dane, bez ekranu):** godziny z Czasu pracy przy zleceniu Wycen. Czas pracy (migracja
+  0014) ma widoki `czas.werkora_job_hours` (godziny z kart: zatwierdzone i wszystkie, na pracownika)
+  i `czas.werkora_job_labor_cost` (koszt pracy z zamrożonych miesięcy, PLN). Widoki działają z prawami
+  właściciela i same zawężają wynik do firmy z `app.tenant_id`; `wyceny_app` ma tylko SELECT na nich.
+  Wyceny: `GET /api/projects/{pid}/time-hours` (uprawnienie „koszty”) – obok godzin z wyceny
+  (`estimated_hours`). Koszt bieżącego, niezamkniętego miesiąca celowo nie jest liczony w bazie
+  (liczy go silnik kosztów Czasu pracy) – Wyceny pokazują koszt tylko z miesięcy zamkniętych.
+  Ekran: zakładka Realizacja (raporty z budowy, osobna gałąź) – po jej scaleniu.
+- **Dalej:** 4b materiały z Projektowania do pozycji wyceny; 5 projekty Projektowania na serwerze.
