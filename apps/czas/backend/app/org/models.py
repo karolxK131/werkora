@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from datetime import date, datetime, time
 
 from sqlalchemy import (
@@ -13,6 +14,7 @@ from sqlalchemy import (
     String,
     Time,
     UniqueConstraint,
+    Uuid,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -24,12 +26,15 @@ class Company(TimestampMixin, Base):
     """Dane organizacji, oddzielone od kont i pracowników (przygotowanie do SaaS, ARCHITECTURE.md §6)."""
 
     __tablename__ = "companies"
+    __table_args__ = (UniqueConstraint("tenant_id", name="uq_companies_tenant_id"),)
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
     tax_id: Mapped[str | None] = mapped_column(String(20))
     address: Mapped[str | None] = mapped_column(String(500))
     timezone: Mapped[str] = mapped_column(String(64), default="Europe/Warsaw")
     report_currency: Mapped[str] = mapped_column(String(3), ForeignKey("currencies.code"), default="PLN")
+    # Werkora: firma platformy (public.tenants.id) – jedna instalacja Czasu pracy obsługuje wiele firm
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     settings: Mapped[CompanySettings] = relationship(back_populates="company", uselist=False)
 
 

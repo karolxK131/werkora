@@ -62,7 +62,14 @@ Karol: trzy moduły mają mieć wspólną bazę i korzystać z danych nawzajem; 
   Kod i migracje Czasu pracy bez zmian nazw tabel; własna tabela wersji `czas.alembic_version`;
   `alembic check` porównuje tylko tabele Czasu pracy (PostgreSQL widzi przez search_path też tabele Wycen).
   Bez `DATABASE_SCHEMA` Czas pracy działa jak dotąd (osobna baza).
-- **Faza 2:** firmy Czasu pracy powiązane z firmami Werkory (`tenant_id` UUID), RLS na tej samej zmiennej
-  `app.tenant_id` co Wyceny, wiele firm w jednej instalacji.
+- **Faza 2 (zrobiona):** `czas.companies.tenant_id` (UUID firmy Werkory, unikalny); konto platformy
+  w Czasie pracy unikalne w obrębie firmy (`company_id, platform_user_id`). Pierwsze wejście szefa firmy
+  zakłada jej firmę w Czasie pracy, każda firma osobno – wiele firm w jednej instalacji.
+  RLS (migracja 0012) na wszystkich tabelach z `company_id`: `app.company_id` ustawia `current_user`
+  po zalogowaniu, `app.tenant_id` – most platformy (szukanie firmy po tenancie). Działa dla roli aplikacji
+  `czas_app` (nie właściciel tabel); migracje rolą `czas` (`czas-migrate` w compose).
+  `PLATFORM_TENANT_ID` opcjonalny: zawęża instalację do jednej firmy i przejmuje starą firmę bez tenanta.
+  Własne logowanie Czasu pracy pod `czas_app` nie działa (sesja szukana przed ustaleniem firmy) –
+  w Werkorze loguje platforma; poza Werkorą Czas pracy działa jak dawniej (właściciel, RLS pomijany).
 - **Faza 3:** zleceniem jest projekt Wycen (`public.projects.id`) – tak samo jak w raportach z budowy;
   projekty Czasu pracy wskazują zlecenie, klienci wspólni (`public.clients`).

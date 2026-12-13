@@ -196,6 +196,9 @@ def current_user(request: Request, s: UserSession = Depends(current_session), db
     if user.must_change_password and request.url.path not in PASSWORD_CHANGE_PATHS:
         raise HTTPException(status.HTTP_403_FORBIDDEN, PASSWORD_CHANGE_REQUIRED)
     user.session_id = s.id  # atrybut pomocniczy (nie kolumna)
+    from .tenancy import set_context  # RLS: dalsze zapytania żądania widzą tylko dane tej firmy
+
+    set_context(db, company_id=user.company_id)
     return user
 
 

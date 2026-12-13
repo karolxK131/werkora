@@ -127,11 +127,17 @@ def test_own_session_still_works_with_platform_enabled(client, werkora, owner):
     assert werkora["calls"] == 0
 
 
-def test_config_requires_both_variables(monkeypatch):
+def test_config_platform_url_and_optional_tenant(monkeypatch):
     from app.core.config import ConfigError, load_settings
 
     monkeypatch.setenv("PLATFORM_URL", "http://platforma")
     monkeypatch.delenv("PLATFORM_TENANT_ID", raising=False)
+    assert load_settings().platform_tenant_id == ""  # wiele firm (faza 2)
+    monkeypatch.setenv("PLATFORM_TENANT_ID", "nie-uuid")
+    with pytest.raises(ConfigError):
+        load_settings()
+    monkeypatch.delenv("PLATFORM_URL")
+    monkeypatch.setenv("PLATFORM_TENANT_ID", TENANT)
     with pytest.raises(ConfigError):
         load_settings()
     monkeypatch.setenv("PLATFORM_TENANT_ID", TENANT)
