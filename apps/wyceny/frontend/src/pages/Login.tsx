@@ -28,8 +28,21 @@ export default function Login() {
     else nav('/', { replace: true })
   }
 
+  // Ciasteczko CSRF bywa po martwej sesji (np. baza założona od nowa): najpierw pytamy serwer, czy sesja żyje –
+  // bez tego strona logowania odsyłała do programu, a program z powrotem tu (pętla).
   useEffect(() => {
-    if (isLoggedIn()) done()
+    if (!isLoggedIn()) return
+    let alive = true
+    fetch('/api/auth/me', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then((r) => {
+        if (!alive) return
+        if (r.ok) done()
+        else if (r.status === 401) clearSession()
+      })
+      .catch(() => undefined) // bez sieci zostajemy na logowaniu
+    return () => {
+      alive = false
+    }
   }, [])
 
   async function submit(e: React.FormEvent) {
