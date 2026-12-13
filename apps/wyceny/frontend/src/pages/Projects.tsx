@@ -22,6 +22,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useCanEdit, useCanSeeCosts } from '../App'
 import { STATUS, api, fmtDate, fmtMoney, notifyError } from '../api'
 import { MoreOptions } from '../components/MoreOptions'
+import SiteReports from './SiteReports'
 
 export function NewProjectModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const nav = useNavigate()
@@ -179,6 +180,8 @@ export default function Projects() {
   const [trash, setTrash] = useState(false)
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 }>({ key: 'updated_at', dir: -1 })
   const [opened, setOpened] = useState(params.get('nowy') === '1')
+  const view = costs && params.get('widok') === 'raporty' ? 'raporty' : 'wyceny'
+  const setView = (v: string) => setParams(v === 'raporty' ? { widok: 'raporty' } : {})
   useEffect(() => {
     if (params.get('nowy') === '1') setOpened(true)
   }, [params])
@@ -204,12 +207,25 @@ export default function Projects() {
     <Stack>
       <Group justify="space-between">
         <Title order={2}>Projekty i wyceny</Title>
-        {canEdit && (
+        {costs && (
+          <SegmentedControl
+            value={view}
+            onChange={setView}
+            data={[
+              { value: 'wyceny', label: 'Wyceny' },
+              { value: 'raporty', label: 'Raporty z budowy' },
+            ]}
+          />
+        )}
+        {canEdit && view === 'wyceny' && (
           <Button leftSection={<IconPlus size={16} />} onClick={() => setOpened(true)}>
             Nowa wycena
           </Button>
         )}
       </Group>
+      {view === 'raporty' ? (
+        <SiteReports />
+      ) : (
       <Card withBorder>
         <Group mb="sm">
           <TextInput
@@ -278,6 +294,7 @@ export default function Projects() {
           </Text>
         )}
       </Card>
+      )}
       <NewProjectModal
         opened={opened}
         onClose={() => {

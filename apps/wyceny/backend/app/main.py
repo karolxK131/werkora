@@ -14,7 +14,7 @@ from .db import engine
 from .immutability import LockedError
 from .http_security import install_limits, install_security_headers
 from .observability import capture, configure_logging, init_sentry, install_request_logging
-from .routers import auth, library, materials, mfa, offers, projects, settings, tenant_data
+from .routers import auth, library, materials, mfa, offers, projects, settings, site_reports, tenant_data
 
 VERSION = "0.9.0"
 log = logging.getLogger("wyceny")
@@ -183,7 +183,7 @@ install_request_logging(app)
 
 from . import platform  # noqa: E402
 
-for r in (platform.router, auth.router, mfa.router, mfa.tenant_router, tenant_data.tenant_router, tenant_data.account_router, auth.session_router, auth.tenant_router, settings.router, materials.router, library.router, projects.router, offers.router):
+for r in (platform.router, auth.router, mfa.router, mfa.tenant_router, tenant_data.tenant_router, tenant_data.account_router, auth.session_router, auth.tenant_router, settings.router, materials.router, library.router, projects.router, offers.router, site_reports.router):
     app.include_router(r)
 
 

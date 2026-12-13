@@ -20,6 +20,7 @@ import {
   IconClock,
   IconFileInvoice,
   IconFileTypePdf,
+  IconHelmet,
   IconLayoutDashboard,
   IconStack2,
   IconTemplate,
@@ -41,6 +42,7 @@ import Offers from './pages/Offers'
 import ProjectEditor from './pages/ProjectEditor'
 import Projects from './pages/Projects'
 import Settings, { Account, useSettingsSections } from './pages/Settings'
+import SiteReport from './pages/SiteReport'
 import Suppliers from './pages/Suppliers'
 import Templates from './pages/Templates'
 import { type WerkoraModule } from './werkora/ModuleSwitcher'
@@ -188,8 +190,12 @@ type NavItem = { to: string; label: string; icon: typeof IconBox; costsOnly?: bo
 type NavSection = { title?: string; items: NavItem[] }
 
 /** Menu w grupach z podpisami – ten sam układ co w Czasie pracy (wspólny wygląd modułów Werkora). */
+/** Budowa: raport pracownika z telefonu (materiał i godziny na zleceniu). */
+const SITE: NavItem[] = [{ to: '/raport', label: 'Raport z budowy', icon: IconHelmet }]
+
 const NAV: NavSection[] = [
   { items: MAIN_NAV.slice(0, 1) },
+  { title: 'Budowa', items: SITE },
   { title: 'Wyceny', items: MAIN_NAV.slice(1) },
   { title: 'Biblioteka', items: LIBRARY },
 ]
@@ -375,6 +381,7 @@ function Shell() {
           <Route path="/projekty" element={<Projects />} />
           <Route path="/projekty/:id" element={<ProjectEditor />} />
           <Route path="/oferty" element={<Offers />} />
+          <Route path="/raport" element={<SiteReport />} />
           <Route path="/materialy" element={<Materials />} />
           <Route path="/zestawy" element={<Assemblies />} />
           <Route path="/robocizna" element={<Labor />} />
