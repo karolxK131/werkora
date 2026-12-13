@@ -28,11 +28,13 @@ from ..auth import (
     record_failed_login,
     verify_password,
 )
+from ..config import settings
 from ..db import get_db
 from ..models import AuditLog, Tenant, TenantMember, User, UserRecoveryCode, UserSession
 from ..tenancy import all_tenants
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+MFA_OFF = "Logowanie dwuskładnikowe jest wyłączone w tej instalacji (MFA_DISABLED=1)"
 tenant_router = APIRouter(prefix="/api/tenant", tags=["auth"])
 
 
@@ -117,6 +119,8 @@ class PasswordIn(BaseModel):
 @router.post("/mfa/setup")
 def setup(body: PasswordIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Początek konfiguracji: nowy sekret (jeszcze nieaktywny) do zeskanowania w aplikacji. Wymaga hasła."""
+    if settings.mfa_disabled:
+        raise HTTPException(409, MFA_OFF)
     if not verify_password(body.password, user.password_hash):
         raise HTTPException(400, "Błędne hasło")
     secret = mfa.new_secret()

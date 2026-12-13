@@ -22,8 +22,9 @@ createRoot(document.getElementById('root')!).render(
     <MantineProvider
       theme={theme}
       cssVariablesResolver={cssVariablesResolver}
-      defaultColorScheme="auto"
-      colorSchemeManager={localStorageColorSchemeManager({ key: 'kadry-theme' })}
+      defaultColorScheme={WERKORA ? 'light' : 'auto'}
+      // Werkora: jeden zapamiętany tryb dzienny/nocny dla wszystkich modułów (ta sama domena)
+      colorSchemeManager={localStorageColorSchemeManager({ key: WERKORA ? 'werkora-theme' : 'kadry-theme' })}
     >
       <Notifications position="top-center" />
       <QueryClientProvider client={queryClient}>

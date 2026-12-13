@@ -45,6 +45,20 @@ wdrożone ani kupione.
 - Czas pracy w trybie Werkora: ekran „Użytkownicy” tylko do podglądu (konta i role zakłada się w Werkorze),
   bo lokalne zmiany ról i tak nadpisałaby synchronizacja z platformą.
 
+## Wspólny wygląd modułów (2026-12-13, prośba Karola)
+
+- Jeden nagłówek we wszystkich modułach: `packages/werkora-ui/WerkoraHeader.tsx` (kopiowany skryptem
+  `scripts/sync-werkora-ui.mjs`). Lewy górny róg: znak „W”, napis „Werkora”, pod nim nazwa modułu.
+  Prawy górny róg: menu rozwijane „Moduły”, tryb nocny, nazwa i rola użytkownika, wylogowanie.
+- Czas pracy i Wyceny mają ten sam układ (jasne menu po lewej w grupach z podpisami, ta sama szerokość);
+  różnią się tylko kolorem akcentu (Czas #1D4ED8, Wyceny #B45309, Projektowanie #166534). W Wycenach zniknęło
+  ciemne menu i jego zwijanie do ikon.
+- Projektowanie: ten sam nagłówek, tryb nocny (arkusz z rzutem zostaje biały), panele o szerokości menu z innych modułów.
+- Tryb nocny jest wspólny: zapamiętany w przeglądarce pod kluczem `werkora-theme` (ta sama domena).
+- Weryfikacja dwuetapowa i kody **wyłączone na razie** przełącznikiem `MFA_DISABLED=1` (domyślnie w
+  `deploy/werkora`). Logowanie samym hasłem, ustawienia 2FA ukryte. Sekrety zostają w bazie – `MFA_DISABLED=0`
+  przywraca 2FA bez ponownej konfiguracji. Przed uruchomieniem dla klientów warto to włączyć z powrotem.
+
 ## Do zrobienia
 
 - Skan ZAP w CI Wycen: fałszywy alarm „SQL Injection 40018” na trasach z unikalną nazwą (409) – zależny od

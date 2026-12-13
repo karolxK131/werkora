@@ -234,13 +234,12 @@ describe('nowy układ: pasek boczny i archiwum ofert', () => {
     expect(screen.getAllByText('Robocizna (normy czasu)').length).toBeGreaterThan(0)
   })
 
-  it('menu można zwinąć do samych ikon, a wybór jest zapamiętany', async () => {
-    localStorage.removeItem('wyceny-nav-collapsed')
+  it('wspólny nagłówek Werkora: nazwa modułu, użytkownik z rolą i tryb nocny', async () => {
     mockApi({ '/auth/me': ownerMe, '/offers': [] })
     renderApp(<App />, '/oferty')
-    fireEvent.click(await screen.findByRole('button', { name: 'Zwiń menu' }))
-    await waitFor(() => expect(localStorage.getItem('wyceny-nav-collapsed')).toBe('true'))
-    expect(screen.getByRole('button', { name: 'Rozwiń menu' })).toBeTruthy()
-    localStorage.removeItem('wyceny-nav-collapsed')
+    expect(await screen.findByText('Werkora')).toBeTruthy()
+    expect(screen.getByTestId('werkora-module-name').textContent).toBe('Wyceny')
+    expect((await screen.findByTestId('werkora-user')).textContent).toContain('Właściciel')
+    expect(screen.getByRole('button', { name: 'Tryb nocny' })).toBeTruthy()
   })
 })

@@ -272,6 +272,7 @@ export function Account() {
   const [f, setF] = useState({ old_password: '', new_password: '' })
   const qc = useQueryClient()
   const nav = useNavigate()
+  const me = useMe()
   return (
     <Stack maw={420}>
       <PasswordInput label="Obecne hasło" value={f.old_password} onChange={(e) => setF({ ...f, old_password: e.currentTarget.value })} />
@@ -315,7 +316,7 @@ export function Account() {
       >
         Wyloguj wszędzie
       </Button>
-      <MfaPanel />
+      {me.data?.mfa_available !== false && <MfaPanel />}
       <ActiveSessions />
       <DeleteAccount />
     </Stack>
@@ -487,7 +488,7 @@ export default function Settings() {
           )}
           {isOwner && (
             <Tabs.Panel value="security">
-              <TenantSecurity />
+              {me.data?.mfa_available !== false && <TenantSecurity />}
               <TenantDataPanel tenantName={me.data?.tenants?.find((t: any) => t.id === me.data?.tenant_id)?.name ?? ''} />
             </Tabs.Panel>
           )}

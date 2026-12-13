@@ -1,5 +1,4 @@
 import {
-  ActionIcon,
   AppShell,
   Badge,
   Burger,
@@ -11,7 +10,6 @@ import {
   ScrollArea,
   Stack,
   Text,
-  Tooltip,
   useComputedColorScheme,
   useMantineColorScheme,
 } from '@mantine/core'
@@ -23,29 +21,26 @@ import {
   IconCalendarWeek,
   IconClipboardCheck,
   IconChecklist,
-  IconClockHour4,
   IconCoin,
   IconHome,
   IconFileCertificate,
   IconId,
   IconListCheck,
-  IconLogout,
-  IconMoon,
   IconSettings,
   IconSitemap,
-  IconSun,
   IconUser,
   IconUsers,
 } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { api, isLoggedIn, logout } from './api'
+import { api, isLoggedIn, logout, ROLE_LABELS } from './api'
 import ForcePasswordChange from './components/ForcePasswordChange'
 import { lazy, Suspense, useEffect } from 'react'
 import Home from './pages/Home'
 import Login from './pages/Login'
 import { can, useMe } from './useMe'
 import { ModuleSwitcher } from './werkora/ModuleSwitcher'
+import { WERKORA_HEADER_HEIGHT, WerkoraHeader } from './werkora/WerkoraHeader'
 import { WERKORA, fetchPlatformMe, platformLoginUrl } from './werkora/mode'
 
 // Ekrany rzadziej używane ładowane osobno (szybszy start na telefonie).
@@ -183,47 +178,25 @@ function Shell() {
     .filter((s) => s.items.length > 0)
   const isActive = (to: string) => (to === '/' ? loc.pathname === '/' : loc.pathname === to || loc.pathname.startsWith(to + '/'))
   return (
-    <AppShell header={{ height: 56 }} navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="md">
+    <AppShell header={{ height: WERKORA_HEADER_HEIGHT }} navbar={{ width: 248, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="md">
       <AppShell.Header className="app-header">
-        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
-          <Group gap="xs" wrap="nowrap">
-            <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" color="var(--app-header-fg)" />
-            <IconClockHour4 color="var(--app-header-accent)" aria-hidden />
-            <Text fw={600} truncate>
-              {me.company_name}
-            </Text>
-          </Group>
-          {WERKORA && platform.data && (
-            <ModuleSwitcher modules={platform.data.modules} current="TIME" compact={!!mobile} onDark />
-          )}
-          <Group gap="xs" wrap="nowrap">
-            <Tooltip label="Tryb jasny / ciemny">
-              <ActionIcon
-                variant="subtle"
-                c="var(--app-header-fg)"
-                aria-label="Tryb jasny / ciemny"
-                onClick={() => setColorScheme(scheme === 'dark' ? 'light' : 'dark')}
-              >
-                {scheme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
-              </ActionIcon>
-            </Tooltip>
-            <Tooltip label="Wyloguj">
-              <ActionIcon
-                variant="subtle"
-                c="var(--app-header-fg)"
-                aria-label="Wyloguj"
-                onClick={async () => {
-                  await logout()
-                  qc.clear()
-                  if (WERKORA) window.location.assign('/login')
-                  else nav('/login', { replace: true })
-                }}
-              >
-                <IconLogout size={18} />
-              </ActionIcon>
-            </Tooltip>
-          </Group>
-        </Group>
+        <WerkoraHeader
+          module="TIME"
+          modules={WERKORA ? platform.data?.modules ?? [] : []}
+          userName={me.name}
+          userRole={ROLE_LABELS[me.role] ?? me.role}
+          dark={scheme === 'dark'}
+          onToggleDark={() => setColorScheme(scheme === 'dark' ? 'light' : 'dark')}
+          compact={!!mobile}
+          homeHref={import.meta.env.BASE_URL}
+          start={<Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" />}
+          onLogout={async () => {
+            await logout()
+            qc.clear()
+            if (WERKORA) window.location.assign('/login')
+            else nav('/login', { replace: true })
+          }}
+        />
       </AppShell.Header>
       <AppShell.Navbar p="xs" component="nav" aria-label="Menu główne">
         <AppShell.Section grow component={ScrollArea}>
