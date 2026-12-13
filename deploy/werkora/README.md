@@ -12,7 +12,7 @@ Start (opis kroków jest też na górze [`compose.yml`](compose.yml)):
 
 ```bash
 cd deploy/werkora && cp env.example .env     # sekrety, PUBLIC_URL, WERKORA_SITE
-docker compose up -d --build wyceny-db czas-db
+docker compose up -d --build wyceny-db
 docker compose run --rm wyceny-migrate
 docker compose run --rm wyceny-migrate python -m app.seed --admin-email szef@firma.pl --generate-password --company-name "Firma"
 docker compose run --rm wyceny-migrate python -m app.platform firms                      # UUID firmy
@@ -22,6 +22,9 @@ docker compose run --rm wyceny-migrate python -m app.platform enable --tenant <U
 docker compose run --rm czas python -m app.migrate
 docker compose up -d
 ```
+
+**Jedna baza danych** (od 13.12): Czas pracy działa w tej samej bazie PostgreSQL co Wyceny, w schemacie `czas`
+z własną rolą (`initdb/10-czas.sh`, `DATABASE_SCHEMA=czas`). Plan dalszego łączenia danych: `docs/DECISIONS.md` (D-W5).
 
 Pierwsze wejście szefa do Czasu pracy zakłada tam firmę (D-W2 w `docs/DECISIONS.md`).
 

@@ -27,6 +27,7 @@ def alembic_config() -> Config:
 
 
 def status() -> dict:
+    from .core.config import settings
     from .core.db import engine
 
     script = ScriptDirectory.from_config(alembic_config())
@@ -34,7 +35,8 @@ def status() -> dict:
     if len(heads) != 1:
         raise RuntimeError(f"Migracje mają {len(heads)} gałęzie – wymagana dokładnie jedna (heads: {heads})")
     with engine.connect() as conn:
-        current = MigrationContext.configure(conn).get_current_revision()
+        opts = {"version_table_schema": settings.db_schema} if settings.db_schema else {}
+        current = MigrationContext.configure(conn, opts=opts).get_current_revision()
     if current is not None and script.get_revision(current) is None:
         raise RuntimeError(f"Baza jest w wersji {current}, nieznanej temu programowi (cofnięty kod?)")
     pending = [] if current == heads[0] else [r.revision for r in script.iterate_revisions(heads[0], current)]

@@ -93,6 +93,8 @@ class Settings:
     # Werkora (krok 3a): wspólne logowanie przez platformę (backend Wycen). Puste = własne logowanie jak dotąd.
     platform_url: str = ""
     platform_tenant_id: str = ""
+    # Werkora: wspólna baza z Wycenami – tabele Czasu pracy w osobnym schemacie (np. "czas"). Puste = public.
+    db_schema: str = ""
 
     @property
     def is_production(self) -> bool:
@@ -134,6 +136,12 @@ def load_settings() -> Settings:
     if bool(platform_url) != bool(platform_tenant):
         raise ConfigError("Wspólne logowanie Werkora wymaga obu zmiennych: PLATFORM_URL i PLATFORM_TENANT_ID")
 
+    db_schema = (os.environ.get("DATABASE_SCHEMA") or "").strip()
+    if db_schema and not re.fullmatch(r"[a-z_][a-z0-9_]{0,62}", db_schema):
+        raise ConfigError("DATABASE_SCHEMA: tylko małe litery, cyfry i _ (np. czas)")
+    if db_schema == "public":
+        db_schema = ""
+
     return Settings(
         app_env=env,
         database_url=db_url,
@@ -147,6 +155,7 @@ def load_settings() -> Settings:
         schema_check=_choice("SCHEMA_CHECK", "strict" if env == "production" else "warn", ("strict", "warn", "off")),
         platform_url=platform_url,
         platform_tenant_id=platform_tenant,
+        db_schema=db_schema,
     )
 
 

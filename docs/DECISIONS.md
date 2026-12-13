@@ -50,3 +50,19 @@ wdrożone ani kupione.
 - Skan ZAP w CI Wycen: fałszywy alarm „SQL Injection 40018” na trasach z unikalną nazwą (409) – zależny od
   kolejności zapytań skanera; naprawa (np. unikalne dane skanu) albo wyłączenie reguły dla tych tras to decyzja Karola.
 - Weryfikacja dwuetapowa (2FA) dla osób bez Wycen – dziś ustawienia 2FA są w Wycenach (Moje konto pokazuje hasło i sesje).
+
+## D-W5 (2026-12-13) Wspólna baza danych – schematy w jednej bazie PostgreSQL
+
+Karol: trzy moduły mają mieć wspólną bazę i korzystać z danych nawzajem; prawdziwych danych jeszcze nie ma
+(bez migracji danych). Plan: https://claude.ai/artifact/BuV5BALdgTmL1iFeoVZoAs
+
+- **Faza 1 (zrobiona):** jedna baza PostgreSQL. Wyceny i platforma kont zostają w `public`
+  (odstępstwo od planu: bez przenoszenia do schematu `core` – zbędna zmiana w działającym kodzie Wycen),
+  Czas pracy w schemacie `czas` z własną rolą (`DATABASE_SCHEMA=czas`, `search_path=czas,public`).
+  Kod i migracje Czasu pracy bez zmian nazw tabel; własna tabela wersji `czas.alembic_version`;
+  `alembic check` porównuje tylko tabele Czasu pracy (PostgreSQL widzi przez search_path też tabele Wycen).
+  Bez `DATABASE_SCHEMA` Czas pracy działa jak dotąd (osobna baza).
+- **Faza 2:** firmy Czasu pracy powiązane z firmami Werkory (`tenant_id` UUID), RLS na tej samej zmiennej
+  `app.tenant_id` co Wyceny, wiele firm w jednej instalacji.
+- **Faza 3:** zleceniem jest projekt Wycen (`public.projects.id`) – tak samo jak w raportach z budowy;
+  projekty Czasu pracy wskazują zlecenie, klienci wspólni (`public.clients`).

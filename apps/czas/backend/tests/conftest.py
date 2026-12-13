@@ -24,6 +24,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
 import app.models  # noqa: E402,F401
+from app.core.config import settings  # noqa: E402
 from app.core.db import Base, SessionLocal, engine  # noqa: E402
 from app.core.permissions import ROLES  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
@@ -40,8 +41,14 @@ bcrypt.gensalt = lambda rounds=4, prefix=b"2b": _gensalt(4, prefix)
 
 def _reset_schema():
     with engine.begin() as conn:
-        conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public; CREATE EXTENSION btree_gist"))
-    Base.metadata.create_all(engine)
+        if settings.db_schema:  # wspólna baza Werkora: czyścimy tylko schemat Czasu pracy, public należy do Wycen
+            s = settings.db_schema
+            conn.execute(text(f'DROP SCHEMA IF EXISTS "{s}" CASCADE; CREATE SCHEMA "{s}"; '
+                              "CREATE EXTENSION IF NOT EXISTS btree_gist SCHEMA public"))
+        else:
+            conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public; CREATE EXTENSION btree_gist"))
+    # checkfirst=False: przy wspólnej bazie PostgreSQL „widzi” też tabele Wycen o tych samych nazwach (public)
+    Base.metadata.create_all(engine, checkfirst=False)
 
 
 @pytest.fixture(autouse=True)
