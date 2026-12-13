@@ -113,6 +113,15 @@ const NAV: NavSection[] = [
 ]
 // Ustawienia firmy i Moje konto nie są w menu – otwiera je zębatka w prawym górnym rogu (jak w innych modułach Werkora).
 
+/** Werkora: sekcja wspólnych ustawień – Czas pracy (z uprawnieniem do ustawień firmy) albo Moje konto. */
+const settingsTarget = (company: boolean) => (company ? '/ustawienia/czas' : '/ustawienia/konto')
+
+/** Werkora: dawne adresy ustawień Czasu pracy prowadzą do wspólnych ustawień. */
+function ToPlatformSettings({ company }: { company: boolean }) {
+  useEffect(() => window.location.replace(settingsTarget(company)), [company])
+  return <Loader />
+}
+
 /** Ustawienia (zębatka w nagłówku): zakładki „Ustawienia firmy” (z uprawnieniem) i „Moje konto”. */
 function SettingsHub({ company }: { company: boolean }) {
   const loc = useLocation()
@@ -206,10 +215,12 @@ function Shell() {
           compact={!!mobile}
           homeHref={import.meta.env.BASE_URL}
           onSettings={() => {
-            nav(can(me, 'settings.manage') ? '/ustawienia' : '/konto')
             close()
+            // Werkora: wspólne ustawienia wszystkich modułów (strona platformy)
+            if (WERKORA) window.location.assign(settingsTarget(can(me, 'settings.manage')))
+            else nav(can(me, 'settings.manage') ? '/ustawienia' : '/konto')
           }}
-          settingsHref={import.meta.env.BASE_URL.replace(/\/$/, '') + (can(me, 'settings.manage') ? '/ustawienia' : '/konto')}
+          settingsHref={WERKORA ? settingsTarget(can(me, 'settings.manage')) : can(me, 'settings.manage') ? '/ustawienia' : '/konto'}
           settingsActive={loc.pathname.startsWith('/ustawienia') || loc.pathname.startsWith('/konto')}
           start={<Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" />}
           onLogout={async () => {
@@ -258,7 +269,7 @@ function Shell() {
         <Suspense fallback={<Loader />}>
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/konto" element={<SettingsHub company={can(me, 'settings.manage')} />} />
+          <Route path="/konto" element={WERKORA ? <ToPlatformSettings company={false} /> : <SettingsHub company={can(me, 'settings.manage')} />} />
           <Route path="/karta" element={<MyTimesheet />} />
           <Route path="/karta/:week" element={<MyTimesheet />} />
           <Route path="/karty/:id" element={<TimesheetReview />} />
@@ -278,7 +289,7 @@ function Shell() {
           <Route path="/pracownicy/:id" element={<EmployeeDetail />} />
           {can(me, 'employee.manage') && <Route path="/organizacja" element={<Organization />} />}
           {can(me, 'user.manage') && <Route path="/uzytkownicy" element={<Users />} />}
-          <Route path="/ustawienia" element={<SettingsHub company={can(me, 'settings.manage')} />} />
+          <Route path="/ustawienia" element={WERKORA ? <ToPlatformSettings company={can(me, 'settings.manage')} /> : <SettingsHub company={can(me, 'settings.manage')} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </Suspense>

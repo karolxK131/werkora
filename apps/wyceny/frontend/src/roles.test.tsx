@@ -70,11 +70,11 @@ describe('widok Pracownika (employee) – E4-07a', () => {
   })
 
   it('menu Pracownika nie ma Dostawców, a Ustawienia nie mają zakładki Użytkownicy', async () => {
-    const fetchMock = mockApi({ '/auth/me': employeeMe, '/settings/company': { name: 'Firma', offer_validity_days: 30 }, '/app-config': { enabled_markets: ['PL'], currencies: ['PLN'], offer_languages: ['pl'], report_currency: 'PLN' } })
-    renderApp(<App />, '/ustawienia')
-    expect(await screen.findByText('Moje konto')).toBeTruthy()
+    const fetchMock = mockApi({ '/auth/me': employeeMe, '/platform/me': { modules: [{ code: 'ESTIMATE', name: 'Wyceny', path: '/', color: '#B45309', role: 'employee' }] }, '/settings/company': { name: 'Firma', offer_validity_days: 30 }, '/app-config': { enabled_markets: ['PL'], currencies: ['PLN'], offer_languages: ['pl'], report_currency: 'PLN' } })
+    renderApp(<App />, '/ustawienia/wyceny')
+    expect((await screen.findAllByText('Moje konto')).length).toBeGreaterThan(0)
     expect(screen.queryByText('Dostawcy')).toBeNull()
-    expect(screen.queryByRole('tab', { name: 'Użytkownicy' })).toBeNull()
+    expect(screen.queryByText('Użytkownicy')).toBeNull()
     expect(screen.queryByText(/Domyślne narzuty/)).toBeNull()
     expect(called(fetchMock, '/auth/users')).toBe(false)
   })

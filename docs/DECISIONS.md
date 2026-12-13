@@ -54,9 +54,13 @@ wdrożone ani kupione.
   różnią się tylko kolorem akcentu (Czas #1D4ED8, Wyceny #B45309, Projektowanie #166534). W Wycenach zniknęło
   ciemne menu i jego zwijanie do ikon.
 - Projektowanie: ten sam nagłówek, tryb nocny (arkusz z rzutem zostaje biały), panele o szerokości menu z innych modułów.
-- Ustawienia tylko pod zębatką w prawym górnym rogu, nie w menu bocznym: Wyceny → strona Ustawienia (z zakładką
-  Moje konto), Czas pracy → zakładki „Ustawienia firmy” (z uprawnieniem) i „Moje konto”, Projektowanie → okno
-  „Ustawienia projektu” (w samodzielnym Planerze zostają w panelu Właściwości).
+- Ustawienia są wspólne dla wszystkich modułów: jedna strona `/ustawienia/<sekcja>` w aplikacji platformy (Wyceny),
+  otwierana zębatką w prawym górnym rogu każdego modułu. Menu sekcji: Firma (Użytkownicy, Dostęp do modułów,
+  Kopie zapasowe, Bezpieczeństwo), Moduły (Wyceny, Czas pracy – przez API /api/v1, Projektowanie – domyślne
+  ustawienia nowych projektów w przeglądarce, klucz `werkora.plan.defaults`), Konto (Moje konto). W menu bocznym
+  modułów nie ma już ustawień. Sekcje zależą od roli i modułów firmy (osoba bez Wycen widzi np. tylko Moje konto).
+- Projektowanie: menu „Projekty” po lewej (Wszystkie projekty, Nowy projekt, Ostatnie; zwijane). Projekty zapisują
+  się same w przeglądarce (IndexedDB `werkora-projektowanie`), osobno każdy – dane nie opuszczają urządzenia.
 - Tryb nocny jest wspólny: zapamiętany w przeglądarce pod kluczem `werkora-theme` (ta sama domena).
 - Weryfikacja dwuetapowa i kody **wyłączone na razie** przełącznikiem `MFA_DISABLED=1` (domyślnie w
   `deploy/werkora`). Logowanie samym hasłem, ustawienia 2FA ukryte. Sekrety zostają w bazie – `MFA_DISABLED=0`

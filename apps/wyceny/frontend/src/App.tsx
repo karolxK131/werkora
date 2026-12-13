@@ -40,7 +40,7 @@ import Materials from './pages/Materials'
 import Offers from './pages/Offers'
 import ProjectEditor from './pages/ProjectEditor'
 import Projects from './pages/Projects'
-import Settings, { Account } from './pages/Settings'
+import Settings, { Account, useSettingsSections } from './pages/Settings'
 import Suppliers from './pages/Suppliers'
 import Templates from './pages/Templates'
 import { type WerkoraModule } from './werkora/ModuleSwitcher'
@@ -234,6 +234,81 @@ function SideNav({ onNavigate }: { onNavigate: () => void }) {
   )
 }
 
+/** Wspólne ustawienia Werkora pod /ustawienia/:sekcja – ta sama strona z każdego modułu (zębatka w nagłówku). */
+function SettingsShell({ modules }: { modules: WerkoraModule[] }) {
+  const [opened, { toggle, close }] = useDisclosure()
+  const nav = useNavigate()
+  const loc = useLocation()
+  const me = useMe()
+  const qc = useQueryClient()
+  const { setColorScheme } = useMantineColorScheme()
+  const scheme = useComputedColorScheme('light')
+  const mobile = useMediaQuery('(max-width: 48em)')
+  const sections = useSettingsSections(modules)
+  const id = loc.pathname.split('/')[2]
+  const current = sections.find((x) => x.id === id)
+  if (!current) return <Navigate to={`/ustawienia/${sections[0]!.id}`} replace />
+  const groups = [...new Set(sections.map((x) => x.group))]
+  return (
+    <AppShell
+      header={{ height: WERKORA_HEADER_HEIGHT }}
+      navbar={{ width: 248, breakpoint: 'sm', collapsed: { mobile: !opened } }}
+      padding="md"
+      classNames={{ header: 'app-header', main: 'app-main' }}
+    >
+      <AppShell.Header>
+        <WerkoraHeader
+          module={null}
+          modules={modules}
+          userName={me.data?.name}
+          userRole={roleName(me.data?.tenant_role)}
+          dark={scheme === 'dark'}
+          onToggleDark={() => setColorScheme(scheme === 'dark' ? 'light' : 'dark')}
+          compact={!!mobile}
+          homeHref="/ustawienia"
+          settingsHref="/ustawienia"
+          settingsActive
+          start={<Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" />}
+          onLogout={async () => {
+            await logout()
+            qc.clear()
+            nav('/login')
+          }}
+        />
+      </AppShell.Header>
+      <AppShell.Navbar p="xs" component="nav" aria-label="Ustawienia" className="settings-nav">
+        <AppShell.Section grow component={ScrollArea}>
+          {groups.map((g) => (
+            <div key={g}>
+              <div className="app-nav-section">{g}</div>
+              {sections
+                .filter((x) => x.group === g)
+                .map((x) => (
+                  <NavLink
+                    key={x.id}
+                    className="app-nav-link"
+                    href={`/ustawienia/${x.id}`}
+                    label={x.label}
+                    active={x.id === current.id}
+                    aria-current={x.id === current.id ? 'page' : undefined}
+                    onClick={(e) => {
+                      e.preventDefault()
+                      nav(`/ustawienia/${x.id}`)
+                      close()
+                    }}
+                  />
+                ))}
+            </div>
+          ))}
+        </AppShell.Section>
+      </AppShell.Navbar>
+      <AppShell.Main>
+        <Settings section={current} />
+      </AppShell.Main>
+    </AppShell>
+  )
+}
+
 function Shell() {
   const [opened, { toggle, close }] = useDisclosure()
   const nav = useNavigate()
@@ -251,6 +326,12 @@ function Shell() {
   if (me.data?.mfa_setup_required) return <ForceMfaSetup />
   if (me.data && !me.data.tenant_id) return <NoTenant />
   const modules = platform.data?.modules
+  if (loc.pathname === '/ustawienia' || loc.pathname.startsWith('/ustawienia/')) {
+    // bez odpowiedzi platformy (stara instalacja samych Wycen) – ustawienia samych Wycen
+    const fallback = platform.isError ? [{ code: 'ESTIMATE' as const, name: 'Wyceny', path: '/', color: '#B45309', role: me.data?.tenant_role }] : null
+    const mods = modules ?? fallback
+    return mods ? <SettingsShell modules={mods} /> : null
+  }
   if (modules && !modules.some((m) => m.code === 'ESTIMATE')) return <NoEstimateAccess modules={modules} />
 
   return (
@@ -270,9 +351,9 @@ function Shell() {
           onToggleDark={() => setColorScheme(scheme === 'dark' ? 'light' : 'dark')}
           compact={!!mobile}
           homeHref="/"
-          settingsHref="/ustawienia"
+          settingsHref="/ustawienia/wyceny"
           onSettings={() => {
-            nav('/ustawienia')
+            nav('/ustawienia/wyceny')
             close()
           }}
           settingsActive={loc.pathname.startsWith('/ustawienia')}
@@ -300,7 +381,6 @@ function Shell() {
           <Route path="/dostawcy" element={me.data && !costs ? <Navigate to="/" /> : <Suppliers />} />
           <Route path="/klienci" element={<Clients />} />
           <Route path="/szablony" element={<Templates />} />
-          <Route path="/ustawienia" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </AppShell.Main>

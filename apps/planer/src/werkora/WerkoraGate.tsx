@@ -1,29 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { CACHE_KEY, decide, fetchPlatform, loginUrl, readCache, writeCache, OFFLINE_DAYS, type Access } from './access'
 import { roleName, WerkoraHeader } from './WerkoraHeader'
-import { ProjectSettingsSection } from '../ui/RoomProps'
-
-/** Ustawienia projektu (zębatka w nagłówku Werkora) – w samodzielnym Planerze są w panelu Właściwości. */
-function SettingsDialog({ onClose }: { onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-  return (
-    <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog dialog-center werkora-settings" role="dialog" aria-label="Ustawienia projektu" data-testid="werkora-settings-dialog">
-        <div className="dialog-title">Ustawienia projektu</div>
-        <ProjectSettingsSection />
-        <div className="dialog-actions">
-          <button className="primary" onClick={onClose} autoFocus>
-            Gotowe
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
+import { ProjectsNav, ProjectsPage } from './ProjectsNav'
+import { startProjectLibrary } from './projects'
 
 /** Tryb nocny wspólny z Wycenami i Czasem pracy: ta sama zapamiętana wartość (Mantine, klucz 'werkora-theme'). */
 export const THEME_KEY = 'werkora-theme'
@@ -82,7 +61,9 @@ export const WERKORA = import.meta.env.VITE_WERKORA === '1'
 export function WerkoraGate({ children }: { children: ReactNode }) {
   const [access, setAccess] = useState<Access | null>(null)
   const [dark, toggleDark] = useDarkMode()
-  const [settings, setSettings] = useState(false)
+  // menu Projekty: lista projektów albo edytor bieżącego projektu
+  const [view, setView] = useState<'projects' | 'editor'>('editor')
+  useEffect(() => startProjectLibrary(), [])
   const [narrow, setNarrow] = useState(() => window.innerWidth < 720)
   useEffect(() => {
     const on = () => setNarrow(window.innerWidth < 720)
@@ -139,8 +120,7 @@ export function WerkoraGate({ children }: { children: ReactNode }) {
           onLogout={() => void logoutWerkora()}
           compact={narrow}
           homeHref="/plan/"
-          onSettings={() => setSettings(true)}
-          settingsActive={settings}
+          settingsHref="/ustawienia/projektowanie"
           extra={
             access.offline ? (
               <span className="werkora-offline" title={`Dostęp potwierdzony ${new Date(access.checkedAt).toLocaleDateString('pl-PL')}`}>
@@ -150,8 +130,14 @@ export function WerkoraGate({ children }: { children: ReactNode }) {
           }
         />
       </div>
-      <div className="werkora-body">{children}</div>
-      {settings && <SettingsDialog onClose={() => setSettings(false)} />}
+      <div className="werkora-main">
+        <ProjectsNav view={view} onView={setView} />
+        <div className="werkora-body">
+          {view === 'projects' && <ProjectsPage onOpened={() => setView('editor')} />}
+          {/* edytor zostaje zamontowany pod listą projektów (stan, autozapis, okna dialogowe) */}
+          {children}
+        </div>
+      </div>
     </div>
   )
 }

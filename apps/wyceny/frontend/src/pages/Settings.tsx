@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Card, ColorInput, FileButton, Group, Image, Modal, NumberInput, PasswordInput, Select, SimpleGrid, Stack, Table, Tabs, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { Alert, Badge, Button, Card, ColorInput, FileButton, Group, Image, Modal, NumberInput, PasswordInput, Select, SimpleGrid, Stack, Table, Text, TextInput, Textarea, Title } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -8,6 +8,7 @@ import { SurchargeEditor } from './project/SettingsTab'
 import { ActiveSessions, MfaPanel, TenantSecurity } from '../components/Mfa'
 import { DeleteAccount, TenantDataPanel } from '../components/TenantData'
 import ModuleAccess from './ModuleAccess'
+import { PlanSettings, TimeSettings } from '../components/ModuleSettings'
 
 function Company({ isAdmin }: { isAdmin: boolean }) {
   const costs = useCanSeeCosts()
@@ -441,59 +442,62 @@ export function SettingsHistory() {
   )
 }
 
-export default function Settings() {
+/** Sekcja wspólnych ustawień Werkora. Grupy w menu: Firma, Moduły, Konto. */
+export type SettingsSection = { id: string; label: string; group?: string; render: () => React.ReactNode }
+
+/**
+ * Jedna strona ustawień dla wszystkich modułów (zębatka w prawym górnym rogu Czasu pracy, Wycen i Projektowania).
+ * Sekcje zależą od roli i modułów firmy: bez modułu Wyceny nie ma sekcji opartych o jego dane.
+ */
+export function useSettingsSections(modules: { code: string; role?: string }[] | undefined): SettingsSection[] {
   const isAdmin = useIsAdmin()
   const costs = useCanSeeCosts()
   const me = useMe()
   const isOwner = me.data?.tenant_role === 'owner'
+  const has = (c: string) => !!modules?.some((m) => m.code === c)
+  const est = has('ESTIMATE')
+  const timeRole = modules?.find((m) => m.code === 'TIME')?.role
+  const out: SettingsSection[] = []
+  if (est && costs) out.push({ id: 'uzytkownicy', group: 'Firma', label: 'Użytkownicy', render: () => <Users /> })
+  if (isAdmin) out.push({ id: 'dostep', group: 'Firma', label: 'Dostęp do modułów', render: () => <ModuleAccess /> })
+  if (est && isAdmin) out.push({ id: 'kopie', group: 'Firma', label: 'Kopie zapasowe i dziennik', render: () => <Backup /> })
+  if (isOwner)
+    out.push({
+      id: 'bezpieczenstwo', group: 'Firma', label: 'Bezpieczeństwo i dane firmy',
+      render: () => (
+        <Stack>
+          {me.data?.mfa_available !== false && <TenantSecurity />}
+          <TenantDataPanel tenantName={me.data?.tenants?.find((t: any) => t.id === me.data?.tenant_id)?.name ?? ''} />
+        </Stack>
+      ),
+    })
+  if (est)
+    out.push({
+      id: 'wyceny', group: 'Moduły', label: 'Wyceny',
+      render: () => (
+        <Stack>
+          <Company isAdmin={isAdmin} />
+          {costs && (
+            <>
+              <Title order={4} mt="lg">Historia zmian</Title>
+              <SettingsHistory />
+            </>
+          )}
+        </Stack>
+      ),
+    })
+  if (timeRole === 'owner' || timeRole === 'admin') out.push({ id: 'czas', group: 'Moduły', label: 'Czas pracy', render: () => <TimeSettings /> })
+  if (has('PROJECTS')) out.push({ id: 'projektowanie', group: 'Moduły', label: 'Projektowanie', render: () => <PlanSettings /> })
+  out.push({ id: 'konto', group: 'Konto', label: 'Moje konto', render: () => <Account /> })
+  return out
+}
+
+/** Treść wspólnych ustawień: tytuł sekcji i jej zawartość (menu sekcji rysuje SettingsShell w App.tsx). */
+export default function Settings({ section }: { section: SettingsSection }) {
   return (
     <Stack>
-      <Title order={2}>Ustawienia</Title>
-      <Card withBorder>
-        <Tabs defaultValue="company">
-          <Tabs.List mb="md">
-            <Tabs.Tab value="company">Firma i oferty</Tabs.Tab>
-            {costs && <Tabs.Tab value="users">Użytkownicy</Tabs.Tab>}
-            {isAdmin && <Tabs.Tab value="modules">Dostęp do modułów</Tabs.Tab>}
-            {costs && <Tabs.Tab value="history">Historia zmian</Tabs.Tab>}
-            <Tabs.Tab value="account">Moje konto</Tabs.Tab>
-            {isAdmin && <Tabs.Tab value="backup">Kopie zapasowe i dziennik</Tabs.Tab>}
-            {isOwner && <Tabs.Tab value="security">Bezpieczeństwo i dane firmy</Tabs.Tab>}
-          </Tabs.List>
-          <Tabs.Panel value="company">
-            <Company isAdmin={isAdmin} />
-          </Tabs.Panel>
-          {costs && (
-            <Tabs.Panel value="users">
-              <Users />
-            </Tabs.Panel>
-          )}
-          {isAdmin && (
-            <Tabs.Panel value="modules">
-              <ModuleAccess />
-            </Tabs.Panel>
-          )}
-          {costs && (
-            <Tabs.Panel value="history">
-              <SettingsHistory />
-            </Tabs.Panel>
-          )}
-          <Tabs.Panel value="account">
-            <Account />
-          </Tabs.Panel>
-          {isAdmin && (
-            <Tabs.Panel value="backup">
-              <Backup />
-            </Tabs.Panel>
-          )}
-          {isOwner && (
-            <Tabs.Panel value="security">
-              {me.data?.mfa_available !== false && <TenantSecurity />}
-              <TenantDataPanel tenantName={me.data?.tenants?.find((t: any) => t.id === me.data?.tenant_id)?.name ?? ''} />
-            </Tabs.Panel>
-          )}
-        </Tabs>
-      </Card>
+      <Title order={2}>{section.label}</Title>
+      <Card withBorder>{section.render()}</Card>
     </Stack>
   )
 }

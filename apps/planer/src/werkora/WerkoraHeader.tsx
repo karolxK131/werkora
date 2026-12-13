@@ -94,7 +94,7 @@ export function ModuleMenu({
   compact = false,
 }: {
   modules: WerkoraModule[]
-  current: Code
+  current: Code | null
   dark?: boolean
   compact?: boolean
 }) {
@@ -205,6 +205,12 @@ const visuallyHidden: CSSProperties = {
  * `settingsHref` / `onSettings` – ikona ustawień modułu (zębatka); `settingsActive` – ustawienia są właśnie otwarte.
  * Ustawień nie ma w menu bocznym modułów – tylko tutaj.
  */
+/** Wspólne ustawienia Werkora (jedna strona dla wszystkich modułów, w aplikacji platformy pod /ustawienia). */
+export const SETTINGS_PATH = '/ustawienia'
+/** Kolor wspólnych ustawień – grafit, bo nie należą do żadnego modułu. */
+export const SETTINGS_COLOR = '#374151'
+export const SETTINGS_COLOR_ON_DARK = '#D1D5DB'
+
 export function WerkoraHeader({
   module,
   modules,
@@ -221,7 +227,8 @@ export function WerkoraHeader({
   onSettings,
   settingsActive = false,
 }: {
-  module: Code
+  /** null = wspólne ustawienia (napis „Ustawienia”, grafitowy akcent) */
+  module: Code | null
   modules: WerkoraModule[]
   userName?: string | null
   userRole?: string | null
@@ -237,14 +244,15 @@ export function WerkoraHeader({
   settingsActive?: boolean
 }) {
   const p = palette(dark)
-  const accent = MODULE_COLORS[module]
-  const accentText = (dark ? MODULE_COLORS_ON_DARK : MODULE_COLORS)[module]
+  const accent = module ? MODULE_COLORS[module] : SETTINGS_COLOR
+  const accentText = module ? (dark ? MODULE_COLORS_ON_DARK : MODULE_COLORS)[module] : dark ? SETTINGS_COLOR_ON_DARK : SETTINGS_COLOR
+  const label = module ? MODULE_NAMES[module] : 'Ustawienia'
   const iconBtn: CSSProperties = {
     display: 'grid', placeItems: 'center', width: 36, height: 36, borderRadius: 8, border: `1px solid ${p.line}`,
     background: 'transparent', color: p.fg, cursor: 'pointer', padding: 0, flex: 'none',
   }
   return (
-    <div className="werkora-header" data-module={module}
+    <div className="werkora-header" data-module={module ?? 'SETTINGS'}
       style={{
         display: 'flex', alignItems: 'center', gap: 12, height: '100%', minHeight: WERKORA_HEADER_HEIGHT - 3,
         padding: '0 16px', background: p.bg, color: p.fg, boxSizing: 'border-box',
@@ -253,7 +261,7 @@ export function WerkoraHeader({
     >
       {start}
       <a href={homeHref ?? modules.find((m) => m.code === module)?.path ?? '/'}
-        aria-label={`Werkora – ${MODULE_NAMES[module]}`}
+        aria-label={`Werkora – ${label}`}
         style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none', color: p.fg, minWidth: 0 }}
       >
         <span aria-hidden="true" style={{ display: 'grid', placeItems: 'center', width: 34, height: 34, borderRadius: 9, background: accent, color: '#FFFFFF', fontWeight: 800, fontSize: 17, flex: 'none' }}>
@@ -262,7 +270,7 @@ export function WerkoraHeader({
         <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.15, minWidth: 0 }}>
           <span style={{ fontSize: 17, fontWeight: 800, letterSpacing: '-0.01em' }}>Werkora</span>
           <span data-testid="werkora-module-name" style={{ fontSize: 12.5, fontWeight: 600, color: accentText, whiteSpace: 'nowrap' }}>
-            {MODULE_NAMES[module]}
+            {label}
           </span>
         </span>
       </a>
