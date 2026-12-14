@@ -28,6 +28,8 @@ export interface PdfDocumentHandle {
   readonly pages: PdfPageInfo[]
   /** Renderuje region strony do canvas w skali `scale` pikseli na punkt. */
   render(pageIndex: number, canvas: HTMLCanvasElement, scale: number, region?: RenderRegion): RenderJob
+  /** proste odcinki rysunku wektorowego strony (pt, przestrzeń strony) – do przyciągania do ścian; brak = rysunek rastrowy */
+  lineSegments?(pageIndex: number): Promise<import('../geometry/walls').Segment[]>
   /** załączniki osadzone w PDF (nazwa -> bajty) */
   attachments(): Promise<Record<string, Uint8Array>>
   destroy(): Promise<void>

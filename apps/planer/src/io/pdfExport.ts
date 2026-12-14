@@ -14,6 +14,7 @@ import { roomLabel } from '../ui/roomStyle'
 import type { Report } from '../reports/summary'
 import { drawReportPages } from './reportPdf'
 import { PLANER_ATTACHMENT_NAME } from './planerFormat'
+import { flipAnchor, textUpsideDown, TEXT_MID } from '../symbols/upright'
 export { PLANER_ATTACHMENT_NAME }
 
 export interface FontBytes {
@@ -99,8 +100,10 @@ function drawSymbol(c: PageCanvas, el: SymbolElement, project: Project) {
   if (!def) return
   const color = project.circuits.find((x) => x.id === el.props.circuitId)?.color ?? SYMBOL_COLOR
   const m = symbolMatrix(el)
+  const flip = textUpsideDown(el.rotation)
   for (const p of def.body) {
     if (p.k === 'path') c.path(p.d, m, { stroke: color, width: p.w ?? DEFAULT_STROKE_MM, fill: p.fill === 'solid' ? color : undefined })
+    else if (flip) c.text(p.text, compose(m, translate(p.x, p.y - p.size * TEXT_MID), rotate(180), translate(0, p.size * TEXT_MID)), { size: p.size, color, bold: p.bold, anchor: flipAnchor(p.anchor) })
     else c.text(p.text, compose(m, translate(p.x, p.y)), { size: p.size, color, bold: p.bold, anchor: p.anchor ?? 'middle' })
   }
   if (el.number) {

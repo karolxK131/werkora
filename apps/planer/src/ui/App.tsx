@@ -26,6 +26,7 @@ import { InstallButton, UpdateBanner } from './PwaBanner'
 import { startAutosave } from '../io/projectFile'
 import { getEditorStore } from '../store/editor'
 import { useTransient } from '../store/transient'
+import { pdfWallIndex } from '../tools/walls'
 
 export function App() {
   const [dragOver, setDragOver] = useState(false)
@@ -51,10 +52,12 @@ export function App() {
     window.addEventListener('keydown', kd)
     // wyjście z narzędzia wstawiania usuwa podgląd symbolu
     const unsub = getEditorStore().subscribe((s, prev) => {
-      if (s.tool !== prev.tool && s.tool !== 'place') useTransient.getState().set({ ghost: null, snapPoint: null })
+      if (s.tool !== prev.tool && s.tool !== 'place') useTransient.getState().set({ ghost: null, snapPoint: null, snapWall: null })
       // wybranie narzędzia lub symbolu w wysuniętej bibliotece chowa ją, żeby od razu wstawiać na planie
       if (s.tool !== prev.tool || s.activeSymbolId !== prev.activeSymbolId) setDrawer((d) => (d === 'left' ? null : d))
       if (s.currentPage !== prev.currentPage) useTransient.getState().set({ preview: null, marquee: null, draft: null })
+      // linie ścian z PDF odczytywane w tle zaraz po otwarciu strony – gotowe, zanim użytkownik wstawi pierwszy symbol
+      if (s.currentPage && (s.currentPage !== prev.currentPage || s.sources !== prev.sources)) pdfWallIndex(s.currentPage)
     })
     const stopAutosave = startAutosave()
     // sygnał gotowości (skróty klawiaturowe aktywne) – używany przez testy e2e

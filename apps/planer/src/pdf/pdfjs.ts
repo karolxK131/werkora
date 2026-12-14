@@ -1,5 +1,7 @@
 import * as pdfjs from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import type { Segment } from '../geometry/walls'
+import { extractSegments } from './vectorSegments'
 import type { PdfDocumentHandle, PdfPageInfo, RenderJob, RenderRegion } from './types'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
@@ -79,6 +81,21 @@ class PdfjsDocument implements PdfDocumentHandle {
         task?.cancel()
       },
     }
+  }
+
+  async lineSegments(pageIndex: number): Promise<Segment[]> {
+    const page = await this.doc.getPage(pageIndex + 1)
+    const vp = page.getViewport({ scale: 1 })
+    const list = await page.getOperatorList()
+    const O = pdfjs.OPS
+    return extractSegments(list.fnArray, list.argsArray, vp.transform as unknown as [number, number, number, number, number, number], {
+      save: O.save,
+      restore: O.restore,
+      transform: O.transform,
+      constructPath: O.constructPath,
+      paintFormXObjectBegin: O.paintFormXObjectBegin,
+      paintFormXObjectEnd: O.paintFormXObjectEnd,
+    })
   }
 
   async attachments() {

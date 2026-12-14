@@ -4,14 +4,21 @@ import type { SymbolDef } from '../symbols/types'
 export const DEFAULT_STROKE_MM = 0.25
 
 /** Rysuje prymitywy symbolu w jego lokalnym układzie (mm). */
-export const SymbolGlyph = memo(function SymbolGlyph({ def, color = '#c00000' }: { def: SymbolDef; color?: string }) {
+/**
+ * `upright`: obrót elementu – napisy w symbolu obrócone „do góry nogami” (90° < obrót < 270°)
+ * obracane są o 180° w miejscu, żeby dało się je czytać (np. „2” w gnieździe podwójnym na ścianie od góry).
+ */
+import { flipAnchor, textUpsideDown, TEXT_MID } from '../symbols/upright'
+
+export const SymbolGlyph = memo(function SymbolGlyph({ def, color = '#c00000', rotation = 0 }: { def: SymbolDef; color?: string; rotation?: number }) {
+  const flip = textUpsideDown(rotation)
   return (
     <g stroke={color} fill="none" strokeWidth={DEFAULT_STROKE_MM} strokeLinecap="round" strokeLinejoin="round">
       {def.body.map((p, i) =>
         p.k === 'path' ? (
           <path key={i} d={p.d} fill={p.fill === 'solid' ? color : 'none'} strokeWidth={p.w ?? DEFAULT_STROKE_MM} />
         ) : (
-          <text key={i} x={p.x} y={p.y} fontSize={p.size} textAnchor={p.anchor ?? 'middle'} fontWeight={p.bold ? 700 : 400} fill={color} stroke="none" fontFamily="Arial, Helvetica, sans-serif">
+          <text key={i} x={p.x} y={p.y} fontSize={p.size} textAnchor={flip ? flipAnchor(p.anchor) : (p.anchor ?? 'middle')} transform={flip ? `rotate(180 ${p.x} ${p.y - p.size * TEXT_MID})` : undefined} fontWeight={p.bold ? 700 : 400} fill={color} stroke="none" fontFamily="Arial, Helvetica, sans-serif">
             {p.text}
           </text>
         ),
