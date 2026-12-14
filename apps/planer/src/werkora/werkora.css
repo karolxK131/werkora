@@ -66,7 +66,9 @@ html.dark .empty-steps li::marker, html.dark .sb-tool .ico { color: var(--accent
 html.werkora .panel { background: var(--surface); }
 
 /* Menu „Projekty” po lewej – ten sam wygląd co menu w Czasie pracy i Wycenach. */
-.werkora-main { flex: 1; min-height: 0; display: flex; }
+/* isolation: wszystko pod nagłówkiem (strona „Wszystkie projekty”, okna, szuflady na tablecie) ma własny
+ * stos warstw i nigdy nie przykryje nagłówka z menu „Moduły” – przełącznik modułów zawsze dostępny. */
+.werkora-main { flex: 1; min-height: 0; display: flex; isolation: isolate; }
 .werkora-main .werkora-body { position: relative; min-width: 0; }
 .wk-nav { width: 248px; flex: none; display: flex; flex-direction: column; background: var(--surface); border-right: 1px solid var(--line); padding: 8px; box-sizing: border-box; font-size: 14px; }
 .wk-nav[data-collapsed] { width: 56px; }
