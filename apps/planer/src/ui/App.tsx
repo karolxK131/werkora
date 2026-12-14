@@ -11,6 +11,7 @@ import '../tools'
 import { ElementsOverlay } from './ElementsOverlay'
 import { ScreenOverlay } from './ScreenOverlay'
 import { LibraryPanel } from './LibraryPanel'
+import { FavoritesBar } from './FavoritesBar'
 import { PropertiesPanel } from './PropertiesPanel'
 import { LayersPanel } from './LayersPanel'
 import { Tabs } from './Tabs'
@@ -99,9 +100,12 @@ export function App() {
         <ChoiceDialog />
         <ContextMenu />
         <ShortcutsHelp />
-        <Workspace overlay={<InteractionLayer><ScreenOverlay /></InteractionLayer>}>
-          <ElementsOverlay />
-        </Workspace>
+        <FavoritesBar />
+        <div className="center-body">
+          <Workspace overlay={<InteractionLayer><ScreenOverlay /></InteractionLayer>}>
+            <ElementsOverlay />
+          </Workspace>
+        </div>
       </main>
       <aside className="panel panel-right">
         <Tabs testId="right-tabs" tabs={[{ id: 'props', label: 'Właściwości', content: <PropertiesPanel /> }, { id: 'layers', label: 'Warstwy', content: <LayersPanel /> }, { id: 'reports', label: 'Zestawienie', content: <ReportsPanel /> }]} />

@@ -1,4 +1,5 @@
 import { ELECTRICAL_CATEGORIES, ELECTRICAL_SYMBOLS } from './electrical'
+import { PNEN_CATEGORIES, PNEN_SYMBOLS } from './pnen60617'
 import type { SymbolCategory, SymbolDef } from './types'
 
 /** Rejestr symboli – nowe branże dodaje się przez registerSymbols bez zmian w edytorze. */
@@ -14,6 +15,7 @@ export function registerSymbols(cats: SymbolCategory[], defs: SymbolDef[]) {
 }
 
 registerSymbols(ELECTRICAL_CATEGORIES, ELECTRICAL_SYMBOLS)
+registerSymbols(PNEN_CATEGORIES, PNEN_SYMBOLS)
 
 export const MM_TO_PT = 72 / 25.4
 
