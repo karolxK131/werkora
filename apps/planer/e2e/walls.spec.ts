@@ -1,14 +1,21 @@
 import { expect, test, type Page } from '@playwright/test'
-import { GRID, clickPage, elements, openPdf, pageToScreen, setView } from './helpers'
+import { GRID, clickPage, elements, openFile, openPdf, pageToScreen, setView } from './helpers'
 
 // plan-a3.pdf (scripts/make-fixtures.mjs): ściana działowa pionowa x ≈ 343,46 pt, pozioma y ≈ 315,12 pt (od x ≈ 343,46)
 const INNER_X = 60 + (5000 * 72) / 25.4 / 50
 const INNER_Y = 60 + (4500 * 72) / 25.4 / 50
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, info) => {
+  if (info.title.includes('zdjęci')) return
   await openPdf(page, 'plan-a3.pdf')
   await setView(page, { zoom: 1.4, rotation: 0 })
+  await wallsDetected(page)
 })
+
+/** Czeka na zakończenie wykrywania ścian na bieżącej stronie (w tle, po otwarciu). */
+async function wallsDetected(page: Page) {
+  await expect.poll(() => page.evaluate(() => (window as any).__planerWalls((window as any).__planer.getState().currentPage)), { timeout: 15000 }).toBeGreaterThan(4)
+}
 
 /** Najeżdża kursorem (podgląd przykleja się do ściany) i klika. */
 async function placeAt(page: Page, x: number, y: number, expectWall = true, alt = false) {
@@ -31,10 +38,13 @@ test('gniazdo przykleja się do ściany z rysunku PDF i obraca do pomieszczenia'
   await placeAt(page, 450, INNER_Y + 6) // od strony sypialni
   const s = await symbols(page)
   expect(s).toHaveLength(4)
-  expect(s[0]!.x).toBeCloseTo(INNER_X, 1)
-  expect(s[0]!.y).toBeCloseTo(200, 1)
-  expect(s[1]!.x).toBeCloseTo(INNER_X, 1)
-  expect(s[2]!.y).toBeCloseTo(INNER_Y, 1)
+  // przyklejone do lica ściany (kreska 1,5 pt – lico 0,75 pt od osi), od strony kursora
+  expect(s[0]!.x - INNER_X).toBeGreaterThan(0.2)
+  expect(s[0]!.x - INNER_X).toBeLessThan(1.3)
+  expect(s[0]!.y).toBeCloseTo(200, 0)
+  expect(INNER_X - s[1]!.x).toBeGreaterThan(0.2)
+  expect(INNER_X - s[1]!.x).toBeLessThan(1.3)
+  expect(Math.abs(s[2]!.y - INNER_Y)).toBeLessThan(1.3)
   expect(s.map((e) => e.rotation)).toEqual([90, 270, 0, 180])
 })
 
@@ -75,4 +85,24 @@ test('przeciągnięty łącznik przykleja się do obrysu pomieszczenia', async (
   expect(s!.rotation).toBe(270) // prawa ściana – symbol skierowany w lewo, do pomieszczenia
   await page.keyboard.press('Control+z')
   expect((await symbols(page))[0]!.rotation).toBe(0)
+})
+
+test('zdjęcie planu (przechylone, z cieniem): ściany wykryte z obrazu, gniazdo przyklejone i obrócone', async ({ page }) => {
+  // e2e/fixtures/plan-zdjecie.jpg: plan-a3.pdf w 100 dpi obrócony o 1,5° w lewo, rozmyty, z cieniem i szumem.
+  // Ściana działowa w punkcie (469,1; 287,0) px, pozioma w (690,6; 441,2) px; 1 px = 1 pt strony.
+  await page.goto('/')
+  await openFile(page, 'plan-zdjecie.jpg')
+  await expect(page.getByTestId('pdf-base')).toHaveAttribute('data-rendering', '0')
+  await setView(page, { zoom: 1, rotation: 0 })
+  await wallsDetected(page)
+  await page.getByTestId('lib-el.gn.1').click()
+  await placeAt(page, 469.1 + 6, 287) // ściana działowa od strony kuchni
+  await placeAt(page, 690.6, 441.2 - 6) // ściana pozioma od strony kuchni
+  const s = await symbols(page)
+  expect(s).toHaveLength(2)
+  // ściana pionowa przechylona o 1,5° – obrót ok. 90°, symbol na licu ściany
+  expect(Math.abs(s[0]!.rotation - 88.5)).toBeLessThan(1.6)
+  expect(Math.abs(s[0]!.x - 469.1)).toBeLessThan(3)
+  expect(Math.abs(s[1]!.rotation - 358.5) % 358).toBeLessThan(1.6)
+  expect(Math.abs(s[1]!.y - 441.2)).toBeLessThan(3)
 })

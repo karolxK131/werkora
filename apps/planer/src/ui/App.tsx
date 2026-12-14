@@ -56,8 +56,8 @@ export function App() {
       // wybranie narzędzia lub symbolu w wysuniętej bibliotece chowa ją, żeby od razu wstawiać na planie
       if (s.tool !== prev.tool || s.activeSymbolId !== prev.activeSymbolId) setDrawer((d) => (d === 'left' ? null : d))
       if (s.currentPage !== prev.currentPage) useTransient.getState().set({ preview: null, marquee: null, draft: null })
-      // linie ścian z PDF odczytywane w tle zaraz po otwarciu strony – gotowe, zanim użytkownik wstawi pierwszy symbol
-      if (s.currentPage && (s.currentPage !== prev.currentPage || s.sources !== prev.sources)) pdfWallIndex(s.currentPage)
+      // ściany strony wykrywane w tle od chwili wybrania symbolu do wstawienia – gotowe, zanim padnie pierwsze kliknięcie
+      if (s.currentPage && s.tool === 'place' && (s.tool !== prev.tool || s.currentPage !== prev.currentPage || s.sources !== prev.sources)) pdfWallIndex(s.currentPage)
     })
     const stopAutosave = startAutosave()
     // sygnał gotowości (skróty klawiaturowe aktywne) – używany przez testy e2e
