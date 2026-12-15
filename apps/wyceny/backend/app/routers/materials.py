@@ -240,9 +240,12 @@ def _dec(v) -> Decimal | None:
     if v is None or str(v).strip() == "":
         return None
     try:
-        return Decimal(str(v).replace(" ", "").replace(",", "."))
+        d = Decimal(str(v).replace(" ", "").replace(",", "."))
     except InvalidOperation:
         raise ValueError(f"niepoprawna liczba '{v}'")
+    if not d.is_finite():  # „NaN”, „Infinity” – Decimal je przyjmuje, ale potem psują ceny i sumy
+        raise ValueError(f"niepoprawna liczba '{v}'")
+    return d
 
 
 class ImportTooLarge(Exception):

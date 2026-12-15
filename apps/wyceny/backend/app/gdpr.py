@@ -62,8 +62,18 @@ def scrub_text(text: str, toks: list[str]) -> str:
     return text
 
 
+_NUMBER = re.compile(r"[+-]?\d+([.,]\d+)?([eE][+-]?\d+)?")
+
+
 def scrub_json(value, toks: list[str]):
     if isinstance(value, str):
+        if _NUMBER.fullmatch(value.strip()):
+            # liczba zapisana tekstem (ilość, cena w wersji): krótki człon nazwy klienta (np. „1000”) nie może jej
+            # zepsuć – wersja przestałaby się otwierać; telefon/NIP (co najmniej 6 cyfr) nadal jest usuwany
+            digits = re.sub(r"\D", "", value)
+            if any(len(d) >= 6 and d in digits for d in (re.sub(r"\D", "", t) for t in toks)):
+                return MARK
+            return value
         return scrub_text(value, toks)
     if isinstance(value, list):
         return [scrub_json(v, toks) for v in value]

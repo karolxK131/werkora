@@ -155,15 +155,25 @@ def my_sessions(s: UserSession = Depends(current_session), user: User = Depends(
              "current": r.id == s.id} for r in rows]
 
 
+def _check_password_or_fail(db: Session, user: User, password: str, request: Request, message: str) -> None:
+    """Ponowne podanie hasła przy zalogowanej sesji – ten sam limit błędnych prób co przy logowaniu,
+    żeby skradziona sesja nie służyła do zgadywania hasła."""
+    ip = client_ip(request)
+    if login_blocked(db, user.email, ip):
+        raise HTTPException(429, "Zbyt wiele błędnych prób hasła. Spróbuj ponownie za kilka minut.")
+    if not verify_password(password, user.password_hash):
+        record_failed_login(db, user.email, ip)
+        raise HTTPException(400, message)
+
+
 @router.post("/sessions/{sid}/end")
-def end_session(sid: int, body: EndSessionIn, s: UserSession = Depends(current_session),
+def end_session(sid: int, body: EndSessionIn, request: Request, s: UserSession = Depends(current_session),
                 user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Zakończenie wybranej sesji własnego konta – po ponownym podaniu hasła (ASVS 7.5.2)."""
     target = db.scalar(select(UserSession).where(UserSession.id == sid, UserSession.user_id == user.id))
     if target is None:
         raise HTTPException(404, "Nie znaleziono sesji")
-    if not verify_password(body.password, user.password_hash):
-        raise HTTPException(400, "Błędne hasło")
+    _check_password_or_fail(db, user, body.password, request, "Błędne hasło")
     if target.id == s.id:
         raise HTTPException(400, "To jest bieżąca sesja – użyj „Wyloguj”")
     db.delete(target)
@@ -199,8 +209,7 @@ class PasswordChange(BaseModel):
 @router.post("/change-password")
 def change_password(body: PasswordChange, request: Request, response: Response, user: User = Depends(current_user),
                     db: Session = Depends(get_db)):
-    if not verify_password(body.old_password, user.password_hash):
-        raise HTTPException(400, "Błędne obecne hasło")
+    _check_password_or_fail(db, user, body.old_password, request, "Błędne obecne hasło")
     if body.new_password == body.old_password:
         raise HTTPException(400, "Nowe hasło musi różnić się od obecnego")
     if problem := password_problem(body.new_password, user.email):
@@ -275,6 +284,9 @@ def update_user(uid: int, body: UserIn, me: User = Depends(admin), db: Session =
         end_sessions(db, u.id, tenant_id=me.tenant_id)
     m.role, m.active = new_role, body.active
     u.name = body.name
+    if body.password and m.role == "owner" and u.id != me.id:
+        # hasło właściciela zmienia tylko on sam – inaczej administrator mógłby przejąć konto szefa
+        raise HTTPException(403, "Hasło właściciela firmy może zmienić tylko on sam")
     if body.password:
         others = db.scalar(select(TenantMember.id).where(TenantMember.user_id == uid,
                                                          TenantMember.tenant_id != me.tenant_id).limit(1))

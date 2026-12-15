@@ -8,6 +8,7 @@
  * - tekst „przygaszony” (dimmed) to #6B7280 (4,6:1); domyślny szary Mantine #868E96 miał 3,2:1,
  * - nagłówek aplikacji jest grafitowy #374151, logo na nim w amber-5 (4,8:1).
  */
+import { onNumberBeforeInput, onNumberPaste } from './numberPaste'
 import { createTheme, type CSSVariablesResolver, type MantineColorsTuple } from '@mantine/core'
 import { WERKORA } from './werkora/mode'
 
@@ -78,6 +79,9 @@ export const theme = createTheme({
   components: {
     // Odznaki statusów domyślnie „light”: czytelny ciemny tekst na jasnym tle zamiast białego na kolorze.
     Badge: { defaultProps: { variant: 'light' } },
+    // Liczby po polsku: przecinek dziesiętny, kropka z klawiatury telefonu też działa jako przecinek,
+    // wklejone „30.5” / „7:30” zamieniane na „30,5” / „7,5” (test Werkory 15.12: stawka x10, godziny 75 h)
+    NumberInput: { defaultProps: { decimalSeparator: ',', allowedDecimalSeparators: ['.', ','], onPaste: onNumberPaste, onBeforeInput: onNumberBeforeInput } },
   },
 })
 

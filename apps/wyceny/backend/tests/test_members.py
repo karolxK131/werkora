@@ -115,3 +115,16 @@ def test_operator_reset_and_unlock(client, firm, capsys):
     assert client.get("/api/auth/me", headers=h).status_code == 401  # sesje zakończone
     r = client.post("/api/auth/login", data={"username": "operator-reset@example.com", "password": pw})
     assert r.status_code == 200 and r.json()["user"]["must_change_password"] is True
+
+
+def test_admin_cannot_set_owner_password(client, firm):
+    """Test Werkory 15.12: administrator nie może ustawić hasła właścicielowi (przejęcie konta szefa)."""
+    make_user(client, firm["owner"], "admin-haslo-e@example.com", "admin")
+    ha = login(client, "admin-haslo-e@example.com")
+    owner_id = uid_of("wlasciciel-e@example.com")
+    r = client.put(f"/api/auth/users/{owner_id}", headers=ha,
+                   json={"email": "wlasciciel-e@example.com", "name": "Właściciel E", "role": "admin",
+                         "password": "Przejete-Konto-2026!"})
+    assert r.status_code == 403
+    assert client.post("/api/auth/login", data={"username": "wlasciciel-e@example.com",
+                                                "password": "Przejete-Konto-2026!"}).status_code == 401

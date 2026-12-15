@@ -170,3 +170,23 @@ def test_list_and_end_own_sessions(account):
         assert b1.post(f"/api/auth/sessions/{sid}/end", headers=h1, json={"password": PW}).status_code == 200
     assert b2.get("/api/auth/me").status_code == 401
     assert b1.get("/api/auth/me").status_code == 200
+
+
+def test_password_recheck_is_rate_limited(client, auth):
+    """Test Werkory 15.12: zakończenie sesji z hasłem nie może służyć do zgadywania hasła bez limitu."""
+    from app.auth import LOGIN_LIMIT_ACCOUNT
+    make_user(client, auth, "sesje-limit@example.com", "estimator")
+    b1, _ = browser_login("sesje-limit@example.com")
+    b2, _ = browser_login("sesje-limit@example.com")
+    h1 = {"X-CSRF-Token": b1.cookies["wyceny_csrf"]}
+    other = next(r for r in b1.get("/api/auth/sessions").json() if not r["current"])
+    codes = [b1.post(f"/api/auth/sessions/{other['id']}/end", headers=h1, json={"password": "zle"}).status_code
+             for _ in range(LOGIN_LIMIT_ACCOUNT + 1)]
+    assert codes[-1] == 429
+    # po blokadzie nawet poprawne hasło nie przechodzi (ta sama blokada co przy logowaniu)
+    assert b1.post(f"/api/auth/sessions/{other['id']}/end", headers=h1, json={"password": PW}).status_code == 429
+    from app.models import LoginAttempt
+    from sqlalchemy import delete
+    with SessionLocal() as db:
+        db.execute(delete(LoginAttempt))
+        db.commit()
