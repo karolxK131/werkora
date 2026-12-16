@@ -37,18 +37,40 @@ export async function logout() {
   clearSession()
 }
 
+// Wersjonowanie optymistyczne projektu: pamiętamy „id:rev” ostatnio wczytanego projektu i dołączamy je do zapisów,
+// dzięki czemu nieaktualna karta (lub inna osoba) dostaje 409 zamiast po cichu nadpisywać cudze zmiany.
+let seenProject: { id: number; rev: number } | null = null
+
+/** Zapamiętuje stan projektu z odpowiedzi serwera (pełny projekt albo odpowiedź częściowa). */
+export function rememberProject(p: any) {
+  if (p && typeof p === 'object' && typeof p.id === 'number' && typeof p.rev === 'number' && 'calculation' in p) seenProject = { id: p.id, rev: p.rev }
+}
+
+/** Zdarzenie dla edytora wyceny: serwer odrzucił zapis, bo projekt zmienił się w innej karcie / przez inną osobę. */
+export const PROJECT_CONFLICT_EVENT = 'werkora:project-conflict'
+
 function authHeaders(method: string): Record<string, string> {
   const headers: Record<string, string> = {}
   const t = csrfToken()
   if (t && !['GET', 'HEAD', 'OPTIONS'].includes(method)) headers['X-CSRF-Token'] = t
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && seenProject) {
+    headers['X-Project-Rev'] = `${seenProject.id}:${seenProject.rev}`
+    headers['X-Partial'] = '1' // serwer odsyła tylko zmienioną sekcję i sumy (duże kosztorysy)
+  }
   return headers
 }
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, msg: string) {
+  /** 409 „projekt zmieniony w międzyczasie” (nagłówek X-Conflict) */
+  conflict: boolean
+  /** 409 „wymagane potwierdzenie” (nagłówek X-Confirm-Required) */
+  needsConfirm: boolean
+  constructor(status: number, msg: string, conflict = false, needsConfirm = false) {
     super(msg)
     this.status = status
+    this.conflict = conflict
+    this.needsConfirm = needsConfirm
   }
 }
 
@@ -80,10 +102,14 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     } catch {
       /* pusta odpowiedź */
     }
-    throw new ApiError(r.status, detail(b))
+    const conflict = r.headers.get('X-Conflict') === 'rev'
+    if (conflict) window.dispatchEvent(new CustomEvent(PROJECT_CONFLICT_EVENT))
+    throw new ApiError(r.status, detail(b), conflict, r.headers.get('X-Confirm-Required') === '1')
   }
   const ct = r.headers.get('content-type') || ''
-  return (ct.includes('application/json') ? r.json() : r.text()) as Promise<T>
+  const out = await (ct.includes('application/json') ? r.json() : r.text())
+  rememberProject(out)
+  return out as T
 }
 
 /** Pobranie pliku (PDF, XLSX, CSV) z zachowaniem autoryzacji. */
@@ -136,6 +162,10 @@ export const fmtMoney = (v: string | number | null | undefined, cur = '') => {
 
 export const fmtNum = (v: string | number | null | undefined, max = 2) =>
   Number(v || 0).toLocaleString('pl-PL', { maximumFractionDigits: max })
+
+/** Netto na m²: bez powierzchni „–” zamiast „0,00”. */
+export const fmtPerM2 = (net: string | number | null | undefined, area: string | number | null | undefined) =>
+  Number(area) > 0 ? fmtMoney(Number(net) / Number(area)) : '–'
 
 export const fmtDate = (v?: string | null) => (v ? new Date(v).toLocaleDateString('pl-PL') : '')
 export const fmtDateTime = (v?: string | null) => (v ? new Date(v).toLocaleString('pl-PL') : '')

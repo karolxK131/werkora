@@ -20,6 +20,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { METHODS, api, notifyOk } from '../../api'
 import type { Mut } from '../ProjectEditor'
+import { markDirty } from './dirty'
 
 const DIRECT = ['M', 'R', 'S', 'T', 'D']
 
@@ -29,6 +30,10 @@ export function SurchargeEditor({ value, onSave, canEdit }: { value: any[]; onSa
   const presets = useQuery({ queryKey: ['presets'], queryFn: () => api('/surcharge-presets') })
   const set = (i: number, k: string, v: any) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)))
   const dirty = JSON.stringify(rows) !== JSON.stringify(value)
+  useEffect(() => {
+    markDirty('surcharges', dirty) // ostrzeżenie przy zmianie zakładki z niezapisanymi narzutami
+    return () => markDirty('surcharges', false)
+  }, [dirty])
 
   return (
     <Stack gap="xs">

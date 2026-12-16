@@ -59,7 +59,7 @@ export default function Dashboard() {
         <Kpi label="Wysłane oferty" value={data.sent_offers} />
         <Kpi label="Zaakceptowane" value={data.accepted} />
         <Kpi label="Odrzucone" value={data.rejected} />
-        <Kpi label="Skuteczność" value={`${data.win_rate_pct.replace('.', ',')}%`} hint="zaakceptowane / rozstrzygnięte" />
+        <Kpi label="Skuteczność" value={`${data.win_rate_pct.replace('.', ',')}%`} hint="zaakceptowane / wszystkie wysłane oferty" />
       </SimpleGrid>
       <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }}>
         <Kpi label="Wartość przygotowanych ofert (netto)" value={fmtMoney(data.offers_value, cur)} />

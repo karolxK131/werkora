@@ -53,6 +53,16 @@ export default function Offers() {
                 <Table.Tr key={o.id} className="clickable" onClick={() => nav(`/projekty/${o.project_id}`)}>
                   <Table.Td style={{ whiteSpace: 'nowrap' }}>
                     {o.number}{' '}
+                    {o.superseded && (
+                      <Badge size="xs" color="gray" title="Dla tego zlecenia wystawiono nowszą ofertę – ta nie jest już aktualna">
+                        zastąpiona
+                      </Badge>
+                    )}{' '}
+                    {o.project_in_trash && (
+                      <Badge size="xs" color="red" title="Zlecenie jest w koszu – oferta nie liczy się w panelu">
+                        zlecenie w koszu
+                      </Badge>
+                    )}{' '}
                     {o.reconstructed && (
                       <Badge size="xs" color="orange" title="Plik odtworzony z zapisanej wersji, nie oryginał wysłany klientowi">
                         odtworzona

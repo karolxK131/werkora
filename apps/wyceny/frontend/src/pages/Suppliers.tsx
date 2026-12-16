@@ -9,6 +9,7 @@ export default function Suppliers() {
     <CrudPage
       title="Dostawcy"
       endpoint="/suppliers"
+      canDelete
       intro="Każdy produkt może mieć różne ceny u różnych dostawców. Rabat dostawcy jest stosowany, gdy wprowadzasz lub importujesz cenę katalogową. Integracje API z hurtowniami nie są jeszcze dostępne – cenniki importuj z Excel/CSV w Bazie materiałów."
       empty={{ name: '', contact: '', email: '', phone: '', country: 'PL', currency: 'PLN', discount_pct: 0, terms: '', active: true }}
       fields={[

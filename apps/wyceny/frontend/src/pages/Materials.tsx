@@ -1,4 +1,5 @@
 import {
+  Alert,
   Badge,
   Button,
   Card,
@@ -6,6 +7,7 @@ import {
   FileButton,
   Group,
   Menu,
+  Modal,
   NumberInput,
   Select,
   SimpleGrid,
@@ -18,7 +20,7 @@ import {
   Title,
 } from '@mantine/core'
 import { IconDownload, IconPlus, IconSearch, IconUpload } from '@tabler/icons-react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useCanEdit, useCanSeeCosts } from '../App'
 import { api, download, fmtDateTime, fmtMoney, notifyError, notifyOk } from '../api'
@@ -65,12 +67,13 @@ function MaterialDrawer({ id, opened, onClose }: { id: number | null; opened: bo
   async function addPrice() {
     try {
       const body: any = { supplier_id: Number(price.supplier_id), currency: price.currency }
-      for (const k of ['list_price', 'purchase_price', 'sell_price']) body[k] = price[k] === '' ? null : String(price[k]).replace(',', '.')
+      for (const k of ['list_price', 'purchase_price', 'sell_price']) body[k] = price[k] === '' ? null : String(price[k]).replace(/\s/g, '').replace(',', '.')
       const r = await api(`/materials/${id}/prices`, { body })
       qc.setQueryData(['material', id], r)
       qc.invalidateQueries({ queryKey: ['materials'] })
       setPrice({ ...price, list_price: '', purchase_price: '', sell_price: '' })
       notifyOk('Dodano cenę – poprzednia zostaje w historii')
+      ;(r.warnings || []).forEach((w: string) => notifyError(new Error(w)))
     } catch (e) {
       notifyError(e)
     }
@@ -92,7 +95,14 @@ function MaterialDrawer({ id, opened, onClose }: { id: number | null; opened: bo
           <TextInput label="Producent" value={f.manufacturer} disabled={!canEdit} onChange={(e) => set('manufacturer', e.currentTarget.value)} />
           <TextInput label="Nr katalogowy" value={f.catalog_no} disabled={!canEdit} onChange={(e) => set('catalog_no', e.currentTarget.value)} />
           <TextInput label="EAN" value={f.ean} disabled={!canEdit} onChange={(e) => set('ean', e.currentTarget.value)} />
-          <Select label="VAT" data={['23', '19', '8', '7', '5', '0']} value={String(Number(f.vat_rate))} disabled={!canEdit} onChange={(v) => set('vat_rate', v)} />
+          <Select
+            label="VAT materiału [%]"
+            description="informacyjnie – wycena liczy VAT wg stawki projektu"
+            data={['23', '19', '8', '7', '5', '0']}
+            value={String(Number(f.vat_rate))}
+            disabled={!canEdit}
+            onChange={(v) => set('vat_rate', v)}
+          />
           <NumberInput label="Szerokość [moduły TH35]" description="dla aparatury modułowej" decimalSeparator="," value={f.modules == null ? '' : Number(f.modules)} disabled={!canEdit} onChange={(v) => set('modules', v)} />
         </SimpleGrid>
         <TextInput label="Zdjęcie (adres URL)" value={f.image_url} disabled={!canEdit} onChange={(e) => set('image_url', e.currentTarget.value)} />
@@ -236,23 +246,62 @@ export default function Materials() {
   const [sel, setSel] = useState<number | null>(null)
   const [opened, setOpened] = useState(false)
   const cats = useQuery({ queryKey: ['categories'], queryFn: () => api('/material-categories') })
-  const { data } = useQuery({
+  // Lista dociągana partiami (przycisk „Pokaż więcej”) – nie ucinamy po cichu do pierwszych N pozycji
+  const PAGE = 200
+  const list = useInfiniteQuery({
     queryKey: ['materials', q, cat, archived],
-    queryFn: () => api(`/materials?q=${encodeURIComponent(q)}&archived=${archived}${cat ? `&category_id=${cat}` : ''}&limit=500`),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => api(`/materials?q=${encodeURIComponent(q)}&archived=${archived}${cat ? `&category_id=${cat}` : ''}&limit=${PAGE}&offset=${pageParam}`),
+    getNextPageParam: (last: any, pages: any[]) => {
+      const loaded = pages.reduce((n, p) => n + p.items.length, 0)
+      return loaded < last.total && last.items.length > 0 ? loaded : undefined
+    },
   })
+  const items = (list.data?.pages || []).flatMap((p: any) => p.items)
+  const data = { total: list.data?.pages[0]?.total ?? 0, items }
+  const [importFile, setImportFile] = useState<File | null>(null)
+  const [preview, setPreview] = useState<any | null>(null)
+  const [importing, setImporting] = useState(false)
   const topCats = (cats.data || []).filter((c: any) => !c.parent_id)
 
-  async function doImport(file: File | null) {
-    if (!file) return
+  async function sendImport(file: File, opts: { dry_run: boolean; confirm_new_suppliers?: boolean }) {
     const form = new FormData()
     form.append('file', file)
+    const qs = `dry_run=${opts.dry_run}&confirm_new_suppliers=${!!opts.confirm_new_suppliers}`
+    return api(`/materials/import?${qs}`, { form, method: 'POST' })
+  }
+
+  // Krok 1: podgląd bez zapisu (nowe/zmienione pozycje, nowi dostawcy, ostrzeżenia, błędy z numerem wiersza)
+  async function doImport(file: File | null) {
+    if (!file) return
+    setImporting(true)
     try {
-      const r = await api('/materials/import', { form, method: 'POST' })
+      setPreview(await sendImport(file, { dry_run: true }))
+      setImportFile(file)
+    } catch (e) {
+      notifyError(e)
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  // Krok 2: zapis po potwierdzeniu (nowych dostawców zakładamy tylko za zgodą)
+  async function confirmImport() {
+    if (!importFile || importing) return
+    setImporting(true)
+    try {
+      const r = await sendImport(importFile, { dry_run: false, confirm_new_suppliers: (preview?.new_suppliers || []).length > 0 })
       if (r.errors.length) notifyError(new Error(`Import odrzucony (nic nie zapisano): ${r.errors.slice(0, 5).join('; ')}`))
       else notifyOk(`Zaimportowano: nowe ${r.created}, zaktualizowane ${r.updated}, ceny ${r.prices}`)
       qc.invalidateQueries({ queryKey: ['materials'] })
+      qc.invalidateQueries({ queryKey: ['materials-all'] })
+      qc.invalidateQueries({ queryKey: ['suppliers'] })
+      setPreview(null)
+      setImportFile(null)
     } catch (e) {
       notifyError(e)
+    } finally {
+      setImporting(false)
     }
   }
 
@@ -352,7 +401,73 @@ export default function Materials() {
           </Table>
         </div>
       </Card>
+      {list.hasNextPage && (
+        <Group justify="center">
+          <Button variant="default" loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
+            Pokaż więcej (wyświetlono {items.length} z {data.total})
+          </Button>
+        </Group>
+      )}
       <MaterialDrawer id={sel} opened={opened} onClose={() => setOpened(false)} />
+      <Modal
+        opened={!!preview}
+        onClose={() => {
+          setPreview(null)
+          setImportFile(null)
+        }}
+        title={`Podgląd importu: ${importFile?.name ?? ''}`}
+        size="lg"
+      >
+        {preview && (
+          <Stack>
+            <Text size="sm">
+              Nowe materiały: <b>{preview.created}</b>, zaktualizowane: <b>{preview.updated}</b>, nowe ceny: <b>{preview.prices}</b>. Nic nie zostało jeszcze zapisane.
+            </Text>
+            {(preview.warnings || []).map((w: string, i: number) => (
+              <Alert key={i} color="yellow">
+                {w}
+              </Alert>
+            ))}
+            {(preview.new_suppliers || []).length > 0 && (
+              <Alert color="orange" title="Nowi dostawcy (nie ma ich w bazie)">
+                <Stack gap={2}>
+                  {preview.new_suppliers.map((s: any) => (
+                    <Text size="sm" key={s.name}>
+                      „{s.name}” ({s.rows} wierszy){s.similar?.length ? ` – czy chodziło o: ${s.similar.join(', ')}?` : ''}
+                    </Text>
+                  ))}
+                  <Text size="xs">Jeśli to literówki, popraw plik. Potwierdzenie importu założy tych dostawców.</Text>
+                </Stack>
+              </Alert>
+            )}
+            {preview.errors.length > 0 && (
+              <Alert color="red" title={`Błędy (${preview.errors.length}) – import nie zostanie zapisany`}>
+                <Stack gap={2} mah={200} style={{ overflow: 'auto' }}>
+                  {preview.errors.slice(0, 50).map((e: string, i: number) => (
+                    <Text size="xs" key={i}>
+                      {e}
+                    </Text>
+                  ))}
+                </Stack>
+              </Alert>
+            )}
+            <Group justify="flex-end">
+              <Button
+                variant="default"
+                onClick={() => {
+                  setPreview(null)
+                  setImportFile(null)
+                }}
+              >
+                Anuluj
+              </Button>
+              <Button onClick={confirmImport} loading={importing} disabled={preview.errors.length > 0}>
+                {(preview.new_suppliers || []).length > 0 ? 'Zaimportuj i załóż nowych dostawców' : 'Zaimportuj'}
+              </Button>
+            </Group>
+          </Stack>
+        )}
+      </Modal>
     </Stack>
   )
 }

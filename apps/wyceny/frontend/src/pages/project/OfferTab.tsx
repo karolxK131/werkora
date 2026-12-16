@@ -1,15 +1,22 @@
-import { Badge, Button, Card, Code, Group, NumberInput, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput, Textarea } from '@mantine/core'
+import { Badge, Button, Card, Group, NumberInput, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput, Textarea } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { api, download, fmtDate, fmtDateTime, fmtMoney, notifyError, notifyOk } from '../../api'
+import { STATUS, api, download, fmtDate, fmtDateTime, fmtMoney, fmtNum, notifyError, notifyOk } from '../../api'
 import type { Mut } from '../ProjectEditor'
+import { markDirty } from './dirty'
 import { languageOptions, useAppConfig } from '../../appConfig'
 
-function useForm(p: any, keys: string[]) {
+export function useForm(p: any, keys: string[], formKey = keys[0]) {
   const init = () => Object.fromEntries(keys.map((k) => [k, p[k] ?? '']))
   const [f, setF] = useState<any>(init)
   useEffect(() => setF(init()), [p.id, p.updated_at])
+  // niezapisane zmiany: ostrzeżenie przy zmianie zakładki i zamknięciu karty (P11)
+  const dirty = JSON.stringify(f) !== JSON.stringify(init())
+  useEffect(() => {
+    markDirty(formKey, dirty)
+    return () => markDirty(formKey, false)
+  }, [dirty])
   return [f, (k: string, v: any) => setF((x: any) => ({ ...x, [k]: v }))] as const
 }
 
@@ -235,6 +242,32 @@ const ACTIONS: Record<string, string> = {
   copy_items: 'Skopiowanie pozycji',
   delete: 'Przeniesienie do kosza',
   restore: 'Przywrócenie z kosza',
+  approve_version: 'Zatwierdzenie wersji',
+  reopen: 'Powrót do wyceny',
+}
+
+const FIELD_PL: Record<string, string> = {
+  name: 'nazwa', quantity: 'ilość', unit: 'j.m.', notes: 'notatki', status: 'status', client_id: 'klient',
+  vat_rate: 'VAT', payment_terms: 'warunki płatności', unit_cost: 'cena', qty_per_unit: 'ilość/jedn.', norm_hours: 'norma h',
+  waste_pct: 'zużycie %', pricing_mode: 'sposób wyceny', fixed_unit_price: 'cena ręczna', area_m2: 'powierzchnia',
+}
+
+const num = (v: any) => (v !== null && v !== '' && !isNaN(Number(v)) ? fmtNum(v, 4) : String(v ?? '—'))
+
+/** Szczegóły wpisu historii jako czytelny tekst (zamiast surowego JSON). */
+function describe(d: any): string {
+  const parts: string[] = []
+  if (d.name) parts.push(`„${d.name}”`)
+  if (d.item) parts.push(`pozycja „${d.item}”`)
+  if (d.number !== undefined) parts.push(`nr ${d.number}`)
+  if (d.old !== undefined && d.new !== undefined) parts.push(`${STATUS[d.old]?.label ?? d.old} → ${STATUS[d.new]?.label ?? d.new}`)
+  if (d.reason) parts.push(`powód: ${d.reason}`)
+  if (d.label) parts.push(`opis: ${d.label}`)
+  if (d.quantity !== undefined && d.name) parts.push(`ilość ${num(d.quantity)}`)
+  if (d.changes !== undefined) parts.push(`zmienionych cen: ${d.changes}`)
+  if (d.count !== undefined) parts.push(`pozycji: ${d.count}`)
+  for (const [k, v] of Object.entries<any>(d.fields || {})) parts.push(`${FIELD_PL[k] ?? k}: ${num(v.old)} → ${num(v.new)}`)
+  return parts.join(' · ')
 }
 
 export function HistoryTab({ p }: { p: any }) {
@@ -260,9 +293,9 @@ export function HistoryTab({ p }: { p: any }) {
                   <Table.Td>{h.user}</Table.Td>
                   <Table.Td>{ACTIONS[h.action] || h.action}</Table.Td>
                   <Table.Td>
-                    <Code block style={{ fontSize: 11, maxWidth: 520, whiteSpace: 'pre-wrap' }}>
-                      {JSON.stringify(rest, null, 0)}
-                    </Code>
+                    <Text size="xs" style={{ maxWidth: 520 }}>
+                      {describe(rest) || '—'}
+                    </Text>
                   </Table.Td>
                 </Table.Tr>
               )
