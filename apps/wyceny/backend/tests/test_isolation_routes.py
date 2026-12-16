@@ -70,7 +70,7 @@ BODY_OVERRIDES = {
 }
 # Pole odwołania używane tylko w danym trybie trasy → ustawienia trybu.
 FIELD_MODE = {"template_id": {"start": "template"}, "source_project_id": {"start": "project"}}
-NOT_REFERENCES = {"tax_id", "tenant_id", "client_id@/api/auth/login"}  # NIP; wybór firmy (osobny test); OAuth2
+NOT_REFERENCES = {"tax_id", "client_request_id", "tenant_id", "client_id@/api/auth/login"}  # NIP; wybór firmy (osobny test); OAuth2
 
 
 def _resolve(s: dict) -> dict:

@@ -18,13 +18,14 @@ from __future__ import annotations
 import io
 import re
 from collections import defaultdict
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from .. import limits as L
@@ -53,16 +54,23 @@ CLOSED_STATUSES = ("rejected", "archived")
 # Najpierw zlecenia w realizacji i przyjęte – to na nich pracują ekipy.
 SITE_ORDER = {"in_execution": 0, "accepted": 1}
 CENT = Decimal("0.01")
+# Sensowne granice danych z raportu (2.4, 2.5, 2.10, B7): jedna pozycja materiału nie przekracza 100 tys. jednostek,
+# godziny to co najmniej 0,1 h, a data nie jest starsza niż rok (starsze rozliczenia szef wpisuje inaczej).
+REPORT_QTY_MAX = Decimal("100000")
+MIN_HOURS = Decimal("0.1")
+MAX_AGE_DAYS = 366
 
 
 # ---------------- pracownik: formularz i wysyłanie ----------------
 
 
 def _members(db: Session) -> list[tuple[int, str]]:
+    # tylko aktywni członkowie firmy z uzupełnioną nazwą (konta bez imienia nie nadają się do raportu)
     rows = db.execute(select(User.id, User.name).join(TenantMember, TenantMember.user_id == User.id).where(
-        TenantMember.tenant_id == current_tenant(db), TenantMember.active.is_(True), User.active.is_(True))
+        TenantMember.tenant_id == current_tenant(db), TenantMember.active.is_(True), User.active.is_(True),
+        User.deleted_at.is_(None), func.length(func.trim(User.name)) > 0)
         .order_by(User.name)).all()
-    return [(r[0], r[1]) for r in rows]
+    return [(r[0], r[1].strip()) for r in rows]
 
 
 @router.get("/site-reports/form")
@@ -85,19 +93,21 @@ class MaterialLine(BaseModel):
     material_id: int | None = None
     name: str = Field(default="", max_length=300)  # gdy materiału nie ma w bibliotece
     unit: str = Field(default="szt", max_length=20)
-    quantity: Decimal = Field(gt=0, le=L.QTY_MAX)
+    quantity: Decimal = Field(gt=0, le=REPORT_QTY_MAX, decimal_places=3)
 
 
 class LaborLine(BaseModel):
     user_id: int | None = None
     worker_name: str = Field(default="", max_length=200)
     trade_name: str = Field(default="", max_length=100)
-    hours: Decimal = Field(gt=0, le=24)
+    hours: Decimal = Field(ge=MIN_HOURS, le=24, decimal_places=2)
 
 
 class SiteReportIn(BaseModel):
     project_id: int
     report_date: date | None = None
+    # klucz idempotencji z klienta (2.1): ponowna wysyłka tego samego raportu nie tworzy duplikatu
+    client_request_id: str | None = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     note: str = Field(default="", max_length=4000)
     materials: list[MaterialLine] = Field(default_factory=list, max_length=200)
     labor: list[LaborLine] = Field(default_factory=list, max_length=100)
@@ -124,8 +134,25 @@ def _brief(r: SiteReport) -> dict:
     }
 
 
+def _existing(db: Session, user: User, key: str | None) -> SiteReport | None:
+    if not key:
+        return None
+    return db.scalar(select(SiteReport).where(SiteReport.author_id == user.id, SiteReport.client_request_id == key))
+
+
+def _created(r: SiteReport, p: Project, duplicate: bool = False) -> dict:
+    out = {"id": r.id, "project_id": p.id, "report_date": r.report_date.isoformat(), "duplicate": duplicate}
+    if p.status == "new":
+        out["warning"] = "To zlecenie jest jeszcze wyceną (nie zostało przyjęte do realizacji) – raport został zapisany."
+    return out
+
+
 @router.post("/site-reports")
-def create_report(body: SiteReportIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def create_report(body: SiteReportIn, user: User = Depends(current_user), db: Session = Depends(get_db),
+                  idempotency_key: str | None = Header(default=None, max_length=64)):
+    key = body.client_request_id or (idempotency_key.strip() if idempotency_key else None) or None
+    if dup := _existing(db, user, key):  # ten sam raport już przyjęty (zgubiona odpowiedź, ponowna wysyłka)
+        return _created(dup, dup.project, duplicate=True)
     p = get_or_404(db, Project, body.project_id, "Nie znaleziono budowy")
     if p.deleted_at is not None or p.status in CLOSED_STATUSES:
         raise HTTPException(409, "Na tę budowę nie można już wysyłać raportów")
@@ -134,7 +161,10 @@ def create_report(body: SiteReportIn, user: User = Depends(current_user), db: Se
     rd = body.report_date or date.today()
     if rd > date.today():
         raise HTTPException(422, "Data raportu nie może być z przyszłości")
-    r = SiteReport(project=p, report_date=rd, author_id=user.id, note=body.note.strip(), currency=p.currency)
+    if rd < date.today() - timedelta(days=MAX_AGE_DAYS):
+        raise HTTPException(422, "Data raportu jest zbyt odległa – raport może dotyczyć najwyżej ostatniego roku")
+    r = SiteReport(project=p, report_date=rd, author_id=user.id, note=body.note.strip(), currency=p.currency,
+                   client_request_id=key)
     for ml in body.materials:
         if ml.material_id is not None:
             m = get_or_404(db, Material, ml.material_id, "Nie znaleziono materiału")
@@ -149,15 +179,21 @@ def create_report(body: SiteReportIn, user: User = Depends(current_user), db: Se
                                                   unit_cost=Decimal("0"), price_missing=True))
     members = dict(_members(db))
     fallback_trade = None
+    per_day: dict[object, Decimal] = defaultdict(Decimal)  # godziny jednej osoby w tym raporcie (B7, 2.5)
     for ll in body.labor:
         if ll.user_id is not None:
             if ll.user_id not in members:
                 raise HTTPException(404, "Nie znaleziono pracownika w tej firmie")
             name = members[ll.user_id]
+            who: object = ("u", ll.user_id)
         else:
             name = ll.worker_name.strip()
             if not name:
                 raise HTTPException(422, "Podaj, kto pracował")
+            who = ("n", name.lower())
+        per_day[who] += ll.hours
+        if per_day[who] > 24:
+            raise HTTPException(422, f"Pracownik „{name}” ma w tym raporcie ponad 24 godziny w ciągu doby")
         trade = ll.trade_name.strip()
         if not trade:
             if fallback_trade is None:
@@ -166,15 +202,32 @@ def create_report(body: SiteReportIn, user: User = Depends(current_user), db: Se
         rate, _demo = labor_rate(db, trade, p) if trade else (Decimal("0"), False)
         r.labor.append(SiteReportLabor(user_id=ll.user_id, worker_name=name, trade_name=trade, hours=ll.hours,
                                        hourly_rate=rate))
+    # ta sama osoba w innych raportach tego dnia (łącznie nie więcej niż 24 h)
+    for who, hrs in per_day.items():
+        if who[0] != "u":
+            continue
+        earlier = db.scalar(select(func.coalesce(func.sum(SiteReportLabor.hours), 0))
+                            .join(SiteReport, SiteReport.id == SiteReportLabor.report_id)
+                            .where(SiteReportLabor.user_id == who[1], SiteReport.report_date == rd)) or 0
+        if Decimal(earlier) + hrs > 24:
+            raise HTTPException(422, f"Pracownik „{members[who[1]]}” ma już w raportach z {rd.strftime('%d.%m.%Y')} "
+                                     f"{Decimal(earlier).normalize():f} h – łącznie nie może mieć więcej niż 24 h na dobę")
     r.material_cost = sum((m.quantity * m.unit_cost for m in r.materials), Decimal("0")).quantize(CENT)
     r.labor_cost = sum((x.hours * x.hourly_rate for x in r.labor), Decimal("0")).quantize(CENT)
     r.labor_hours = sum((x.hours for x in r.labor), Decimal("0"))
     db.add(r)
-    db.flush()
-    audit(db, user, "create", "site_report", r.id, project_id=p.id, date=rd.isoformat(),
-          materials=len(r.materials), hours=str(r.labor_hours))
-    db.commit()
-    return {"id": r.id, "project_id": p.id, "report_date": rd.isoformat()}
+    try:
+        db.flush()
+        audit(db, user, "create", "site_report", r.id, project_id=p.id, date=rd.isoformat(),
+              materials=len(r.materials), hours=str(r.labor_hours))
+        db.commit()
+    except IntegrityError:
+        # równoległe żądanie z tym samym kluczem wygrało wyścig – zwracamy jego raport
+        db.rollback()
+        if dup := _existing(db, user, key):
+            return _created(dup, dup.project, duplicate=True)
+        raise
+    return _created(r, p)
 
 
 @router.get("/site-reports/mine")
@@ -205,12 +258,16 @@ def _full(r: SiteReport) -> dict:
 
 
 @router.get("/site-reports")
-def list_reports(project_id: int | None = None, _: User = Depends(costs), db: Session = Depends(get_db)):
+def list_reports(project_id: int | None = None, limit: int = Query(default=50, ge=1, le=200),
+                 offset: int = Query(default=0, ge=0), _: User = Depends(costs), db: Session = Depends(get_db)):
+    """Raporty z kosztami, stronicowane (B5): `total` to faktyczna liczba, `items` – bieżąca strona."""
     stmt = select(SiteReport).options(*_LOAD)
+    count = select(func.count(SiteReport.id))
     if project_id is not None:
         stmt = stmt.where(SiteReport.project_id == project_id)
-    rows = db.scalars(stmt.order_by(SiteReport.report_date.desc(), SiteReport.id.desc()).limit(500))
-    return [_full(r) for r in rows]
+        count = count.where(SiteReport.project_id == project_id)
+    rows = db.scalars(stmt.order_by(SiteReport.report_date.desc(), SiteReport.id.desc()).limit(limit).offset(offset))
+    return {"items": [_full(r) for r in rows], "total": db.scalar(count) or 0, "limit": limit, "offset": offset}
 
 
 def _project_cost(p: Project, reports: list[SiteReport]) -> dict:

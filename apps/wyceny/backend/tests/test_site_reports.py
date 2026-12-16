@@ -65,7 +65,7 @@ def test_worker_sends_report_without_seeing_costs_and_boss_sees_project_cost(cli
     assert client.post(f"/api/projects/{pid}/site-protocol", headers=worker, json={}).status_code == 403
     assert client.delete(f"/api/site-reports/{rid}", headers=worker).status_code == 403
 
-    full = next(x for x in client.get(f"/api/site-reports?project_id={pid}", headers=auth).json() if x["id"] == rid)
+    full = next(x for x in client.get(f"/api/site-reports?project_id={pid}", headers=auth).json()["items"] if x["id"] == rid)
     assert Decimal(full["material_cost"]) == (unit_cost * 10).quantize(Decimal("0.01"))
     assert full["materials"][1]["price_missing"] is True  # spoza biblioteki – bez ceny
     assert full["labor"][0]["worker_name"] == form["me"]["name"] and full["labor"][0]["trade_name"] == trade
@@ -92,11 +92,11 @@ def test_worker_sends_report_without_seeing_costs_and_boss_sees_project_cost(cli
         p = min((x for x in m.prices), key=lambda x: x.purchase_price)
         db.add(MaterialPrice(material_id=mid, supplier_id=p.supplier_id, currency="PLN", purchase_price=unit_cost * 3))
         db.commit()
-    again = next(x for x in client.get("/api/site-reports", headers=auth).json() if x["id"] == rid)
+    again = next(x for x in client.get("/api/site-reports", headers=auth).json()["items"] if x["id"] == rid)
     assert again["material_cost"] == full["material_cost"]
 
     assert client.delete(f"/api/site-reports/{rid}", headers=auth).status_code == 200
-    assert all(x["id"] != rid for x in client.get("/api/site-reports", headers=auth).json())
+    assert all(x["id"] != rid for x in client.get("/api/site-reports", headers=auth).json()["items"])
 
 
 def test_report_validation(client, auth):
@@ -153,3 +153,67 @@ def test_plan_vs_actual_compares_estimate_with_site_reports(client, auth):
     assert any(w["name"] == "Ekipa A" for w in pva["workers"])
     worker = make_user(client, auth, "monter-raport@example.com", "viewer")
     assert client.get(f"/api/projects/{pid}/plan-vs-actual", headers=worker).status_code == 403
+
+
+# ---------------- poprawki z testu 15.12: idempotencja, granice, stronicowanie ----------------
+
+
+def test_client_request_id_makes_resend_idempotent(client, auth):
+    pid, _ = _site(client, auth)
+    body = {"project_id": pid, "client_request_id": "abc12345-key", "labor": [{"worker_name": "Ekipa Idem", "hours": 3}]}
+    a = client.post("/api/site-reports", headers=auth, json=body)
+    b = client.post("/api/site-reports", headers=auth, json=body)
+    assert a.status_code == b.status_code == 200
+    assert a.json()["id"] == b.json()["id"] and b.json()["duplicate"] is True
+    items = client.get(f"/api/site-reports?project_id={pid}&limit=200", headers=auth).json()["items"]
+    assert sum(1 for x in items if x["id"] == a.json()["id"]) == 1
+    # nagłówek Idempotency-Key działa tak samo
+    h = {**auth, "Idempotency-Key": "header-key-0001"}
+    c = client.post("/api/site-reports", headers=h, json={"project_id": pid, "labor": [{"worker_name": "Ekipa H", "hours": 2}]})
+    d = client.post("/api/site-reports", headers=h, json={"project_id": pid, "labor": [{"worker_name": "Ekipa H", "hours": 2}]})
+    assert c.json()["id"] == d.json()["id"]
+
+
+def test_report_limits_dates_hours_and_quantity(client, auth):
+    pid, _ = _site(client, auth)
+    post = lambda js: client.post("/api/site-reports", headers=auth, json={"project_id": pid, **js})  # noqa: E731
+    old = (date.today() - timedelta(days=800)).isoformat()
+    r = post({"report_date": old, "labor": [{"worker_name": "X", "hours": 1}]})
+    assert r.status_code == 422 and "odległa" in r.json()["detail"]
+    assert post({"materials": [{"name": "Kabel", "quantity": "999999999"}]}).status_code == 422
+    assert post({"labor": [{"worker_name": "X", "hours": "0.001"}]}).status_code == 422
+    r = post({"labor": [{"worker_name": "Dwa Razy", "hours": 16}, {"worker_name": "dwa razy", "hours": 16}]})
+    assert r.status_code == 422 and "24" in r.json()["detail"]
+    ok = post({"report_date": (date.today() - timedelta(days=5)).isoformat(), "labor": [{"worker_name": "Dzień", "hours": 10}]})
+    assert ok.status_code == 200
+
+
+def test_total_hours_per_member_per_day_across_reports(client, auth):
+    pid, form = _site(client, auth)
+    me = form["me"]["id"]
+    day = (date.today() - timedelta(days=30)).isoformat()
+    post = lambda h: client.post("/api/site-reports", headers=auth, json={  # noqa: E731
+        "project_id": pid, "report_date": day, "labor": [{"user_id": me, "hours": h}]})
+    assert post(16).status_code == 200
+    r = post(10)
+    assert r.status_code == 422 and "24 h" in r.json()["detail"]
+    assert post(8).status_code == 200
+
+
+def test_new_project_report_returns_warning_and_form_lists_named_members(client, auth):
+    _, form = _site(client, auth)
+    assert all(w["name"].strip() for w in form["workers"])
+    p = client.post("/api/projects", headers=auth, json={"name": "Wycena bez oferty", "start": "empty"}).json()
+    assert p["status"] == "new"
+    r = client.post("/api/site-reports", headers=auth, json={"project_id": p["id"], "labor": [{"worker_name": "N", "hours": 1}]})
+    assert r.status_code == 200 and "warning" in r.json(), r.text
+
+
+def test_reports_list_is_paginated_with_total(client, auth):
+    pid, _ = _site(client, auth)
+    for i in range(3):
+        client.post("/api/site-reports", headers=auth, json={"project_id": pid, "labor": [{"worker_name": f"P{i}", "hours": 1}]})
+    page = client.get(f"/api/site-reports?project_id={pid}&limit=2&offset=0", headers=auth).json()
+    assert len(page["items"]) == 2 and page["total"] >= 3
+    rest = client.get(f"/api/site-reports?project_id={pid}&limit=2&offset=2", headers=auth).json()
+    assert rest["items"] and rest["items"][0]["id"] not in {x["id"] for x in page["items"]}

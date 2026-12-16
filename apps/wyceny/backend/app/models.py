@@ -771,6 +771,8 @@ class SiteReport(TenantMixin, Base):
     labor_cost: Mapped[Decimal] = mapped_column(MONEY, default=Decimal("0"))
     labor_hours: Mapped[Decimal] = mapped_column(QTY, default=Decimal("0"))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
+    # klucz idempotencji z klienta: ponowna wysyłka tego samego raportu nie tworzy duplikatu
+    client_request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     project: Mapped[Project] = relationship()
     author: Mapped[User | None] = relationship()
@@ -778,6 +780,7 @@ class SiteReport(TenantMixin, Base):
         back_populates="report", cascade="all, delete-orphan", order_by="SiteReportMaterial.id")
     labor: Mapped[list[SiteReportLabor]] = relationship(
         back_populates="report", cascade="all, delete-orphan", order_by="SiteReportLabor.id")
+    __table_args__ = (UniqueConstraint("tenant_id", "author_id", "client_request_id", name="uq_site_reports_request"),)
 
 
 class SiteReportMaterial(TenantMixin, Base):

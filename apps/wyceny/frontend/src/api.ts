@@ -20,6 +20,7 @@ export function isLoggedIn(): boolean {
 
 /** Czyści znacznik sesji po stronie przeglądarki (cookie sesji usuwa serwer przy wylogowaniu). */
 export function clearSession() {
+  knownCsrf = null
   document.cookie = 'wyceny_csrf=; Max-Age=0; path=/'
   // __Host- wymaga Secure także przy kasowaniu; przeglądarka ustawia je też na http://localhost (bezpieczny
   // kontekst), więc kasujemy zawsze w bezpiecznym kontekście – inaczej zostaje i powoduje pętlę logowania
@@ -74,13 +75,91 @@ export class ApiError extends Error {
   }
 }
 
+// Nazwy pól i komunikaty walidacji serwera po polsku (zamiast surowego „report_date: Input should be…”).
+const FIELD_PL: Record<string, string> = {
+  report_date: 'Dzień pracy',
+  hours: 'Godziny',
+  quantity: 'Ilość',
+  materials: 'Materiały',
+  labor: 'Godziny pracy',
+  worker_name: 'Pracownik',
+  name: 'Nazwa',
+  email: 'E-mail',
+  password: 'Hasło',
+  note: 'Uwagi',
+  project_id: 'Budowa',
+}
+
+export function validationMessage(msg: string): string {
+  const m = msg.replace(/^Value error, /, '')
+  if (/valid date|valid datetime|input is too short/i.test(m)) return 'podaj poprawną datę'
+  if (/field required|missing/i.test(m)) return 'to pole jest wymagane'
+  if (/valid number|valid decimal|valid integer|unable to parse/i.test(m)) return 'podaj poprawną liczbę'
+  if (/greater than|should be greater/i.test(m)) return 'wartość jest za mała'
+  if (/less than|should be less/i.test(m)) return 'wartość jest za duża'
+  if (/at most \d+ characters|too long/i.test(m)) return 'tekst jest za długi'
+  if (/at least \d+ characters|too short/i.test(m)) return 'tekst jest za krótki'
+  if (/valid email|email/i.test(m)) return 'podaj poprawny adres e-mail'
+  if (/decimal places/i.test(m)) return 'za dużo miejsc po przecinku'
+  return m
+}
+
 function detail(body: any): string {
   if (!body) return 'Błąd'
   if (typeof body.detail === 'string') return body.detail
   if (Array.isArray(body.detail))
-    return body.detail.map((d: any) => `${(d.loc || []).slice(1).join('.')}: ${d.msg}`).join('; ')
+    return body.detail
+      .map((d: any) => {
+        const loc = (d.loc || []).slice(1).filter((x: unknown) => typeof x === 'string')
+        const field = loc.map((x: string) => FIELD_PL[x] ?? x).slice(-1)[0]
+        return field ? `${field}: ${validationMessage(String(d.msg))}` : validationMessage(String(d.msg))
+      })
+      .join('; ')
   return 'Błąd'
 }
+
+// R2 17: ciasteczko sesji jest wspólne dla wszystkich kart przeglądarki. Gdy w innej karcie zalogowano inne konto
+// (zmienił się token CSRF), ta karta nie może dalej zapisywać „jako poprzednie konto” – przeładowujemy ją.
+let knownCsrf: string | null = null
+let reloading = false
+
+function sessionChanged(): boolean {
+  const now = csrfToken()
+  if (now === null) return false // wylogowanie (także w innej karcie) obsługuje 401
+  if (knownCsrf === null) {
+    knownCsrf = now
+    return false
+  }
+  return now !== knownCsrf
+}
+
+/** Po własnym logowaniu / zmianie hasła w tej karcie zapamiętujemy nowy token jako „swój”. */
+export function acceptSessionChange() {
+  knownCsrf = csrfToken()
+}
+
+function reloadOnAccountSwitch() {
+  if (reloading) return
+  reloading = true
+  try {
+    sessionStorage.setItem('werkora_login_msg', 'Zalogowano na inne konto w innej karcie – odświeżono stronę.')
+  } catch {
+    /* tryb prywatny */
+  }
+  notifications.show({ color: 'orange', title: 'Zmiana konta', message: 'W innej karcie zalogowano inne konto. Strona zostanie odświeżona.' })
+  setTimeout(() => window.location.reload(), 1500)
+}
+
+if (typeof window !== 'undefined') {
+  const check = () => {
+    if (knownCsrf !== null && csrfToken() !== null && sessionChanged()) reloadOnAccountSwitch()
+  }
+  window.addEventListener('focus', check)
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && check())
+  knownCsrf = csrfToken()
+}
+
+const REQUEST_TIMEOUT_MS = 30_000
 
 export async function api<T = any>(path: string, opts: { method?: string; body?: any; form?: FormData } = {}): Promise<T> {
   let body: BodyInit | undefined
@@ -89,9 +168,30 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   const method = opts.method || (body ? 'POST' : 'GET')
   const headers = authHeaders(method)
   if (opts.body !== undefined && !opts.form) headers['Content-Type'] = 'application/json'
-  const r = await fetch(`/api${path}`, { method, headers, body, credentials: 'same-origin' })
-  if (r.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/logout') && !path.startsWith('/auth/mfa/verify')) {
+  const authPath = path.startsWith('/auth/login') || path.startsWith('/auth/logout') || path.startsWith('/auth/mfa/verify')
+  if (!authPath && sessionChanged()) {
+    reloadOnAccountSwitch()
+    throw new ApiError(409, 'W innej karcie zalogowano inne konto – nic nie zapisano. Strona zostanie odświeżona.')
+  }
+  // limit czasu: zawieszone połączenie (słaby zasięg) nie blokuje formularza w nieskończoność
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), REQUEST_TIMEOUT_MS)
+  let r: Response
+  try {
+    r = await fetch(`/api${path}`, { method, headers, body, credentials: 'same-origin', signal: ctl.signal })
+  } catch (e) {
+    throw new ApiError(0, e instanceof DOMException && e.name === 'AbortError' ? 'Serwer nie odpowiada – sprawdź połączenie i spróbuj ponownie.' : 'Brak połączenia z serwerem – sprawdź zasięg i spróbuj ponownie.')
+  } finally {
+    clearTimeout(timer)
+  }
+  if (r.ok && (path.startsWith('/auth/change-password') || path.startsWith('/session/tenant'))) acceptSessionChange()
+  if (r.status === 401 && !authPath) {
     clearSession()
+    try {
+      sessionStorage.setItem('werkora_login_msg', 'Sesja wygasła – zaloguj się ponownie. Niewysłane zmiany z ostatnich chwil mogły nie zostać zapisane.')
+    } catch {
+      /* tryb prywatny */
+    }
     window.location.href = '/login'
     throw new ApiError(401, 'Sesja wygasła')
   }

@@ -121,7 +121,7 @@ class CompanyIn(BaseModel):
     name: str = Field(default="", max_length=200)
     address: str = Field(default="", max_length=500)
     tax_id: str = ""
-    email: str = ""
+    email: L.OptEmail = ""
     phone: str = ""
     website: str = ""
     bank_account: str = ""
@@ -342,7 +342,7 @@ def update_trade(tid: int, body: TradeIn, user: User = Depends(editor), db: Sess
 class ClientIn(BaseModel):
     name: str = Field(min_length=1, max_length=300)
     contact_person: str = Field(default="", max_length=200)
-    email: str = ""
+    email: L.OptEmail = ""
     phone: str = ""
     address: str = ""
     tax_id: str = ""
@@ -444,7 +444,7 @@ def anonymize_client_data(cid: int, body: AnonymizeIn, user: User = Depends(admi
 class SupplierIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     contact: str = ""
-    email: str = ""
+    email: L.OptEmail = ""
     phone: str = ""
     country: str = Field(default="PL", pattern="^[A-Z]{2}$")
     currency: str = Field(default="PLN", pattern="^[A-Z]{3}$")

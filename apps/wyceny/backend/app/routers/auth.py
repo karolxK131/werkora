@@ -1,6 +1,8 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import OAuth2PasswordRequestForm
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -29,6 +31,7 @@ from ..auth import (
     password_problem,
     verify_password,
 )
+from .. import limits as L
 from ..config import FIRST_LOGIN_FILE, settings
 from ..db import get_db
 from ..models import Tenant, TenantMember, User, UserSession
@@ -92,6 +95,16 @@ def _session_response(db: Session, u: User, tenant_id, request: Request, respons
     return out
 
 
+_DUMMY_HASH: str | None = None
+
+
+def _dummy_hash() -> str:
+    global _DUMMY_HASH
+    if _DUMMY_HASH is None:
+        _DUMMY_HASH = hash_password("nieistniejace-konto-" + "x" * 12)
+    return _DUMMY_HASH
+
+
 @router.post("/login")
 def login(request: Request, response: Response, form: OAuth2PasswordRequestForm = Depends(),
           db: Session = Depends(get_db)):
@@ -99,7 +112,9 @@ def login(request: Request, response: Response, form: OAuth2PasswordRequestForm 
     if login_blocked(db, email, ip):
         raise HTTPException(429, TOO_MANY, headers={"Retry-After": str(LOGIN_WINDOW_S)})
     u = db.scalar(select(User).where(User.email == email))
-    if not u or not u.active or u.deleted_at or not verify_password(form.password, u.password_hash):
+    # 1.8: czas odpowiedzi nie zdradza, czy konto istnieje – przy braku konta porównujemy hasło z sztucznym hashem
+    pw_ok = verify_password(form.password, u.password_hash if u else _dummy_hash())
+    if not u or not u.active or u.deleted_at or not pw_ok:
         record_failed_login(db, email, ip)
         if u is not None:  # E7-04a: nieudana próba widoczna dla właściciela konta („Ostatnie logowania”)
             audit(db, u, "login_failed", "user", u.id)
@@ -226,7 +241,7 @@ def change_password(body: PasswordChange, request: Request, response: Response, 
 
 
 class UserIn(BaseModel):
-    email: str
+    email: Annotated[str, AfterValidator(L.check_email), Field(min_length=3, json_schema_extra={"format": "email"})]  # poprawny adres e-mail (1.5)
     name: str
     role: str = Field(pattern="^(admin|estimator|viewer|none)$")  # none: bez Wycen (Werkora)
     password: str | None = Field(default=None, min_length=8)
@@ -317,6 +332,14 @@ def remove_member(uid: int, me: User = Depends(admin), db: Session = Depends(get
         raise HTTPException(400, "Nie możesz usunąć siebie z firmy")
     n = end_sessions(db, uid, tenant_id=me.tenant_id)
     db.delete(m)
+    db.flush()
+    u = db.get(User, uid)
+    if u is not None and db.scalar(select(TenantMember.id).where(TenantMember.user_id == uid).limit(1)) is None:
+        # 1.7: konto bez żadnej firmy nie może się logować i nie blokuje adresu e-mail – dezaktywujemy je
+        # i zwalniamy e-mail (dane w dzienniku zdarzeń zostają przy tym samym identyfikatorze konta)
+        end_sessions(db, uid)
+        u.active = False
+        u.email = f"usuniete-{u.id}@usuniete.invalid"
     audit(db, me, "remove_member", "user", uid, role=m.role, sessions=n)
     db.commit()
     return {"ok": True}

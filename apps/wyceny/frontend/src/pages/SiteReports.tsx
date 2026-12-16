@@ -19,7 +19,7 @@ import {
   UnstyledButton,
 } from '@mantine/core'
 import { IconFileText, IconTrash } from '@tabler/icons-react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCanEdit } from '../App'
@@ -27,12 +27,11 @@ import { download, api, fmtDate, fmtMoney, fmtNum, notifyError, notifyOk } from 
 
 /** Szef: raporty z budowy wysłane przez pracowników, po prawej koszt zlecenia i protokół dla klienta. */
 
-function ProtocolModal({ project, reports, onClose }: { project: any; reports: any[]; onClose: () => void }) {
-  const dates = reports.map((r) => r.report_date).sort()
+function ProtocolModal({ project, onClose }: { project: any; onClose: () => void }) {
   const [f, setF] = useState<any>({
     title: 'Protokół wykonanych prac',
-    date_from: dates[0] ?? '',
-    date_to: dates[dates.length - 1] ?? '',
+    date_from: '', // puste = wszystkie raporty zlecenia (lista może być wczytana tylko częściowo)
+    date_to: '',
     amount_net: '',
     show_workers: true,
     notes: '',
@@ -154,10 +153,19 @@ export default function SiteReports() {
   const [pid, setPid] = useState<string | null>(null)
   const [protocol, setProtocol] = useState(false)
   const summary = useQuery<any[]>({ queryKey: ['site-reports', 'summary'], queryFn: () => api('/site-reports/summary') })
-  const reports = useQuery<any[]>({
+  // stronicowanie (B5): po 50 raportów, „Pokaż więcej” dociąga kolejne
+  const PAGE = 50
+  const pages = useInfiniteQuery<{ items: any[]; total: number }>({
     queryKey: ['site-reports', pid],
-    queryFn: () => api(`/site-reports${pid ? `?project_id=${pid}` : ''}`),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => api(`/site-reports?limit=${PAGE}&offset=${pageParam}${pid ? `&project_id=${pid}` : ''}`),
+    getNextPageParam: (last, all) => {
+      const loaded = all.reduce((n, p) => n + p.items.length, 0)
+      return loaded < last.total ? loaded : undefined
+    },
   })
+  const reports = { data: pages.data?.pages.flatMap((p) => p.items) ?? [] }
+  const total = pages.data?.pages[0]?.total ?? 0
   const cost = summary.data?.find((s) => String(s.project_id) === pid)
 
   async function remove(r: any) {
@@ -188,13 +196,13 @@ export default function SiteReports() {
               Pracownicy wysyłają raporty z telefonu: menu „Raport z budowy”.
             </Text>
           </Group>
-          {(reports.data ?? []).length === 0 ? (
+          {reports.data.length === 0 ? (
             <Text c="dimmed" ta="center" py="lg">
               Brak raportów z budowy
             </Text>
           ) : (
             <Accordion variant="separated" chevronPosition="left">
-              {reports.data!.map((r) => (
+              {reports.data.map((r) => (
                 <Accordion.Item key={r.id} value={String(r.id)}>
                   <Accordion.Control>
                     <Group justify="space-between" wrap="nowrap" gap="xs">
@@ -293,6 +301,18 @@ export default function SiteReports() {
               ))}
             </Accordion>
           )}
+          {total > 0 && (
+            <Group justify="space-between" mt="sm">
+              <Text size="sm" c="dimmed">
+                Pokazano {reports.data.length} z {total} raportów
+              </Text>
+              {pages.hasNextPage && (
+                <Button variant="light" size="xs" loading={pages.isFetchingNextPage} onClick={() => pages.fetchNextPage()}>
+                  Pokaż więcej
+                </Button>
+              )}
+            </Group>
+          )}
         </Card>
       </Grid.Col>
       <Grid.Col span={{ base: 12, md: 4 }}>
@@ -335,7 +355,7 @@ export default function SiteReports() {
           </Card>
         )}
       </Grid.Col>
-      {protocol && cost && <ProtocolModal project={cost} reports={reports.data ?? []} onClose={() => setProtocol(false)} />}
+      {protocol && cost && <ProtocolModal project={cost} onClose={() => setProtocol(false)} />}
     </Grid>
   )
 }
