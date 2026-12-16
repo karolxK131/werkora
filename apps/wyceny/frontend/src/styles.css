@@ -87,66 +87,25 @@ h6,
   background: var(--app-bg);
 }
 
+/* Pasek górny: wspólny nagłówek Werkora (src/werkora/WerkoraHeader.tsx) – sam rysuje tło i kolor modułu. */
 .app-header {
-  background: var(--mantine-color-body);
-  border-bottom: 1px solid var(--app-border);
+  background: transparent;
+  border-bottom: none;
 }
 
-.app-navbar {
-  background: var(--app-nav-bg);
-  border-right: none;
-  color: #d1d5db;
-}
-
-.app-brand {
-  color: #f9fafb;
-}
-
-.nav-link {
-  border-radius: var(--mantine-radius-md);
-  color: #d1d5db;
-  border-left: 3px solid transparent;
-}
-
-.nav-link:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: #f9fafb;
-}
-
-.nav-link[data-active] {
-  background: rgba(217, 119, 6, 0.16);
-  color: #fbbf24;
-  border-left-color: #d97706;
-}
-
-.nav-link[data-active]:hover {
-  background: rgba(217, 119, 6, 0.22);
-}
-
-.nav-link .mantine-NavLink-label {
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.nav-link .mantine-NavLink-chevron {
-  color: #9ca3af;
-}
-
-.nav-section-label {
-  color: #9ca3af;
+/* Menu boczne – ten sam układ co w Czasie pracy: grupy z podpisami, aktywna pozycja z paskiem w kolorze modułu. */
+.app-nav-section {
+  padding: 12px 12px 4px;
   font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
+  color: var(--mantine-color-dimmed);
 }
 
-.nav-collapse-btn {
-  color: #9ca3af;
-}
-
-.nav-collapse-btn:hover {
-  color: #f9fafb;
-  background: rgba(255, 255, 255, 0.06);
+.app-nav-link[data-active] {
+  box-shadow: inset 3px 0 0 var(--mantine-color-amber-7);
+  font-weight: 600;
 }
 
 /* ---------- Edytor wyceny ---------- */

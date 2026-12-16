@@ -305,7 +305,7 @@ MFA_SETUP_PATHS = PASSWORD_CHANGE_PATHS | {"/api/auth/mfa", "/api/auth/mfa/setup
 
 
 def mfa_required_for(role: str | None, tenant_requires: bool) -> bool:
-    if not settings.mfa_enforce or role is None:
+    if settings.mfa_disabled or not settings.mfa_enforce or role is None:
         return False
     return role in MFA_ROLES or bool(tenant_requires)
 

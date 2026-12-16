@@ -748,6 +748,61 @@ class AuditLog(Base):
     user_agent: Mapped[str] = mapped_column(String(200), default="", server_default="")
 
 
+# ---------------- raporty z budowy (Werkora: pracownicy na telefonie) ----------------
+
+
+class SiteReport(TenantMixin, Base):
+    """Raport z budowy: zużyty materiał i godziny pracy na zleceniu (projekcie), wysłany przez pracownika
+    z telefonu lub tabletu. Po wysłaniu niezmienny – koszty to kopia cen i stawek z chwili wysłania
+    (zmiana cennika nie zmienia rozliczenia). Błędny raport szef usuwa, a pracownik wysyła nowy."""
+
+    __tablename__ = "site_reports"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    report_date: Mapped[date] = mapped_column(Date)
+    author_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="")
+    currency: Mapped[str] = mapped_column(String(3), default="PLN")
+    material_cost: Mapped[Decimal] = mapped_column(MONEY, default=Decimal("0"))
+    labor_cost: Mapped[Decimal] = mapped_column(MONEY, default=Decimal("0"))
+    labor_hours: Mapped[Decimal] = mapped_column(QTY, default=Decimal("0"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
+
+    project: Mapped[Project] = relationship()
+    author: Mapped[User | None] = relationship()
+    materials: Mapped[list[SiteReportMaterial]] = relationship(
+        back_populates="report", cascade="all, delete-orphan", order_by="SiteReportMaterial.id")
+    labor: Mapped[list[SiteReportLabor]] = relationship(
+        back_populates="report", cascade="all, delete-orphan", order_by="SiteReportLabor.id")
+
+
+class SiteReportMaterial(TenantMixin, Base):
+    __tablename__ = "site_report_materials"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    report_id: Mapped[int] = mapped_column(ForeignKey("site_reports.id", ondelete="CASCADE"), index=True)
+    material_id: Mapped[int | None] = mapped_column(ForeignKey("materials.id"), nullable=True)
+    name: Mapped[str] = mapped_column(String(300))
+    unit: Mapped[str] = mapped_column(String(20), default="szt")
+    quantity: Mapped[Decimal] = mapped_column(QTY)
+    unit_cost: Mapped[Decimal] = mapped_column(PRICE, default=Decimal("0"))  # cena zakupu z chwili wysłania
+    price_missing: Mapped[bool] = mapped_column(Boolean, default=False)
+    report: Mapped[SiteReport] = relationship(back_populates="materials")
+    __table_args__ = (CheckConstraint("quantity > 0", name="ck_site_report_materials_quantity"),)
+
+
+class SiteReportLabor(TenantMixin, Base):
+    __tablename__ = "site_report_labor"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    report_id: Mapped[int] = mapped_column(ForeignKey("site_reports.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    worker_name: Mapped[str] = mapped_column(String(200))
+    trade_name: Mapped[str] = mapped_column(String(100), default="")
+    hours: Mapped[Decimal] = mapped_column(QTY)
+    hourly_rate: Mapped[Decimal] = mapped_column(PRICE, default=Decimal("0"))  # stawka z chwili wysłania
+    report: Mapped[SiteReport] = relationship(back_populates="labor")
+    __table_args__ = (CheckConstraint("hours > 0 AND hours <= 24", name="ck_site_report_labor_hours"),)
+
+
 # ---------------- Werkora: moduły firmy i role w modułach (krok 2 planu scalenia) ----------------
 
 MODULES = ("ESTIMATE", "TIME", "PROJECTS")  # kody jak w sklepie Werkora (Wyceny, Czas pracy, Projektowanie)

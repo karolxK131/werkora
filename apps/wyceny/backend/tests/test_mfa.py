@@ -217,3 +217,35 @@ def test_mfa_optional_without_enforcement(client, auth):
     assert r.status_code == 200 and r.json() == {"enabled": False}
     body, _ = login(client, "dobrowolne-mfa@example.com", "Moje-Haslo-2026")
     assert "user" in body
+
+
+# ---------------- Werkora: MFA_DISABLED=1 (decyzja Karola 2026-12-13) ----------------
+
+@pytest.fixture()
+def mfa_off(monkeypatch):
+    from app import auth
+    from app.routers import auth as auth_router
+    from app.routers import mfa as mfa_router
+    off = dataclasses.replace(auth.settings, mfa_enforce=True, mfa_disabled=True)
+    for mod in (auth, auth_router, mfa_router):
+        monkeypatch.setattr(mod, "settings", off)
+
+
+def test_mfa_disabled_login_without_code_and_no_setup(client, mfa_off):
+    from app.auth import hash_password
+    from app.tenants import create_tenant
+
+    with SessionLocal() as db:
+        o = User(email="wlasciciel-bez-mfa@example.com", name="Bez MFA", role="admin",
+                 password_hash=hash_password(PW), totp_secret=mfa.encrypt_secret(mfa.new_secret()))
+        db.add(o)
+        db.flush()
+        create_tenant(db, "Firma bez MFA", o)
+        db.commit()
+    # konto ma sekret TOTP, rola właściciela – mimo to logowanie samym hasłem, bez wymogu konfiguracji
+    body, h = login(client, "wlasciciel-bez-mfa@example.com")
+    assert "mfa_required" not in body or body.get("user")
+    assert body["user"]["mfa_setup_required"] is False and body["user"]["mfa_available"] is False
+    assert client.get("/api/projects", headers=h).status_code == 200
+    r = client.post("/api/auth/mfa/setup", headers=h, json={"password": PW})
+    assert r.status_code == 409

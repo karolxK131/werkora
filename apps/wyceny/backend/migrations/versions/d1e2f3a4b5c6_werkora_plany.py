@@ -1,7 +1,7 @@
 """Werkora (wspólna baza, faza 5): pliki projektów Projektowania na serwerze firmy
 
 Revision ID: d1e2f3a4b5c6
-Revises: b8c2d3e4f5a6
+Revises: c9d3e4f5a6b7
 Create Date: 2026-12-13 17:30:00
 
 ``plan_files`` – metadane pliku .planer (treść w magazynie dokumentów), rewizja do wykrywania konfliktów
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "d1e2f3a4b5c6"
-down_revision: Union[str, Sequence[str], None] = "b8c2d3e4f5a6"
+down_revision: Union[str, Sequence[str], None] = "c9d3e4f5a6b7"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
