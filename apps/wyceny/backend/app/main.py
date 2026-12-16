@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -87,6 +88,14 @@ app = FastAPI(title="Wyceny Elektryczne API", version=VERSION, lifespan=lifespan
 app.add_middleware(CORSMiddleware, allow_origins=list(cfg.cors_origins), allow_credentials=True,
                    allow_methods=["*"],
                    allow_headers=["*"], expose_headers=["X-Offer-Id", "Content-Disposition"])
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_: Request, exc: RequestValidationError):
+    """Błędy walidacji żądania po polsku, z nazwą pola (zamiast „Input should be less than 100”)."""
+    from .validation_messages import polish_detail
+
+    return JSONResponse(status_code=422, content={"detail": polish_detail(list(exc.errors()))})
 
 
 @app.exception_handler(ValueError)

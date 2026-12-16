@@ -12,7 +12,7 @@ from app.tenancy import use_tenant
 from tests.conftest import TENANT
 
 PERSON = {"name": "Zenobia Przykładowska-Rodo", "contact_person": "Zenobia Przykładowska", "email": "zenobia.rodo@example.com",
-          "phone": "+48 600 700 811", "address": "ul. Testowa-Rodo 17\n00-950 Warszawa", "tax_id": "PL9990001112",
+          "phone": "+48 600 700 811", "address": "ul. Testowa-Rodo 17\n00-950 Warszawa", "tax_id": "PL5260250274",
           "notes": "dzwonić po 16"}
 TOKENS = ("Przykładowska", "zenobia.rodo@example.com", "600 700 811", "PL9990001112", "Testowa-Rodo")
 RETAINED_TABLES = {"documents", "offers", "project_versions"}  # zatrzymane (J-3) – sprawdzane osobno

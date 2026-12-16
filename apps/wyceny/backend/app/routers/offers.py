@@ -26,7 +26,7 @@ from ..services import versions as V
 from ..storage import StorageError
 from ..services.estimate import calculate_data, calculate_project, missing_prices, project_to_dict
 from ..util import get_or_404, jsonable, to_dict
-from .projects import load_project
+from .projects import bump_rev, load_project
 from .settings import company
 
 router = APIRouter(prefix="/api", tags=["oferty"])
@@ -133,6 +133,7 @@ def create_offer(pid: int, body: OfferIn, user: User = Depends(editor), db: Sess
                                  "wystawiona. Spróbuj ponownie.") from e
     if body.mark_sent and p.status in ("new", "in_progress", "ready"):
         p.status = "sent"
+    bump_rev(db, p)  # nowa oferta/status zmienia stan projektu widziany w innych kartach
     audit(db, user, "create_offer", "offer", offer.id, project_id=pid, number=offer.number, kind=body.kind,
           net=rj["net"], version=v.number, missing_prices=len(missing), document=offer.document_id)
     db.commit()
@@ -149,9 +150,16 @@ def list_offers(project_id: int | None = None, limit: int = Query(50, ge=1, le=1
             .order_by(Offer.issued_at.desc()).limit(limit))
     if project_id:
         stmt = stmt.where(Offer.project_id == project_id)
+    offers = list(db.scalars(stmt))
+    # najnowsza oferta każdego zlecenia – starsze są oznaczone jako zastąpione (klient ma jedną aktualną ofertę)
+    latest = dict(db.execute(select(Offer.project_id, func.max(Offer.id))
+                             .where(Offer.project_id.in_({o.project_id for o in offers}))
+                             .group_by(Offer.project_id)).all()) if offers else {}
     return [{**to_dict(o), "project_name": o.project.name, "project_number": o.project.number,
-             "project_status": o.project.status, "sha256": o.document.sha256 if o.document else None}
-            for o in db.scalars(stmt)]
+             "project_status": o.project.status, "sha256": o.document.sha256 if o.document else None,
+             "superseded": latest.get(o.project_id, o.id) > o.id,
+             "project_in_trash": o.project.deleted_at is not None}
+            for o in offers]
 
 
 RECONSTRUCTED_NOTICE = {
@@ -213,6 +221,8 @@ def offer_pdf(oid: int, reveal_breakdown: bool | None = None, include_variants: 
                "X-Document-SHA256": doc.sha256}
     if o.reconstructed:
         headers["X-Offer-Reconstructed"] = "1"
+    if o.project.deleted_at is not None:
+        headers["X-Project-In-Trash"] = "1"  # zlecenie jest w koszu – dokument nadal dostępny, ale oznaczony
     audit(db, user, "offer_download", "offer", o.id, number=o.number, breakdown=want_breakdown)  # E7-04a
     db.commit()
     return StreamingResponse(io.BytesIO(pdf), media_type="application/pdf", headers=headers)
@@ -253,8 +263,14 @@ def dashboard(_: User = Depends(current_user), db: Session = Depends(get_db)):
     current = [p for p in projects if p.status in ("new", "in_progress", "ready")]
     sent_states = ("sent", "awaiting", "accepted", "rejected", "in_execution", "completed")
     sent = [p for p in projects if p.status in sent_states]
-    accepted = [p for p in projects if p.status in ("accepted", "in_execution", "completed")]
+    done_states = ("accepted", "in_execution", "completed")
+    # zlecenie, które wróciło do wyceny („Wróć do wyceny” przy trwającej budowie), nadal liczy się jako zaakceptowane
+    accepted = [p for p in projects if p.status in done_states
+                or (p.reopened_from in done_states and p.status in ("in_progress", "ready", "sent", "awaiting"))]
     rejected = [p for p in projects if p.status == "rejected"]
+    # zarchiwizowane po wysłaniu oferty (miały ofertę) – wchodzą do mianownika skuteczności
+    sent_ids = {r for (r,) in db.execute(select(Offer.project_id).distinct())}
+    archived_sent = [p for p in projects if p.status == "archived" and p.id in sent_ids]
     decided = len(accepted) + len(rejected)
 
     def total(ps, attr="total_net"):
@@ -298,7 +314,11 @@ def dashboard(_: User = Depends(current_user), db: Session = Depends(get_db)):
         "accepted_value": total(accepted),
         "estimated_revenue": str(est_revenue.quantize(Decimal("0.01"))),
         "estimated_margin": str(est_margin.quantize(Decimal("0.01"))),
-        "win_rate_pct": str((win_rate * 100).quantize(Decimal("0.1"))),
+        # skuteczność = zaakceptowane / wszystkie wysłane oferty (także oczekujące i zarchiwizowane po wysłaniu);
+        # „decided_rate_pct” – tylko spośród rozstrzygniętych (zaakceptowane / (zaakceptowane + odrzucone))
+        "win_rate_pct": str((Decimal(len(accepted)) / Decimal(len(sent) + len(archived_sent)) * 100
+                             if (sent or archived_sent) else Decimal("0")).quantize(Decimal("0.1"))),
+        "decided_rate_pct": str((win_rate * 100).quantize(Decimal("0.1"))),
         "by_status": by_status,
         "monthly": monthly,
         "currency": M.REPORT_CURRENCY,

@@ -1,10 +1,11 @@
 """Ustawienia firmy, rynki, współczynniki trudności, stawki, klienci, dostawcy, szablony."""
 
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
-from pydantic import BaseModel, Field
-from sqlalchemy import select
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import limits as L
@@ -25,7 +26,8 @@ from ..models import (
     Supplier,
     User,
 )
-from ..util import get_or_404, to_dict
+from .. import validators as V
+from ..util import escape_like, get_or_404, to_dict
 
 router = APIRouter(prefix="/api", tags=["ustawienia"])
 
@@ -116,8 +118,8 @@ def company(db: Session) -> CompanySettings:
 
 
 class CompanyIn(BaseModel):
-    name: str = ""
-    address: str = ""
+    name: str = Field(default="", max_length=200)
+    address: str = Field(default="", max_length=500)
     tax_id: str = ""
     email: str = ""
     phone: str = ""
@@ -126,15 +128,22 @@ class CompanyIn(BaseModel):
     offer_color: str = Field(default="#1f4e79", pattern="^#[0-9a-fA-F]{6}$")
     offer_validity_days: int = Field(default=30, ge=1, le=365)
     offer_retention_years: int = Field(default=6, ge=1, le=30)  # E7-04b (J-3): zatrzymanie ofert zanonimizowanego klienta
-    payment_terms: str = ""
-    warranty_terms: str = ""
-    exclusions: str = ""
-    offer_footer: str = ""
-    signature_name: str = ""
-    project_number_prefix: str = "W"
+    payment_terms: str = Field(default="", max_length=4000)
+    warranty_terms: str = Field(default="", max_length=4000)
+    exclusions: str = Field(default="", max_length=4000)
+    offer_footer: str = Field(default="", max_length=200)  # drukowana w stopce każdej strony PDF
+    signature_name: str = Field(default="", max_length=200)
+    # prefiks numeru zlecenia (W/2026/001): litery, cyfry, „-” i „_”; bez „/” i znaków wieloznacznych
+    project_number_prefix: str = Field(default="W", pattern=r"^[A-Za-z0-9_-]{1,10}$")
     default_surcharges: list[SurchargeIn] = []
     crew_size: int = Field(default=2, ge=1, le=100)
-    hours_per_day: Decimal = Field(default=Decimal("8"), gt=0, le=24)
+    hours_per_day: Decimal = Field(default=Decimal("8"), ge=1, le=24)
+
+    _email = field_validator("email")(V.email)
+    _phone = field_validator("phone")(V.phone)
+    _website = field_validator("website")(V.website)
+    _tax = field_validator("tax_id")(V.tax_id)
+    _bank = field_validator("bank_account")(V.bank_account)
 
 
 @router.get("/settings/company")
@@ -148,10 +157,14 @@ def get_company(_: User = Depends(current_user), db: Session = Depends(get_db)):
 
 
 @router.put("/settings/company")
+@router.patch("/settings/company")
 def put_company(body: CompanyIn, user: User = Depends(admin), db: Session = Depends(get_db)):
+    """Częściowa aktualizacja: zmieniane są tylko pola przysłane w żądaniu (pominięte zostają bez zmian – np. stara
+    karta z częścią pól nie kasuje numeru konta ani domyślnych narzutów)."""
     c = company(db)
-    data = body.model_dump()
-    data["default_surcharges"] = validate_surcharges(body.default_surcharges)
+    data = body.model_dump(exclude_unset=True)
+    if "default_surcharges" in data:
+        data["default_surcharges"] = validate_surcharges(body.default_surcharges)
     for k, v in data.items():
         setattr(c, k, v)
     audit(db, user, "update", "company_settings", c.id)
@@ -170,6 +183,20 @@ async def upload_logo(file: UploadFile = File(...), user: User = Depends(admin),
     magic = {"image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\xff"}[file.content_type]
     if not data.startswith(magic):
         raise HTTPException(422, "Plik nie jest prawidłowym obrazem PNG lub JPG")
+    # plik musi dać się odczytać jako obraz i mieć rozsądne wymiary (inaczej logo po cichu znika z oferty)
+    try:
+        import io
+
+        from PIL import Image
+
+        with Image.open(io.BytesIO(data)) as im:
+            width, height = im.size
+            im.load()
+    except Exception as e:  # noqa: BLE001 – uszkodzony lub nieobsługiwany obraz
+        raise HTTPException(422, "Plik logo jest uszkodzony albo nie da się go odczytać jako obraz PNG/JPG") from e
+    if width * height > 25_000_000 or max(width, height) > 6000:
+        raise HTTPException(422, f"Logo ma za duże wymiary ({width}×{height} px) – użyj obrazu do 6000 px "
+                                 "z dłuższego boku")
     c = company(db)
     c.logo, c.logo_mime = data, file.content_type
     audit(db, user, "update_logo", "company_settings", c.id)
@@ -242,6 +269,10 @@ def list_factors(_: User = Depends(current_user), db: Session = Depends(get_db))
 
 @router.put("/difficulty-factors/{code}")
 def upsert_factor(code: str, body: FactorIn, user: User = Depends(editor), db: Session = Depends(get_db)):
+    if code != body.code:
+        raise HTTPException(422, "Kod w adresie i w treści musi być taki sam")
+    if code == "standard" and (body.multiplier != 1 or body.kind != "level"):
+        raise HTTPException(409, "Poziom standardowy ma stały mnożnik 1 – nie można go zmienić")
     f = db.scalar(select(DifficultyFactor).where(DifficultyFactor.code == code))
     if f is None:
         f = DifficultyFactor(code=body.code)
@@ -309,25 +340,37 @@ def update_trade(tid: int, body: TradeIn, user: User = Depends(editor), db: Sess
 
 
 class ClientIn(BaseModel):
-    name: str = Field(min_length=1)
-    contact_person: str = ""
+    name: str = Field(min_length=1, max_length=300)
+    contact_person: str = Field(default="", max_length=200)
     email: str = ""
     phone: str = ""
     address: str = ""
     tax_id: str = ""
     notes: str = ""
 
+    _name = field_validator("name")(V.name)
+    _email = field_validator("email")(V.email)
+    _phone = field_validator("phone")(V.phone)
+    _tax = field_validator("tax_id")(V.tax_id)
+
 
 @router.get("/clients")
 def list_clients(q: str = "", _: User = Depends(current_user), db: Session = Depends(get_db)):
     stmt = select(Client).order_by(Client.name)
     if q:
-        stmt = stmt.where(Client.name.ilike(f"%{q}%"))
+        stmt = stmt.where(Client.name.ilike(f"%{escape_like(q)}%", escape="\\"))
     return [to_dict(c) for c in db.scalars(stmt)]
 
 
 @router.post("/clients")
 def create_client(body: ClientIn, user: User = Depends(editor), db: Session = Depends(get_db)):
+    # idempotencja: ten sam klient (nazwa, e-mail, NIP, telefon) zapisany przed chwilą (podwójne kliknięcie
+    # „Zapisz”) nie tworzy duplikatu – zwracamy istniejący rekord
+    recent = db.scalar(select(Client).where(
+        Client.name == body.name, Client.email == body.email, Client.tax_id == body.tax_id,
+        Client.phone == body.phone, Client.created_at > datetime.now(timezone.utc) - timedelta(seconds=15)))
+    if recent is not None:
+        return to_dict(recent)
     c = Client(**body.model_dump())
     db.add(c)
     db.flush()
@@ -399,7 +442,7 @@ def anonymize_client_data(cid: int, body: AnonymizeIn, user: User = Depends(admi
 
 
 class SupplierIn(BaseModel):
-    name: str = Field(min_length=1)
+    name: str = Field(min_length=1, max_length=200)
     contact: str = ""
     email: str = ""
     phone: str = ""
@@ -408,6 +451,10 @@ class SupplierIn(BaseModel):
     discount_pct: Decimal = Field(default=Decimal("0"), ge=0, lt=100)
     terms: str = ""
     active: bool = True
+
+    _name = field_validator("name")(V.name)
+    _email = field_validator("email")(V.email)
+    _phone = field_validator("phone")(V.phone)
 
 
 @router.get("/suppliers")
@@ -419,7 +466,7 @@ def list_suppliers(_: User = Depends(current_user), db: Session = Depends(get_db
 def create_supplier(body: SupplierIn, user: User = Depends(editor), db: Session = Depends(get_db)):
     M.require_market(body.country)
     M.require_currency(body.currency)
-    if db.scalar(select(Supplier).where(Supplier.name == body.name)):
+    if db.scalar(select(Supplier).where(func.lower(Supplier.name) == body.name.lower())):
         raise HTTPException(409, "Dostawca o tej nazwie już istnieje")
     s = Supplier(**body.model_dump())
     db.add(s)
@@ -436,11 +483,29 @@ def update_supplier(sid: int, body: SupplierIn, user: User = Depends(editor), db
         M.require_market(body.country)
     if body.currency != s.currency:
         M.require_currency(body.currency)
+    if db.scalar(select(Supplier.id).where(func.lower(Supplier.name) == body.name.lower(), Supplier.id != sid)):
+        raise HTTPException(409, "Dostawca o tej nazwie już istnieje")
     for k, v in body.model_dump().items():
         setattr(s, k, v)
     audit(db, user, "update", "supplier", s.id)
     db.commit()
     return to_dict(s)
+
+
+@router.delete("/suppliers/{sid}")
+def delete_supplier(sid: int, user: User = Depends(editor), db: Session = Depends(get_db)):
+    """Usunięcie dostawcy możliwe tylko, gdy nie ma żadnych cen ani projektów (inaczej: dezaktywuj)."""
+    from ..models import MaterialPrice
+
+    s = get_or_404(db, Supplier, sid)
+    if db.scalar(select(MaterialPrice.id).where(MaterialPrice.supplier_id == sid).limit(1)) or \
+            db.scalar(select(Project.id).where(Project.preferred_supplier_id == sid).limit(1)):
+        raise HTTPException(409, "Dostawca ma ceny materiałów lub jest wybrany w projektach – nie można go usunąć. "
+                                 "Odznacz „Aktywny”, żeby go ukryć.")
+    db.delete(s)
+    audit(db, user, "delete", "supplier", sid, name=s.name)
+    db.commit()
+    return {"ok": True}
 
 
 # ---------- szablony projektów ----------

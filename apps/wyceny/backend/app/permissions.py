@@ -45,7 +45,7 @@ _PROJECT_BASE = {k: True for k in (
     "lump_sum_net", "default_level", "conditions", "crew_size", "hours_per_day", "productivity", "deadline_days",
     "offer_language", "execution_time", "payment_terms", "warranty_terms", "exclusions", "offer_notes",
     "scope_description", "variant_group", "variant_name", "based_on_id", "total_net", "total_gross", "total_hours",
-    "deleted_at", "is_demo", "created_at", "updated_at", "client_name")}
+    "deleted_at", "is_demo", "created_at", "updated_at", "client_name", "rev")}
 _COMPONENT = {k: True for k in ("id", "item_id", "sort", "kind", "name", "unit", "qty_per_unit", "norm_hours",
                                 "trade_name", "catalog_no")}
 _ITEM = {**{k: True for k in (
@@ -58,7 +58,7 @@ _SECTION = {**{k: True for k in ("id", "project_id", "name", "sort", "difficulty
 _CALC_ITEM = {k: True for k in ("id", "name", "unit", "quantity", "labor_hours", "unit_price", "value",
                                 "pricing_mode")}
 _CALC = {"sections": {"id": True, "name": True, "labor_hours": True, "value": True, "items": _CALC_ITEM},
-         **{k: True for k in ("calculated_net", "rounding_diff", "lump_sum_adjustment", "net", "vat_rate", "vat",
+         **{k: True for k in ("calculated_net", "rounding_diff", "lump_sum_adjustment", "fixed_adjustment", "net", "vat_rate", "vat",
                               "gross", "labor_hours", "duration_days", "workers_for_deadline")}}
 PROJECT_VIEW = {**_PROJECT_BASE, "client": _CLIENT, "sections": _SECTION, "calculation": _CALC}
 MATERIAL_VIEW = {k: True for k in (
@@ -67,10 +67,10 @@ MATERIAL_VIEW = {k: True for k in (
     "category", "manufacturer")}
 OFFER_VIEW = {k: True for k in ("id", "project_id", "version_id", "number", "kind", "language", "currency",
                                 "issued_at", "valid_until", "net", "gross", "project_name", "project_number",
-                                "project_status", "sha256", "reconstructed")}
+                                "project_status", "sha256", "reconstructed", "superseded", "project_in_trash")}
 DASHBOARD_VIEW = {**{k: True for k in (
     "projects_total", "current_estimates", "sent_offers", "accepted", "rejected", "awaiting", "offers_value",
-    "accepted_value", "win_rate_pct", "by_status", "currency", "currencies", "excluded_other_currency", "note")},
+    "accepted_value", "win_rate_pct", "decided_rate_pct", "by_status", "currency", "currencies", "excluded_other_currency", "note")},
     "monthly": {"month": True, "count": True, "value": True, "accepted": True},
     "recent_projects": {k: True for k in ("id", "number", "name", "status", "client_name", "total_net", "currency",
                                           "updated_at")},

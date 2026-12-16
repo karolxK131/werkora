@@ -82,6 +82,26 @@ def create_version(db: Session, p: Project, label: str, user_id: int | None) -> 
     return v
 
 
+def _strip_ids(x):
+    if isinstance(x, dict):
+        return {k: _strip_ids(v) for k, v in x.items() if k != "id"}
+    if isinstance(x, list):
+        return [_strip_ids(v) for v in x]
+    return x
+
+
+def is_same_snapshot(last: ProjectVersion, p: Project, label: str, window_s: int = 15) -> bool:
+    """Czy ostatnia wersja to ta sama treść i etykieta zapisana przed chwilą (podwójne kliknięcie)."""
+    from datetime import timezone
+
+    created = last.created_at if last.created_at.tzinfo else last.created_at.replace(tzinfo=timezone.utc)
+    if (datetime.now(timezone.utc) - created).total_seconds() > window_s:
+        return False
+    if (label or f"Wersja {last.number}") != last.label:
+        return False
+    return _strip_ids(last.data) == _strip_ids(project_to_dict(p))
+
+
 def approve(v: ProjectVersion, user_id: int | None) -> None:
     from datetime import datetime, timezone
 

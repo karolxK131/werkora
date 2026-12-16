@@ -545,6 +545,10 @@ class Project(TenantMixin, Base, TimestampMixin):
     total_hours: Mapped[Decimal] = mapped_column(QTY, default=Decimal("0"))
     deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    # wersjonowanie optymistyczne (równoległa edycja w dwóch kartach) – zwiększane przy każdym zapisie
+    rev: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    # status, z którego projekt wrócił do wyceny („Wróć do wyceny”) – do liczników panelu
+    reopened_from: Mapped[str | None] = mapped_column(String(20), nullable=True)
     __table_args__ = (
         CheckConstraint("vat_rate >= 0 AND vat_rate <= 100", name="ck_projects_vat_rate"),
         CheckConstraint("lump_sum_net >= 0", name="ck_projects_lump_sum_net"),

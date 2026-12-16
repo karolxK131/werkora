@@ -118,6 +118,7 @@ def _brief(r: SiteReport) -> dict:
         "id": r.id, "project_id": r.project_id, "project_name": r.project.name, "project_number": r.project.number,
         "report_date": r.report_date.isoformat(), "note": r.note, "created_at": r.created_at.isoformat(),
         "author_name": r.author.name if r.author else "", "labor_hours": str(r.labor_hours),
+        "project_in_trash": r.project.deleted_at is not None,  # zlecenie w koszu – raport oznaczony w interfejsie
         "materials": [{"name": m.name, "unit": m.unit, "quantity": str(m.quantity)} for m in r.materials],
         "labor": [{"worker_name": x.worker_name, "trade_name": x.trade_name, "hours": str(x.hours)} for x in r.labor],
     }
@@ -217,6 +218,7 @@ def _project_cost(p: Project, reports: list[SiteReport]) -> dict:
     lab = sum((r.labor_cost for r in reports), Decimal("0"))
     return {
         "project_id": p.id, "project_number": p.number, "project_name": p.name, "status": p.status,
+        "project_in_trash": p.deleted_at is not None,
         "client_name": p.client.name if p.client else "", "currency": p.currency,
         "reports": len(reports), "material_cost": str(mat), "labor_cost": str(lab), "total_cost": str(mat + lab),
         "labor_hours": str(sum((r.labor_hours for r in reports), Decimal("0"))),
@@ -319,8 +321,10 @@ def site_protocol(pid: int, body: ProtocolIn, user: User = Depends(costs), db: S
           amount_net=str(body.amount_net) if body.amount_net is not None else None)
     db.commit()
     fname = f"protokol-{_safe(p.number)}.pdf"
-    return StreamingResponse(io.BytesIO(pdf), media_type="application/pdf",
-                             headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+    headers = {"Content-Disposition": f'attachment; filename="{fname}"'}
+    if p.deleted_at is not None:
+        headers["X-Project-In-Trash"] = "1"  # zlecenie jest w koszu – protokół oznaczony
+    return StreamingResponse(io.BytesIO(pdf), media_type="application/pdf", headers=headers)
 
 
 # ---------------- realizacja: wycena a rzeczywiste koszty ----------------
