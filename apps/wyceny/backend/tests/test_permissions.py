@@ -93,6 +93,9 @@ def firm(client):
         db.commit()
     assert client.post(f"/api/projects/{pid}/versions", headers=ho, json={}).status_code == 200
     assert client.post(f"/api/projects/{pid}/offers", headers=ho, json={"accept_missing_prices": True}).status_code == 200
+    r = client.post("/api/site-reports", headers=ho, json={"project_id": pid, "labor": [{"worker_name": "Monter", "hours": 8}]})
+    assert r.status_code == 200, r.text
+    site_report = r.json()["id"]
     with SessionLocal() as db, use_tenant(db, tid):
         from app.models import Offer, ProjectVersion
         ids = {"client": first(Client), "supplier": first(Supplier), "template": first(ProjectTemplate),
@@ -101,6 +104,7 @@ def firm(client):
                "section": first(ProjectSection, ProjectSection.project_id == pid), "item": first(EstimateItem),
                "component": first(ItemComponent), "version": first(ProjectVersion), "offer": first(Offer),
                "user": db.scalar(select(User.id).where(User.email == "estimator-d@example.com")),
+               "site_report": site_report,
                "session": 0}  # cudza/nieistniejąca sesja → 404 dla każdej roli; własne sesje: test_security.py
     return {"heads": heads, "ids": ids}
 

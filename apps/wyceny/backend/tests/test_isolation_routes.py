@@ -39,6 +39,7 @@ PATH_KINDS = {
     ("/api/sections/", "sid"): "section", ("/api/materials/", "mid"): "material", ("/api/labor-norms/", "nid"): "norm",
     ("/api/assemblies/", "aid"): "assembly", ("/api/projects/", "pid"): "project", ("/api/items/", "iid"): "item",
     ("/api/versions/", "vid"): "version", ("/api/offers/", "oid"): "offer",
+    ("/api/site-reports/", "rid"): "site_report",
 }
 # Trasy, w których parametr NIE jest identyfikatorem obiektu innej firmy (uzasadnienie przy każdej):
 OWN_KEY_ROUTES = {
@@ -56,7 +57,7 @@ BODY_KINDS = {
     "cable_material_id": "material", "conduit_material_id": "material", "tray_material_id": "material",
     "fixing_material_id": "material", "enclosure_material_id": "material", "cable_labor_norm_id": "norm",
     "route_labor_norm_id": "norm", "enclosure_labor_norm_id": "norm", "device_labor_norm_id": "norm",
-    "user_id": "user",
+    "user_id": "user", "project_id": "project", "report_ids": "site_report",
 }
 PATTERNS = {"^[A-Z]{2}$": "PL", "^[A-Z]{3}$": "PLN"}
 # Treść żądania wymagana, by trasa doszła do sprawdzenia firmy (np. poprawny status, tryb „dodaj do projektu”).
@@ -176,6 +177,10 @@ def world(client, auth):
     assert client.post(f"/api/projects/{demo.id}/versions", headers=auth, json={}).status_code == 200
     assert client.post(f"/api/projects/{demo.id}/offers", headers=auth, json={}).status_code == 200
     make_user(client, auth, "tylko-firma-a@example.com", "viewer")
+    r = post("/api/site-reports", {"project_id": demo.id, "note": f"{MARKER} raport",
+                                   "labor": [{"worker_name": f"{MARKER} monter", "hours": "8"}]})
+    assert r.status_code == 200, r.text
+    site_report = r.json()["id"]
     ids = {}
     with SessionLocal() as db, use_tenant(db, a):
         first = lambda cls, *w: db.scalars(select(cls).where(*w).order_by(cls.id)).first().id  # noqa: E731
@@ -190,6 +195,7 @@ def world(client, auth):
                                                      .ProjectVersion)).first().id,
             "offer": db.scalars(select(__import__("app.models", fromlist=["Offer"]).Offer)).first().id,
             "user": db.scalar(select(User.id).where(User.email == "tylko-firma-a@example.com")),
+            "site_report": site_report,
             # sesja konta z firmy A (tabela globalna – właściciel C nie może jej zobaczyć ani zakończyć)
             "session": db.scalar(select(__import__("app.models", fromlist=["UserSession"]).UserSession.id)
                                  .order_by(__import__("app.models", fromlist=["UserSession"]).UserSession.id)),

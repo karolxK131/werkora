@@ -66,6 +66,23 @@ wdrożone ani kupione.
   `deploy/werkora`). Logowanie samym hasłem, ustawienia 2FA ukryte. Sekrety zostają w bazie – `MFA_DISABLED=0`
   przywraca 2FA bez ponownej konfiguracji. Przed uruchomieniem dla klientów warto to włączyć z powrotem.
 
+## D-W5. Raporty z budowy i realizacja zlecenia (2026-12-13)
+
+- Zleceniem jest projekt Wycen (`projects.id`). Wycena po akceptacji klienta przechodzi w status „W realizacji”
+  (przycisk „Rozpocznij realizację” w zakładce Realizacja) – nie powstaje osobny obiekt.
+- Pracownik (rola „Pracownik” w Wycenach albo wyższa) wysyła z telefonu raport: budowa, dzień, zużyty materiał
+  (z biblioteki albo spoza niej), godziny pracowników, uwagi. Menu „Budowa → Raport z budowy” (`/raport`).
+  Pracownik nie widzi cen ani stawek (trasy na liście EMPLOYEE_ROUTES, bez pól kosztowych).
+- Koszt w raporcie to kopia z chwili wysłania: cena zakupu jak w wycenie (preferowany dostawca, inaczej najniższa),
+  stawka rodzaju pracy na rynku projektu (domyślnie „Elektryk”). Zmiana cennika nie zmienia rozliczenia.
+- Szef: Projekty → „Raporty z budowy” (lista raportów, po prawej koszt zlecenia) i zakładka projektu „Realizacja”
+  (wycena a rzeczywisty koszt materiału, robocizny i godzin; materiał dodatkowy spoza wyceny).
+- Dokument dla klienta: PDF „Protokół wykonanych prac” do podpisu – ilości materiału i godziny, bez cen zakupu
+  i stawek; kwotę do zapłaty (opcjonalnie) wpisuje szef.
+- Godziny z raportów NIE trafiają jeszcze do kart Czasu pracy (Czas ma własne projekty i zatwierdzanie kart).
+  Spięcie po wspólnej bazie: projekty Czasu dostaną `estimate_project_id` → `public.projects(id)`.
+- Konto z rolą „bez Wycen” (member) nie wysyła raportów – monterzy dostają rolę „Pracownik” w Wycenach.
+
 ## Do zrobienia
 
 - Skan ZAP w CI Wycen: fałszywy alarm „SQL Injection 40018” na trasach z unikalną nazwą (409) – zależny od
