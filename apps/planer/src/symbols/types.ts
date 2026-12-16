@@ -3,7 +3,7 @@ export type Primitive =
   | { k: 'path'; d: string; fill?: 'none' | 'solid'; w?: number }
   | { k: 'text'; x: number; y: number; text: string; size: number; anchor?: 'start' | 'middle' | 'end'; bold?: boolean }
 
-export type CountAs = 'outlet' | 'switch' | 'light' | 'board' | 'sensor' | 'device' | 'lowvoltage'
+export type CountAs = 'outlet' | 'switch' | 'light' | 'board' | 'sensor' | 'device' | 'lowvoltage' | 'other'
 
 export interface ParamDefault {
   mountingHeightCm?: number

@@ -30,3 +30,13 @@ Nowa branża = nowy plik definicji (`SymbolDef[]` + kategorie) zarejestrowany pr
 - Czy oznaczanie hermetyczności wypełnieniem odpowiada Twojej praktyce (alternatywa: dopisek IP44)?
 - Wzorce numeracji (np. czy łączniki numerować „Ł1”, czy „W1”).
 - Brakujące symbole, których używasz na co dzień.
+
+## Uzupełnienie PN-EN 60617 (2026-12-14)
+Plik `src/symbols/pnen60617.ts`, identyfikatory `pn.*`, grupy `pn-*`. Źródło listy: tablica „Symbole graficzne wg PN-EN 60617” (załącznik RT4, Viessmann) – z tablicy wzięto wyłącznie nazwy; geometria jest własna.
+- Przyjęte: symbole przydatne na planach i schematach instalacji (przewody i połączenia, aparaty, sprzęt instalacyjny, oświetlenie, odbiorniki, sygnalizacja i pomiary, elementy, maszyny i przekształtniki).
+- Pominięte celowo: symbole już obecne w bibliotece podstawowej (gniazdo, łącznik jedno- i dwubiegunowy, schodowy, krzyżowy, ściemniacz, przycisk, wypust, kinkiet, wentylator, dzwonek), linie przesyłowe i telekomunikacyjne (rysuje się je narzędziem linii), stacje i elektrownie, symbole rozróżniające, sposoby uruchamiania, przekaźniki pomiarowe i funkcje wejść/wyjść sygnałów (opisy do schematów, nie punkty na planie).
+- Symbole schematowe (aparaty, elementy, pomiary) leżą poziomo z wyprowadzeniami na osi x; obrót R jak dla innych symboli. W zestawieniu trafiają do kategorii „Aparaty, pomiary i inne oznaczenia” (countAs `other`) i nie dostają numerów automatycznych.
+- Do weryfikacji przez Karola: łącznik grupowy, łącznik krańcowy, gniazdo telekomunikacyjne, oprawa ewakuacyjna z obwodu specjalnego, oprawa z 5 świetlówkami.
+
+## Ulubione
+Pasek nad planem (`ui/FavoritesBar.tsx`, stan `ui/favorites.ts`). Lista do 24 symboli w localStorage przeglądarki (`werkora-planer-ulubione`), nie w pliku projektu. Domyślnie: gniazdo pojedyncze i podwójne, łącznik jednobiegunowy i schodowy, wypust, oczko.

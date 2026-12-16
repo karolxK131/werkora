@@ -100,7 +100,7 @@ export function drawReportPages(doc: PDFDocument, r: Report, projectName: string
     w.table(
       [{ title: 'Pomieszczenie', width: 125 }, { title: 'Pow. [m²]', width: 70, align: 'right' }, { title: 'Gniazda', width: 52, align: 'right' }, { title: 'Łączniki', width: 52, align: 'right' }, { title: 'Oświetl.', width: 52, align: 'right' }, { title: 'Urządz.', width: 52, align: 'right' }, { title: 'Inne', width: 52, align: 'right' }, { title: 'Razem', width: 58, align: 'right' }],
       r.rooms.map((x) => {
-        const other = (x.counts.board ?? 0) + (x.counts.sensor ?? 0) + (x.counts.lowvoltage ?? 0)
+        const other = (x.counts.board ?? 0) + (x.counts.sensor ?? 0) + (x.counts.lowvoltage ?? 0) + (x.counts.other ?? 0)
         return [x.room, x.areaM2 === null ? '' : `${x.areaAccuracy === 'declared' ? '≈' : ''}${nf(x.areaM2)}`, String(x.counts.outlet ?? 0), String(x.counts.switch ?? 0), String(x.counts.light ?? 0), String(x.counts.device ?? 0), String(other), String(x.total)]
       }),
     )

@@ -2,6 +2,12 @@
 
 Format wg Keep a Changelog, wersjonowanie SemVer.
 
+## [Unreleased] – Symbole PN-EN 60617 i ulubione
+### Added
+- 79 nowych symboli wg PN-EN 60617 (rysowane od nowa) w 8 grupach biblioteki „PN-EN 60617: …”: przewody i połączenia (N, PE, PEN, 3L+N+PE, piony, uziemienia, GSW), aparaty i zabezpieczenia (wyłącznik, nadprądowy, różnicowoprądowy, odłącznik, rozłącznik, stycznik, bezpieczniki, SPD), sprzęt instalacyjny, oświetlenie, odbiorniki, sygnalizacja i pomiary, elementy, maszyny i przekształtniki. Grupy są domyślnie zwinięte; wyszukiwarka przeszukuje wszystkie.
+- Pasek „Ulubione” nad planem: gwiazdka przy symbolu w bibliotece albo przeciągnięcie na pasek dodaje symbol, × usuwa, przeciąganie zmienia kolejność, kliknięcie lub klawisze 1–9 wybierają symbol do wstawiania, przeciągnięcie z paska na plan wstawia go. Lista zapamiętana w przeglądarce (localStorage `werkora-planer-ulubione`), wspólna dla wszystkich planów.
+- Kategoria zestawienia „Aparaty, pomiary i inne oznaczenia” (bez automatycznej numeracji) dla symboli schematowych.
+
 ## [Unreleased] – Przyklejanie do ścian
 ### Added
 - Gniazda, łączniki, kinkiety i inne symbole ścienne przyklejają się do ściany i same obracają się do pomieszczenia – przy wstawianiu i przy przeciąganiu. Ściany są brane z linii rysunku PDF (rzuty z programów CAD), z obrysów pomieszczeń i z linii pomocniczych (na skanach i zdjęciach wystarczy obrysować pomieszczenie). Ściana, do której symbol się przykleja, jest podświetlona. Przełącznik „Ściany” w grupie Przyciąganie; Alt chwilowo wyłącza przyklejanie (D-28).

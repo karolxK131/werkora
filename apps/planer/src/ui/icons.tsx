@@ -87,6 +87,9 @@ const P: Record<string, React.ReactNode> = {
   bolt: <path d="M11 2.5L4.5 11.5H10l-1 6 6.5-9H10z" fill="currentColor" stroke="none" />,
   sidebarLeft: <path d="M3.5 4.5h13v11h-13zM8 4.5v11" />,
   sidebarRight: <path d="M3.5 4.5h13v11h-13zM12 4.5v11" />,
+  star: <path d="M10 2.8l2.2 4.6 5 .6-3.7 3.4 1 5-4.5-2.5-4.5 2.5 1-5L2.8 8l5-.6z" />,
+  starFilled: <path d="M10 2.8l2.2 4.6 5 .6-3.7 3.4 1 5-4.5-2.5-4.5 2.5 1-5L2.8 8l5-.6z" fill="currentColor" />,
+  close: <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" />,
   upload: <path d="M10 13V4M6 7.5L10 3.5l4 4M4 13.5v2.5h12v-2.5" />,
 }
 
