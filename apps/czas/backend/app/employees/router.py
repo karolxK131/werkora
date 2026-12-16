@@ -16,6 +16,7 @@ from .schemas import (
     EmployeeUpdateIn,
     EndCooperationIn,
     HistoryItem,
+    LinkAccountIn,
     TermsIn,
     TermsOut,
 )
@@ -93,6 +94,16 @@ def create_account(employee_id: int, body: AccountIn, user: User = Depends(requi
     u, pw = service.create_account(db, user, service.get_employee(db, user, employee_id), body.email, body.role)
     db.commit()
     return UserCreatedOut(user=UserOut.model_validate(u), initial_password=pw)
+
+
+@router.post("/{employee_id}/link-account", response_model=EmployeeOut)
+def link_account(employee_id: int, body: LinkAccountIn, user: User = Depends(require("user.manage")),
+                 db: Session = Depends(get_db)):
+    """Powiązanie istniejącego konta (po e-mailu) z kartoteką – gdy konto powstało przed kartoteką."""
+    e = service.get_employee(db, user, employee_id)
+    service.link_account(db, user, e, body.email)
+    db.commit()
+    return service.employee_detail(db, user, e)
 
 
 @router.get("/{employee_id}/history", response_model=list[HistoryItem])

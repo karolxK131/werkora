@@ -40,7 +40,8 @@ from .models import User, UserSession
 SESSION_COOKIES = ("__Host-wyceny_session", "wyceny_session")
 CSRF_COOKIES = ("__Host-wyceny_csrf", "wyceny_csrf")
 CACHE_SECONDS = 30
-TIMEOUT_SECONDS = 5
+TIMEOUT_SECONDS = 8
+RETRIES = 2  # chwilowy błąd platformy (timeout, 5xx) – ponawiamy, zanim zwrócimy 503
 # Rola na platformie → rola w Czasie pracy. Właściciel firmy = szef (OWNER).
 FIRM_ROLE = {"owner": OWNER, "admin": ADMIN}
 TIME_ROLE = {"admin": ADMIN, "manager": MANAGER, "employee": EMPLOYEE, "accountant": ACCOUNTANT}
@@ -82,8 +83,7 @@ def has_platform_cookie(request: Request) -> bool:
     return enabled() and _cookie(request, SESSION_COOKIES) is not None
 
 
-def fetch_me(cookie_name: str, cookie_value: str) -> tuple[int, dict | None]:
-    """GET /api/platform/me na platformie z cookie sesji. Zwraca (status HTTP, treść)."""
+def _fetch_once(cookie_name: str, cookie_value: str) -> tuple[int, dict | None]:
     req = urllib.request.Request(f"{settings.platform_url}/api/platform/me",
                                  headers={"Cookie": f"{cookie_name}={cookie_value}", "Accept": "application/json"})
     try:
@@ -93,6 +93,18 @@ def fetch_me(cookie_name: str, cookie_value: str) -> tuple[int, dict | None]:
         return e.code, None
     except (urllib.error.URLError, TimeoutError, ValueError):
         return 503, None
+
+
+def fetch_me(cookie_name: str, cookie_value: str) -> tuple[int, dict | None]:
+    """GET /api/platform/me na platformie z cookie sesji. Zwraca (status HTTP, treść).
+    Błędy przejściowe (timeout, 429, 5xx) są ponawiane – pojedynczy zator nie wylogowuje ekranu (B3b)."""
+    code, body = _fetch_once(cookie_name, cookie_value)
+    for attempt in range(RETRIES):
+        if code != 429 and code < 500:
+            break
+        time.sleep(0.3 * (attempt + 1))
+        code, body = _fetch_once(cookie_name, cookie_value)
+    return code, body
 
 
 def identity_from(body: dict) -> PlatformIdentity | int:
@@ -225,7 +237,30 @@ def local_user(db: Session, ident: PlatformIdentity) -> User:
         db.flush()
         audit(db, u, "platform_login" if created else "platform_sync", "user", u.id, role=u.role)
         db.commit()
+    _after_login(db, u)
     return u
+
+
+LAST_LOGIN_REFRESH = timedelta(minutes=30)
+
+
+def _after_login(db: Session, u: User) -> None:
+    """Powiązanie konta z kartoteką po e-mailu (B8), „ostatnie logowanie” (B9), blokada po końcu współpracy (U5)."""
+    from ..core.columns import now as _now
+    from ..employees import service as emp
+    from ..employees.models import Employee
+
+    if u.employee_id is None:
+        emp.auto_link_user(db, u)
+    if u.employee_id is not None and u.role != OWNER:
+        e = db.get(Employee, u.employee_id)
+        if e is not None and e.cooperation_end is not None and e.cooperation_end < emp.today():
+            db.rollback()
+            raise HTTPException(status.HTTP_403_FORBIDDEN,
+                                f"Współpraca zakończyła się {e.cooperation_end:%d.%m.%Y} – konto jest nieaktywne")
+    if u.last_login_at is None or _now() - u.last_login_at > LAST_LOGIN_REFRESH:
+        u.last_login_at = _now()
+    db.commit()
 
 
 def platform_session(request: Request, db: Session) -> UserSession:

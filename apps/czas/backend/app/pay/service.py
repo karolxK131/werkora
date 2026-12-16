@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from ..core.audit import audit
 from ..currency.models import Currency
 from ..employees.models import Employee
+from ..employees.service import today
 from ..identity.models import User
 from .models import UNITS, PayTerms
 
@@ -21,6 +22,9 @@ def list_pay(db: Session, e: Employee) -> list[PayTerms]:
 
 
 def add_pay(db: Session, actor: User, e: Employee, p) -> PayTerms:
+    from ..worktime import periods
+
+    periods.check_open_from(db, e.company_id, p.valid_from, "Zmiana stawki")  # B11: blokada chroni stawki
     cur = db.get(Currency, p.currency)
     if cur is None or not cur.active:
         raise HTTPException(422, f"Waluta {p.currency} jest nieaktywna lub nieznana")
@@ -41,19 +45,30 @@ def add_pay(db: Session, actor: User, e: Employee, p) -> PayTerms:
         row.valid_to = e.cooperation_end
     db.add(row)
     db.flush()
-    audit(db, actor, "add_pay", "pay_terms", e.id, pay_id=row.id, component=p.component,
+    audit(db, actor, "add_pay", "pay_terms", e.id, pay_id=row.id, component=p.component, pay_kind=p.pay_kind,
           amount=str(p.amount), currency=p.currency, valid_from=str(p.valid_from))
     return row
 
 
-def cancel_pay(db: Session, actor: User, e: Employee, pay_id: int) -> None:
-    from ..employees.service import today
+def cancel_pay(db: Session, actor: User, e: Employee, pay_id: int, reason: str | None = None) -> None:
+    """Anulowanie stawki. Przyszłą – zawsze; już obowiązującą (błędnie wpisaną wstecz) – dopóki żaden miesiąc
+    od jej daty nie jest zablokowany; ślad w dzienniku zmian z kwotą, datą i powodem (B10)."""
+    from ..worktime import periods
 
     row = db.get(PayTerms, pay_id)
     if row is None or row.employee_id != e.id or row.status in ("cancelled",):
         raise HTTPException(404, "Nie znaleziono warunków wynagrodzenia")
-    if row.valid_from <= today():
-        raise HTTPException(409, "Stawka już obowiązuje – wprowadź nową zmianę zamiast anulować")
+    retroactive = row.valid_from <= today()
+    if retroactive:
+        periods.check_open_from(db, e.company_id, row.valid_from, "Anulowanie stawki")
+        reason = (reason or "").strip()
+        if len(reason) < 3:
+            raise HTTPException(422, "Anulowanie stawki, która już obowiązuje, wymaga podania powodu")
+    if row.component == "base":
+        later = [x for x in list_pay(db, e) if x.component == "base" and x.status in ("active", "superseded")
+                 and x.valid_from > row.valid_from]
+        if later:
+            raise HTTPException(409, "Najpierw anuluj późniejszą zmianę stawki")
     row.status = "cancelled"
     if row.component == "base":
         prev = [x for x in list_pay(db, e) if x.component == "base" and x.status == "superseded"
@@ -61,4 +76,6 @@ def cancel_pay(db: Session, actor: User, e: Employee, pay_id: int) -> None:
         db.flush()
         for x in prev:
             x.valid_to, x.status = e.cooperation_end, "active"
-    audit(db, actor, "cancel_pay", "pay_terms", e.id, pay_id=row.id)
+    audit(db, actor, "cancel_pay", "pay_terms", e.id, pay_id=row.id, component=row.component, pay_kind=row.pay_kind,
+          amount=str(row.amount), currency=row.currency, valid_from=str(row.valid_from),
+          retroactive=retroactive, reason=reason or None)
