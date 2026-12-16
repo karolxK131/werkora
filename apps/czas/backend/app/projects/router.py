@@ -5,8 +5,8 @@ from ..core.db import get_db
 from ..core.security import require
 from ..identity.models import User
 from ..worktime.service import own_employee
-from . import service
-from .schemas import BookableProject, MemberIn, ProjectDetail, ProjectIn, ProjectOut
+from . import estimates, service
+from .schemas import BookableProject, EstimateJobs, MemberIn, ProjectDetail, ProjectIn, ProjectOut
 
 router = APIRouter(prefix="/api/v1/projects", tags=["projekty"])
 me = APIRouter(prefix="/api/v1/me/projects", tags=["projekty"])
@@ -24,7 +24,16 @@ def list_projects(status: str | None = Query(default=None, pattern="^(planned|ac
     """Szef, administrator, księgowość – wszystkie; kierownik – prowadzone i własne; pracownik – własne."""
     projects = service.list_projects(db, user, status)
     minutes = service.minutes_by_project(db, user.company_id, [p.id for p in projects])
-    return [service.project_out(db, user, p, minutes[p.id]) for p in projects]
+    jobs = estimates.jobs_by_id(db, user.company_id, [p.estimate_project_id for p in projects])
+    return [service.project_out(db, user, p, minutes[p.id], jobs) for p in projects]
+
+
+@router.get("/estimate-jobs", response_model=EstimateJobs)
+def estimate_jobs(q: str | None = Query(default=None, max_length=100),
+                  user: User = Depends(require("project.manage")), db: Session = Depends(get_db)):
+    """Werkora: zlecenia z Wycen do powiązania z projektem (pusta lista poza wspólną bazą)."""
+    on = estimates.enabled(db)
+    return {"enabled": on, "items": estimates.list_jobs(db, user.company_id, q) if on else []}
 
 
 @router.post("", response_model=ProjectDetail, status_code=201)

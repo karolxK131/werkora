@@ -73,7 +73,7 @@ def test_every_tenant_table_has_forced_rls_and_policy(rls_db):
     eng.dispose()
     assert not info["superuser"] and not info["bypassrls"]
     tables = db_roles.tenant_tables()
-    assert len(tables) == 30  # 29 tabel z tenant_id (z documents 5a, assembly_versions i settings_changes 5b, Werkora: tenant_modules, member_module_roles, raporty z budowy: site_reports, site_report_materials, site_report_labor) + audit_log
+    assert len(tables) == 31  # 30 tabel z tenant_id (z documents 5a, assembly_versions i settings_changes 5b, Werkora: tenant_modules, member_module_roles, plan_files, raporty z budowy: site_reports, site_report_materials, site_report_labor) + audit_log
     for t in tables:
         assert state[t] == {"enabled": True, "forced": True, "policy": True}, t
     for t in ("users", "tenants", "tenant_members", "markets"):  # globalne – świadomie bez RLS

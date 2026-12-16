@@ -18,6 +18,7 @@ class ProjectIn(BaseModel):
     budget_minutes: int | None = Field(default=None, ge=0, le=10_000_000)
     manager_user_id: int | None = None
     notes: str | None = Field(default=None, max_length=2000)
+    estimate_project_id: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")
     def _dates(self):
@@ -29,6 +30,23 @@ class ProjectIn(BaseModel):
 
 class MemberIn(BaseModel):
     employee_id: int
+
+
+class EstimateJob(BaseModel):
+    """Zlecenie z Wycen (wspólna baza Werkory)."""
+
+    id: int
+    number: str | None
+    name: str
+    status: str
+    address: str | None
+    client_id: int | None
+    client_name: str | None
+
+
+class EstimateJobs(BaseModel):
+    enabled: bool
+    items: list[EstimateJob]
 
 
 class ProjectOut(BaseModel):
@@ -49,6 +67,8 @@ class ProjectOut(BaseModel):
     budget_percent: int | None
     members_count: int
     can_manage: bool
+    estimate_project_id: int | None = None
+    estimate: EstimateJob | None = None
 
 
 class MemberOut(BaseModel):

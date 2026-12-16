@@ -11,6 +11,7 @@ from ..core.permissions import ADMIN, MANAGER, OWNER, allowed
 from ..employees.models import Employee
 from ..identity.models import User
 from ..worktime.models import TimeAllocation, Timesheet, TimesheetDay
+from . import estimates
 from .models import BOOKABLE_STATUSES, Project, ProjectMember
 
 ALL_PROJECTS_ROLES = (OWNER, ADMIN, "ACCOUNTANT")
@@ -72,8 +73,11 @@ def minutes_by_project(db: Session, company_id: int, project_ids: list[int]) -> 
     return out
 
 
-def project_out(db: Session, user: User, p: Project, minutes: dict[str, int] | None = None) -> dict:
+def project_out(db: Session, user: User, p: Project, minutes: dict[str, int] | None = None,
+                jobs: dict[int, dict] | None = None) -> dict:
     m = minutes or minutes_by_project(db, user.company_id, [p.id])[p.id]
+    if jobs is None:
+        jobs = estimates.jobs_by_id(db, user.company_id, [p.estimate_project_id])
     manager = db.get(User, p.manager_user_id) if p.manager_user_id else None
     pct = round(100 * m["total"] / p.budget_minutes) if p.budget_minutes else None
     return {"id": p.id, "number": p.number, "name": p.name, "client_name": p.client_name, "location": p.location,
@@ -81,7 +85,8 @@ def project_out(db: Session, user: User, p: Project, minutes: dict[str, int] | N
             "budget_minutes": p.budget_minutes, "manager_user_id": p.manager_user_id,
             "manager_name": manager.name if manager else None, "notes": p.notes,
             "approved_minutes": m["approved"], "total_minutes": m["total"], "budget_percent": pct,
-            "members_count": len(p.members), "can_manage": can_manage(user, p)}
+            "members_count": len(p.members), "can_manage": can_manage(user, p),
+            "estimate_project_id": p.estimate_project_id, "estimate": jobs.get(p.estimate_project_id)}
 
 
 def detail(db: Session, user: User, p: Project) -> dict:
@@ -103,6 +108,12 @@ def save(db: Session, user: User, p: Project | None, data: dict) -> Project:
         raise HTTPException(403, "Brak uprawnień do projektu")
     if user.role == MANAGER and data.get("manager_user_id") not in (None, user.id):
         raise HTTPException(403, "Kierownik może prowadzić tylko własne projekty")
+    job_id = data.get("estimate_project_id")
+    if job_id is not None and (p is None or p.estimate_project_id != job_id):
+        estimates.apply_job(db, user.company_id, data)
+        if db.scalar(select(Project.id).where(Project.company_id == user.company_id,
+                                              Project.estimate_project_id == job_id)):
+            raise HTTPException(409, "To zlecenie ma już projekt w Czasie pracy")
     if p is None:
         if user.role == MANAGER:
             data["manager_user_id"] = user.id

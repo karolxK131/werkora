@@ -3,6 +3,7 @@ import { CACHE_KEY, decide, fetchPlatform, loginUrl, readCache, writeCache, OFFL
 import { roleName, WerkoraHeader } from './WerkoraHeader'
 import { ProjectsNav, ProjectsPage } from './ProjectsNav'
 import { startProjectLibrary } from './projects'
+import { startPlanSync } from './planSync'
 
 /** Tryb nocny wspólny z Wycenami i Czasem pracy: ta sama zapamiętana wartość (Mantine, klucz 'werkora-theme'). */
 export const THEME_KEY = 'werkora-theme'
@@ -77,6 +78,7 @@ export function WerkoraGate({ children }: { children: ReactNode }) {
       writeCache(a)
       if (!alive) return
       if (a.kind === 'login') location.assign(loginUrl())
+      if (a.kind === 'granted') startPlanSync() // faza 5: zaległe zapisy idą na serwer po powrocie sieci
       setAccess(a)
     })
     return () => {

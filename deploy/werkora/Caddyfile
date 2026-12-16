@@ -12,6 +12,12 @@
 	request_body {
 		max_size 25MB
 	}
+	# strony (HTML) zawsze sprawdzane na serwerze – po aktualizacji albo wylogowaniu przeglądarka nie podaje
+	# starej strony z pamięci; pliki z /assets/ mają skróty w nazwach i mogą być trzymane długo
+	@pages {
+		not path /api/* /assets/* /czas/assets/* /plan/assets/*
+	}
+	header @pages Cache-Control "no-cache"
 
 	# Czas pracy: API pod własnym prefiksem (Wyceny nie używają /api/v1/)
 	handle /api/v1/* {

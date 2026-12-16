@@ -88,3 +88,55 @@ wdrożone ani kupione.
 - Skan ZAP w CI Wycen: fałszywy alarm „SQL Injection 40018” na trasach z unikalną nazwą (409) – zależny od
   kolejności zapytań skanera; naprawa (np. unikalne dane skanu) albo wyłączenie reguły dla tych tras to decyzja Karola.
 - Weryfikacja dwuetapowa (2FA) dla osób bez Wycen – dziś ustawienia 2FA są w Wycenach (Moje konto pokazuje hasło i sesje).
+
+## D-W5 (2026-12-13) Wspólna baza danych – schematy w jednej bazie PostgreSQL
+
+Karol: trzy moduły mają mieć wspólną bazę i korzystać z danych nawzajem; prawdziwych danych jeszcze nie ma
+(bez migracji danych). Plan: https://claude.ai/artifact/BuV5BALdgTmL1iFeoVZoAs
+
+- **Faza 1 (zrobiona):** jedna baza PostgreSQL. Wyceny i platforma kont zostają w `public`
+  (odstępstwo od planu: bez przenoszenia do schematu `core` – zbędna zmiana w działającym kodzie Wycen),
+  Czas pracy w schemacie `czas` z własną rolą (`DATABASE_SCHEMA=czas`, `search_path=czas,public`).
+  Kod i migracje Czasu pracy bez zmian nazw tabel; własna tabela wersji `czas.alembic_version`;
+  `alembic check` porównuje tylko tabele Czasu pracy (PostgreSQL widzi przez search_path też tabele Wycen).
+  Bez `DATABASE_SCHEMA` Czas pracy działa jak dotąd (osobna baza).
+- **Faza 2 (zrobiona):** `czas.companies.tenant_id` (UUID firmy Werkory, unikalny); konto platformy
+  w Czasie pracy unikalne w obrębie firmy (`company_id, platform_user_id`). Pierwsze wejście szefa firmy
+  zakłada jej firmę w Czasie pracy, każda firma osobno – wiele firm w jednej instalacji.
+  RLS (migracja 0012) na wszystkich tabelach z `company_id`: `app.company_id` ustawia `current_user`
+  po zalogowaniu, `app.tenant_id` – most platformy (szukanie firmy po tenancie). Działa dla roli aplikacji
+  `czas_app` (nie właściciel tabel); migracje rolą `czas` (`czas-migrate` w compose).
+  `PLATFORM_TENANT_ID` opcjonalny: zawęża instalację do jednej firmy i przejmuje starą firmę bez tenanta.
+  Własne logowanie Czasu pracy pod `czas_app` nie działa (sesja szukana przed ustaleniem firmy) –
+  w Werkorze loguje platforma; poza Werkorą Czas pracy działa jak dawniej (właściciel, RLS pomijany).
+- **Faza 3 (zrobiona):** zleceniem jest projekt Wycen (`public.projects.id`) – tak samo jak w raportach
+  z budowy. Projekt Czasu pracy ma `estimate_project_id` (jedno zlecenie = najwyżej jeden projekt w firmie);
+  przy powiązaniu puste pola klient / miejsce / numer biorą się ze zlecenia i klienta Wycen (`public.clients`),
+  a lista i karta projektu pokazują zlecenie na żywo (bez kopiowania). Czas pracy czyta tabele Wycen wprost:
+  `db_roles provision` nadaje `czas_app` tylko SELECT na `clients` i `projects` (nic więcej – np. `users`
+  niedostępne); zapytania filtrują po `tenant_id` firmy, a RLS Wycen (`app.tenant_id`, ustawiany po
+  zalogowaniu) jest drugą warstwą. Bez klucza obcego między schematami – Czas pracy działa też osobno
+  (wtedy wybór zlecenia jest ukryty).
+- **Faza 4a (zrobiona – dane, bez ekranu):** godziny z Czasu pracy przy zleceniu Wycen. Czas pracy (migracja
+  0014) ma widoki `czas.werkora_job_hours` (godziny z kart: zatwierdzone i wszystkie, na pracownika)
+  i `czas.werkora_job_labor_cost` (koszt pracy z zamrożonych miesięcy, PLN). Widoki działają z prawami
+  właściciela i same zawężają wynik do firmy z `app.tenant_id`; `wyceny_app` ma tylko SELECT na nich.
+  Wyceny: `GET /api/projects/{pid}/time-hours` (uprawnienie „koszty”) – obok godzin z wyceny
+  (`estimated_hours`). Koszt bieżącego, niezamkniętego miesiąca celowo nie jest liczony w bazie
+  (liczy go silnik kosztów Czasu pracy) – Wyceny pokazują koszt tylko z miesięcy zamkniętych.
+  Ekran: zakładka Realizacja (raporty z budowy, osobna gałąź) – po jej scaleniu.
+- **Faza 4b (zrobiona):** Projektowanie → Wyceny. W Werkorze panel Zestawienie ma przycisk „Do Wycen”:
+  użytkownik wybiera otwarte zlecenie, a zestawienie materiałów planu idzie do
+  `POST /api/projects/{pid}/plan-import` (uprawnienie edycji, CSRF platformy). Powstaje nowa sekcja
+  „Projektowanie: <plan>”; materiał o tej samej nazwie co w bibliotece firmy dostaje cenę z biblioteki,
+  reszta to pozycje ręczne bez ceny, pozycje bez skali są pomijane (z licznikiem). Ponowne wysłanie dodaje
+  kolejną sekcję, nic nie nadpisuje. Plan nadal zostaje w przeglądarce – wysyłane jest tylko zestawienie.
+- **Faza 5 (zrobiona, decyzja Karola 13.12: „Tak, z pracą offline”):** plany Projektowania na serwerze firmy.
+  Wyceny/platforma: tabela `plan_files` (migracja d1e2f3a4b5c6, RLS z FORCE), treść w magazynie dokumentów
+  (`{firma}/plans/{uid}/{rewizja}.planer`, kontrola integralności je zna, usunięcie firmy je kasuje), trasy
+  `/api/platform/plans` (lista, pobranie, zapis z `base_revision` → 409 przy konflikcie, usunięcie) dla osób
+  z rolą w module PROJECTS; zapis i usuwanie – właściciel, administrator i rola „designer”, rola „viewer” tylko czyta. Projektowanie w Werkorze: „Zapisz” (Ctrl+S)
+  zapisuje na serwer, „Zapisz jako” (Ctrl+Shift+S) – plik jak dotąd; „Plany firmy” otwiera plan z serwera.
+  Konflikt: pytanie „Nadpisz serwer / Otwórz z serwera”. Bez sieci zapis zostaje w autozapisie z flagą
+  „do wysłania” i wysyła się sam po powrocie sieci albo przy starcie. Uwaga przy scalaniu z raportami z budowy:
+  obie gałęzie dodają migrację po b8c2d3e4f5a6 – drugi scalany ustawia `down_revision` na głowę pierwszego.

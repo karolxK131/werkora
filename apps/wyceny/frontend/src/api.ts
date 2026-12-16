@@ -21,7 +21,10 @@ export function isLoggedIn(): boolean {
 /** Czyści znacznik sesji po stronie przeglądarki (cookie sesji usuwa serwer przy wylogowaniu). */
 export function clearSession() {
   document.cookie = 'wyceny_csrf=; Max-Age=0; path=/'
-  if (location.protocol === 'https:') document.cookie = '__Host-wyceny_csrf=; Max-Age=0; path=/; Secure'
+  // __Host- wymaga Secure także przy kasowaniu; przeglądarka ustawia je też na http://localhost (bezpieczny
+  // kontekst), więc kasujemy zawsze w bezpiecznym kontekście – inaczej zostaje i powoduje pętlę logowania
+  if (location.protocol === 'https:' || window.isSecureContext)
+    document.cookie = '__Host-wyceny_csrf=; Max-Age=0; path=/; Secure'
 }
 
 /** Wylogowanie: sesja usuwana na serwerze, potem w przeglądarce. */

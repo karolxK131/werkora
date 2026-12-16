@@ -23,6 +23,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -33,6 +34,7 @@ from sqlalchemy.orm import Session
 
 from ..core.config import settings
 from ..core.permissions import ACCOUNTANT, ADMIN, EMPLOYEE, MANAGER, OWNER
+from ..core.tenancy import set_context
 from .models import User, UserSession
 
 SESSION_COOKIES = ("__Host-wyceny_session", "wyceny_session")
@@ -65,7 +67,7 @@ _lock = threading.Lock()
 
 
 def enabled() -> bool:
-    return bool(settings.platform_url and settings.platform_tenant_id)
+    return bool(settings.platform_url)
 
 
 def _cookie(request: Request, names: tuple[str, ...]) -> tuple[str, str] | None:
@@ -96,7 +98,9 @@ def fetch_me(cookie_name: str, cookie_value: str) -> tuple[int, dict | None]:
 def identity_from(body: dict) -> PlatformIdentity | int:
     """Treść /api/platform/me → tożsamość w Czasie pracy albo kod błędu HTTP."""
     tenant = body.get("tenant") or {}
-    if str(tenant.get("id", "")).lower() != settings.platform_tenant_id:
+    tenant_id = str(tenant.get("id", "")).lower()
+    # PLATFORM_TENANT_ID (opcjonalnie) zawęża instalację do jednej firmy, jak w kroku 3a
+    if not tenant_id or (settings.platform_tenant_id and tenant_id != settings.platform_tenant_id):
         return 403
     time_mod = next((m for m in body.get("modules", []) if m.get("code") == "TIME"), None)
     if time_mod is None:
@@ -107,7 +111,7 @@ def identity_from(body: dict) -> PlatformIdentity | int:
         return 404
     u = body.get("user") or {}
     return PlatformIdentity(user_id=int(u["id"]), email=str(u["email"]).strip().lower(), name=str(u.get("name") or ""),
-                            tenant_id=settings.platform_tenant_id, role=role,
+                            tenant_id=tenant_id, role=role,
                             tenant_name=str(tenant.get("name") or "").strip())
 
 
@@ -171,9 +175,10 @@ def first_company(db: Session, ident: PlatformIdentity):
         raise HTTPException(status.HTTP_409_CONFLICT,
                             "Czas pracy nie jest jeszcze uruchomiony – szef firmy musi wejść do niego pierwszy")
     ensure_globals(db)
-    c = Company(name=ident.tenant_name or "Moja firma")
+    c = Company(name=ident.tenant_name or "Moja firma", tenant_id=uuid.UUID(ident.tenant_id))
     db.add(c)
     db.flush()
+    set_context(db, company_id=c.id)  # RLS: dalsze wpisy należą do nowej firmy
     db.add(CompanySettings(company_id=c.id))
     db.add(default_schedule(c.id))
     ensure_leave_types(db, c.id)
@@ -187,10 +192,18 @@ def local_user(db: Session, ident: PlatformIdentity) -> User:
     from ..core.audit import audit
     from ..org.models import Company
 
-    company = db.scalar(select(Company).order_by(Company.id).limit(1))
+    set_context(db, tenant_id=ident.tenant_id)  # RLS: widać firmę Czasu pracy tej firmy Werkory
+    company = db.scalar(select(Company).where(Company.tenant_id == uuid.UUID(ident.tenant_id)))
+    if company is None and settings.platform_tenant_id:
+        # instalacja z kroku 3a (jedna firma bez tenant_id) – przypisanie do skonfigurowanej firmy Werkory
+        company = db.scalar(select(Company).where(Company.tenant_id.is_(None)).order_by(Company.id).limit(1))
+        if company is not None:
+            company.tenant_id = uuid.UUID(ident.tenant_id)
+            db.flush()
     if company is None:
         company = first_company(db, ident)
-    u = db.scalar(select(User).where(User.platform_user_id == ident.user_id))
+    set_context(db, company_id=company.id)
+    u = db.scalar(select(User).where(User.company_id == company.id, User.platform_user_id == ident.user_id))
     if u is None:
         u = db.scalar(select(User).where(User.company_id == company.id, func.lower(User.email) == ident.email))
     created = u is None

@@ -53,6 +53,8 @@ button[aria-pressed='true']:hover:not(:disabled) { background: #FDE68A; border-c
 button.primary { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; font-weight: 600; }
 button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 button.primary.big { min-height: 36px; padding: 6px 20px; font-size: 14px; }
+a.button { display: inline-flex; align-items: center; border: 1px solid var(--line-strong); border-radius: 6px; padding: 3px 10px; min-height: 28px; text-decoration: none; }
+a.button.primary { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; font-weight: 600; }
 select, input, textarea { background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; padding: 3px 7px; min-height: 28px; color: var(--text); }
 input::placeholder, textarea::placeholder { color: #8A8F97; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }

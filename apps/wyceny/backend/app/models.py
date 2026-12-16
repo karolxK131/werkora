@@ -836,6 +836,29 @@ class MemberModuleRole(Base, TimestampMixin, TenantMixin):
                       CheckConstraint("module IN ('TIME', 'PROJECTS')", name="ck_member_module_roles_module"))
 
 
+class PlanFile(Base, TimestampMixin, TenantMixin):
+    """Werkora (wspólna baza, faza 5): plik projektu Projektowania (.planer) zapisany na serwerze firmy.
+
+    Treść pliku w magazynie dokumentów (klucz ``storage_key``), tu tylko metadane. ``uid`` = identyfikator
+    projektu z Projektowania (stały między zapisami); ``revision`` rośnie przy każdym zapisie – zapis
+    z nieaktualnej rewizji jest odrzucany (konflikt), żeby dwa urządzenia nie nadpisywały sobie zmian."""
+
+    __tablename__ = "plan_files"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    uid: Mapped[uuid.UUID] = mapped_column(Uuid)
+    name: Mapped[str] = mapped_column(String(200))
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    sha256: Mapped[str] = mapped_column(String(64))
+    storage_key: Mapped[str] = mapped_column(String(200))
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    estimate_project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"),
+                                                            nullable=True)
+    __table_args__ = (UniqueConstraint("tenant_id", "uid", name="uq_plan_files_tenant_uid"),)
+
+    updated_by: Mapped[User | None] = relationship()
+
+
 # Rejestracja filtra firmy (zdarzenia sesji) – zawsze razem z modelem.
 from . import tenancy  # noqa: E402,F401
 from . import immutability  # noqa: E402

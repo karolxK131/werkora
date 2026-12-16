@@ -1,0 +1,36 @@
+import { describe, expect, it, vi } from 'vitest'
+import { csrfToken, importBody, sendMaterials } from './estimates'
+import type { MaterialRow } from '../reports/summary'
+
+const rows: MaterialRow[] = [
+  { group: 'przewody', name: 'YDYp 3x1,5', unit: 'm', qty: 137, note: '' },
+  { group: 'osprzęt', name: 'Gniazdo 2P+Z', unit: 'szt.', qty: null, note: 'brak skali' },
+]
+
+describe('Werkora: materiały do Wycen', () => {
+  it('czyta token CSRF platformy (także z prefiksem __Host-)', () => {
+    expect(csrfToken('a=1; wyceny_csrf=abc%3D')).toBe('abc=')
+    expect(csrfToken('__Host-wyceny_csrf=x; wyceny_csrf=y')).toBe('x')
+    expect(csrfToken('a=1')).toBeNull()
+  })
+
+  it('buduje treść z ilościami jako tekst, brak skali = null', () => {
+    const b = importBody('', rows)
+    expect(b.plan_name).toBe('Plan')
+    expect(b.lines).toEqual([
+      { group: 'przewody', name: 'YDYp 3x1,5', unit: 'm', note: '', quantity: '137' },
+      { group: 'osprzęt', name: 'Gniazdo 2P+Z', unit: 'szt.', note: 'brak skali', quantity: null },
+    ])
+  })
+
+  it('wysyła z nagłówkiem CSRF i zgłasza błąd serwera po polsku', async () => {
+    const ok = vi.fn(async () => new Response(JSON.stringify({ project_id: 5, section_id: 9, matched: 1, manual: 0, skipped: 1 }), { status: 200 }))
+    const res = await sendMaterials(5, 'Parter', rows, ok as unknown as typeof fetch, 'wyceny_csrf=t1')
+    expect(res.section_id).toBe(9)
+    const [url, init] = ok.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('/api/projects/5/plan-import')
+    expect((init.headers as Record<string, string>)['X-CSRF-Token']).toBe('t1')
+    const denied = vi.fn(async () => new Response('{}', { status: 403 }))
+    await expect(sendMaterials(5, 'P', rows, denied as unknown as typeof fetch, '')).rejects.toThrow('Brak uprawnień do edycji wycen')
+  })
+})

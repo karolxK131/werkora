@@ -3,10 +3,13 @@ import { getEditorStore, useEditor } from '../store/editor'
 import { newProject, openProjectBytes, saveProject } from '../io/projectFile'
 import { clearAutosave, readAutosave, type AutosaveRecord } from '../io/autosave'
 import { askChoice } from './ChoiceDialog'
+import { WERKORA } from '../werkora/WerkoraGate'
+import { ServerPlansDialog } from '../werkora/ServerPlansDialog'
 
 export function FileMenu({ onOpen }: { onOpen: () => void }) {
   const [exportOpen, setExportOpen] = useState(false)
   const [versionsOpen, setVersionsOpen] = useState(false)
+  const [serverOpen, setServerOpen] = useState(false)
   const hasPages = useEditor((s) => s.project.pageOrder.length > 0)
 
   useEffect(() => {
@@ -44,11 +47,13 @@ export function FileMenu({ onOpen }: { onOpen: () => void }) {
     <div className="tb-group">
       <button onClick={onNew} title="Nowy projekt" data-testid="btn-new">Nowy</button>
       <button onClick={onOpen} title="Otwórz PDF, zdjęcie (JPG, PNG) lub projekt .planer (Ctrl+O)" data-testid="btn-open">Otwórz</button>
-      <button disabled={!hasPages} onClick={() => void saveProject()} title="Zapisz projekt (Ctrl+S, Ctrl+Shift+S – zapisz jako)" data-testid="btn-save">Zapisz</button>
+      {WERKORA && <button onClick={() => setServerOpen(true)} title="Plany firmy zapisane na serwerze Werkora" data-testid="btn-server-plans">Plany firmy</button>}
+      <button disabled={!hasPages} onClick={() => void saveProject()} title={WERKORA ? 'Zapisz na serwerze firmy (Ctrl+S; Ctrl+Shift+S – zapisz jako plik)' : 'Zapisz projekt (Ctrl+S, Ctrl+Shift+S – zapisz jako)'} data-testid="btn-save">Zapisz</button>
       <button disabled={!hasPages} onClick={() => setVersionsOpen(true)} title="Wersje projektu" data-testid="btn-versions">Wersje</button>
       <button className="primary" disabled={!hasPages} onClick={() => setExportOpen(true)} title="Eksportuj gotowy PDF (Ctrl+Shift+E)" data-testid="btn-export">Eksport PDF</button>
       {exportOpen ? <ExportDialog onClose={() => setExportOpen(false)} /> : null}
       {versionsOpen ? <VersionsDialog onClose={() => setVersionsOpen(false)} /> : null}
+      {serverOpen ? <ServerPlansDialog onClose={() => setServerOpen(false)} /> : null}
     </div>
   )
 }
