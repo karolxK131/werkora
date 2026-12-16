@@ -195,7 +195,8 @@ export function previewMinutes(r: DayRow): number | null {
   if (!WORK_TYPES.includes(r.day_type)) return 0
   if (!r.start_time || !r.end_time) return null
   let span = toMin(r.end_time) - toMin(r.start_time)
-  if (span <= 0) span += 24 * 60 // praca przez północ
+  if (span === 0) return null // 08:00–08:00 to pomyłka, nie 24 h pracy (B1)
+  if (span < 0) span += 24 * 60 // praca przez północ
   const worked = span - (r.break_minutes || 0)
   return worked > 0 ? worked : null
 }

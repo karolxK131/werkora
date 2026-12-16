@@ -32,7 +32,8 @@ import {
 } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { api, isLoggedIn, logout, ROLE_LABELS } from './api'
+import AccountWatch from './components/AccountWatch'
+import { api, countSubmittedTimesheets, isLoggedIn, logout, ROLE_LABELS } from './api'
 import ForcePasswordChange from './components/ForcePasswordChange'
 import { lazy, Suspense, useEffect } from 'react'
 import Home from './pages/Home'
@@ -146,8 +147,8 @@ function SettingsHub({ company }: { company: boolean }) {
 /** Liczba spraw czekających na użytkownika – te same zapytania co na stronie Start (wspólny cache). */
 function useNavCounts(approver: boolean, leaveApprover: boolean) {
   const ts = useQuery({
-    queryKey: ['timesheets', 'submitted'],
-    queryFn: () => api<unknown[]>('/timesheets?status=submitted'),
+    queryKey: ['timesheets', 'submitted-count'],
+    queryFn: countSubmittedTimesheets,
     enabled: approver,
   })
   const leave = useQuery({
@@ -155,7 +156,7 @@ function useNavCounts(approver: boolean, leaveApprover: boolean) {
     queryFn: () => api<unknown[]>('/leave/requests?status=submitted'),
     enabled: leaveApprover,
   })
-  return { timesheets: ts.data?.length ?? 0, leave: leave.data?.length ?? 0 }
+  return { timesheets: ts.data ?? 0, leave: leave.data?.length ?? 0 }
 }
 
 function Shell() {
@@ -204,6 +205,7 @@ function Shell() {
   const isActive = (to: string) => (to === '/' ? loc.pathname === '/' : loc.pathname === to || loc.pathname.startsWith(to + '/'))
   return (
     <AppShell header={{ height: WERKORA_HEADER_HEIGHT }} navbar={{ width: 248, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="md">
+      <AccountWatch me={me} />
       <AppShell.Header className="app-header">
         <WerkoraHeader
           module="TIME"

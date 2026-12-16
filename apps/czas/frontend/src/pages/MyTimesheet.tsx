@@ -3,7 +3,9 @@ import { IconChevronLeft, IconChevronRight, IconCopy, IconSend, IconWand } from 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { api, ApiError, notifyError, notifyOk } from '../api'
+import { api, ApiError, notifyError, notifyOk, OFFLINE_MSG, SESSION_MSG } from '../api'
+import { clearDraft, loadDraft, saveDraft } from '../draft'
+import { platformLoginUrl, WERKORA } from '../werkora/mode'
 import RevisionList from '../components/RevisionList'
 import WeekEditor from '../components/WeekEditor'
 import {
@@ -25,7 +27,7 @@ import {
 } from '../timesheet'
 import { TONE } from '../theme'
 
-type SaveState = { kind: 'idle' | 'saving' | 'saved' | 'error'; msg?: string }
+type SaveState = { kind: 'idle' | 'saving' | 'saved' | 'error' | 'offline' | 'expired'; msg?: string }
 
 export default function MyTimesheet() {
   const { week } = useParams()
@@ -116,10 +118,15 @@ function WeekForm({ ts, onConflict }: { ts: Timesheet; onConflict: () => void })
     staleTime: 300_000,
   })
   const monday = ts.week_start
-  const [rows, setRows] = useState<Rows>(() => rowsFrom(ts.days))
-  const [comment, setComment] = useState(ts.employee_comment ?? '')
+  // szkic z poprzedniej sesji (brak sieci / wygasła sesja): ta sama wersja karty → wraca sam, inaczej pytamy
+  const [draft] = useState(() => (ts.can_edit ? loadDraft(monday) : null))
+  const restored = !!draft && draft.version === ts.version
+  const [stale, setStale] = useState(draft && !restored ? draft : null)
+  const [rows, setRows] = useState<Rows>(() => (restored ? draft!.rows : rowsFrom(ts.days)))
+  const [comment, setComment] = useState(restored ? draft!.comment : (ts.employee_comment ?? ''))
   const [save, setSave] = useState<SaveState>({ kind: 'idle' })
   const [busy, setBusy] = useState(false)
+  const [online, setOnline] = useState(() => navigator.onLine)
   const version = useRef(ts.version)
   const latest = useRef({ rows, comment })
   const dirty = useRef(false)
@@ -131,6 +138,9 @@ function WeekForm({ ts, onConflict }: { ts: Timesheet; onConflict: () => void })
     qc.setQueryData(['my-ts', monday], t)
     qc.invalidateQueries({ queryKey: ['my-ts-history'] })
   }
+
+  const remember = (r: Rows, c: string) =>
+    saveDraft(monday, { rows: r, comment: c, version: version.current, at: new Date().toISOString() })
 
   const flush = async (): Promise<boolean> => {
     if (timer.current) clearTimeout(timer.current)
@@ -148,16 +158,27 @@ function WeekForm({ ts, onConflict }: { ts: Timesheet; onConflict: () => void })
     inFlight.current = api<Timesheet>(`/me/timesheets/${monday}`, {
       method: 'PUT',
       body: { version: version.current, days: rowsBody(r), employee_comment: c || null },
+      keepOn401: true,
     })
       .then((t) => {
         apply(t)
+        if (!dirty.current) clearDraft(monday)
         setSave({ kind: 'saved' })
       })
       .catch((e) => {
         ok = false
         if (e instanceof ApiError && e.status === 409) {
+          clearDraft(monday)
           notifyError(e)
           onConflict()
+        } else if (e instanceof ApiError && e.status === 0) {
+          // brak sieci: szkic zostaje w pamięci urządzenia, ponowimy po powrocie połączenia
+          dirty.current = true
+          setSave({ kind: 'offline', msg: OFFLINE_MSG })
+          schedule(8000)
+        } else if (e instanceof ApiError && e.status === 401) {
+          dirty.current = true
+          setSave({ kind: 'expired', msg: SESSION_MSG })
         } else {
           dirty.current = true
           setSave({ kind: 'error', msg: e instanceof Error ? e.message : String(e) })
@@ -171,21 +192,41 @@ function WeekForm({ ts, onConflict }: { ts: Timesheet; onConflict: () => void })
   }
 
   // Autozapis ~1 s po ostatniej zmianie; przy opuszczeniu tygodnia – zapis od razu.
-  const schedule = () => {
+  const schedule = (delay = 1000) => {
     dirty.current = true
     if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(() => void flush(), 1000)
+    timer.current = setTimeout(() => void flush(), delay)
   }
   const flushRef = useRef(flush)
   useEffect(() => {
     flushRef.current = flush
   })
   useEffect(() => () => void (dirty.current && flushRef.current()), [])
+  // przywrócony szkic trzeba jeszcze zapisać na serwerze
+  useEffect(() => {
+    if (restored) schedule(300)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  // powrót sieci → natychmiastowe ponowienie zapisu
+  useEffect(() => {
+    const on = () => {
+      setOnline(true)
+      if (dirty.current) void flushRef.current()
+    }
+    const off = () => setOnline(false)
+    window.addEventListener('online', on)
+    window.addEventListener('offline', off)
+    return () => {
+      window.removeEventListener('online', on)
+      window.removeEventListener('offline', off)
+    }
+  }, [])
 
   const change = (next: Rows, nextComment = latest.current.comment) => {
     latest.current = { rows: next, comment: nextComment }
     setRows(next)
     setComment(nextComment)
+    remember(next, nextComment)
     schedule()
   }
 
@@ -207,6 +248,7 @@ function WeekForm({ ts, onConflict }: { ts: Timesheet; onConflict: () => void })
   }
 
   const action = async (what: 'submit' | 'withdraw') => {
+    if (!navigator.onLine) return notifyError(new Error(OFFLINE_MSG))
     setBusy(true)
     try {
       if (what === 'submit' && !(await flush())) return
@@ -262,6 +304,38 @@ function WeekForm({ ts, onConflict }: { ts: Timesheet; onConflict: () => void })
           Kopiuj poprzedni tydzień
         </Button>
       </Group>
+      {(!online || save.kind === 'offline') && (
+        <Alert color={TONE.warning} title="Brak połączenia">
+          {OFFLINE_MSG} Wysłanie karty do zatwierdzenia będzie możliwe po powrocie sieci.
+        </Alert>
+      )}
+      {save.kind === 'expired' && (
+        <Alert color={TONE.danger} title="Sesja wygasła">
+          {SESSION_MSG}{' '}
+          <Anchor href={WERKORA ? platformLoginUrl() : '/login'} target="_blank" rel="noreferrer">
+            Zaloguj się w nowej karcie
+          </Anchor>
+          , a potem{' '}
+          <Anchor component="button" type="button" onClick={() => void flush()}>
+            zapisz ponownie
+          </Anchor>
+          .
+        </Alert>
+      )}
+      {stale && (
+        <Alert color={TONE.info} title="Niezapisane zmiany z wcześniejszej sesji">
+          Na tym urządzeniu są zmiany tej karty z {new Date(stale.at).toLocaleString('pl-PL')}, a karta na serwerze
+          została w międzyczasie zmieniona.
+          <Group gap="xs" mt="xs">
+            <Button size="compact-sm" onClick={() => { change(stale.rows, stale.comment); setStale(null) }}>
+              Przywróć moje zmiany
+            </Button>
+            <Button size="compact-sm" variant="default" onClick={() => { clearDraft(monday); setStale(null) }}>
+              Odrzuć
+            </Button>
+          </Group>
+        </Alert>
+      )}
       <Summary total={total} night={ts.night_minutes} state={save} />
       <WeekEditor calendar={ts.calendar} rows={rows} onChange={(r) => change(r)} serverDays={ts.days}
                   warnings={ts.warnings} projects={projects.data ?? []} lockedDates={ts.locked_dates} />
@@ -272,7 +346,7 @@ function WeekForm({ ts, onConflict }: { ts: Timesheet; onConflict: () => void })
       ))}
       <Textarea label="Komentarz do tygodnia" autosize minRows={1} maxLength={1000} value={comment}
                 onChange={(e) => change(rows, e.currentTarget.value)} />
-      <Button size="md" leftSection={<IconSend size={18} />} loading={busy} disabled={empty}
+      <Button size="md" leftSection={<IconSend size={18} />} loading={busy} disabled={empty || !online}
               onClick={() => action('submit')}>
         Wyślij do zatwierdzenia
       </Button>
@@ -290,7 +364,7 @@ function Summary({ total, night, state }: { total: number; night: number; state?
       </Text>
       {state && state.kind !== 'idle' && (
         <Text size="sm" c={state.kind === 'error' ? TONE.danger : 'dimmed'} data-testid="save-state">
-          {state.kind === 'saving' ? 'Zapisywanie…' : state.kind === 'saved' ? 'Zapisano' : state.msg}
+          {state.kind === 'saving' ? 'Zapisywanie…' : state.kind === 'saved' ? 'Zapisano' : state.kind === 'offline' ? 'Brak sieci – zapiszemy po powrocie' : state.kind === 'expired' ? 'Sesja wygasła – niezapisane' : state.msg}
         </Text>
       )}
     </Group>

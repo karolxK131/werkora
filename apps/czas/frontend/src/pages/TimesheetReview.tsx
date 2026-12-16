@@ -66,7 +66,7 @@ export default function TimesheetReview() {
         <Badge color={TS_STATUS[ts.status].color}>{TS_STATUS[ts.status].label}</Badge>
       </Group>
       <Text>
-        Razem: <b>{fmtMin(ts.total_minutes)}</b>
+        Razem: <b>{fmtMin(edit ? Object.values(edit).reduce((sum, r) => sum + (previewMinutes(r) ?? 0), 0) : ts.total_minutes)}</b>
         {ts.night_minutes > 0 && ` · w nocy ${fmtMin(ts.night_minutes)}`}
         {ts.submitted_at && <Text span c="dimmed" size="sm"> · wysłana {fmtDateTime(ts.submitted_at)}</Text>}
       </Text>

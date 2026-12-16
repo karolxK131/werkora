@@ -74,4 +74,42 @@ describe('MyTimesheet', () => {
     await waitFor(() => expect(screen.getByText(/Zmiany wprowadza przełożony/)).toBeTruthy())
     expect(screen.queryByText('Wyślij do zatwierdzenia')).toBeNull()
   })
+
+  it('offline: polski komunikat, szkic w localStorage, ponowienie po powrocie sieci (B17)', async () => {
+    localStorage.clear()
+    const puts = mockApi(empty)
+    const real = globalThis.fetch as any
+    let offline = true
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (offline && init?.method === 'PUT') throw new TypeError('Failed to fetch')
+      return real(url, init)
+    }))
+    renderApp(page(), `/karta/${WEEK}`)
+    await waitFor(() => expect(screen.getByText('Wypełnij wg harmonogramu')).toBeTruthy())
+    fireEvent.click(screen.getByText('Wypełnij wg harmonogramu'))
+    await waitFor(() => expect(screen.getByTestId('save-state').textContent).toMatch(/Brak sieci/), { timeout: 3000 })
+    expect(screen.getAllByText(/Brak połączenia z internetem/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Failed to fetch/)).toBeNull()
+    expect(localStorage.getItem(`czas-karta-szkic:${WEEK}`)).toContain('"day_type":"work"')
+    offline = false
+    window.dispatchEvent(new Event('online'))
+    await waitFor(() => expect(puts.length).toBe(1), { timeout: 3000 })
+    await waitFor(() => expect(screen.getByTestId('save-state').textContent).toBe('Zapisano'))
+    expect(localStorage.getItem(`czas-karta-szkic:${WEEK}`)).toBeNull()
+  })
+
+  it('wygasła sesja: szkic zostaje, komunikat zamiast cichego przekierowania (R2 16)', async () => {
+    localStorage.clear()
+    mockApi(empty)
+    const real = globalThis.fetch as any
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') return new Response('{"detail":"Zaloguj się"}', { status: 401 })
+      return real(url, init)
+    }))
+    renderApp(page(), `/karta/${WEEK}`)
+    await waitFor(() => expect(screen.getByText('Wypełnij wg harmonogramu')).toBeTruthy())
+    fireEvent.click(screen.getByText('Wypełnij wg harmonogramu'))
+    await waitFor(() => expect(screen.getByText('Sesja wygasła')).toBeTruthy(), { timeout: 3000 })
+    expect(localStorage.getItem(`czas-karta-szkic:${WEEK}`)).toContain('work')
+  })
 })

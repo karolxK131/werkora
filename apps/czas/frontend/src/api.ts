@@ -31,24 +31,40 @@ function detail(body: any): string {
   if (!body) return 'Błąd'
   if (typeof body.detail === 'string') return body.detail
   if (Array.isArray(body.detail))
-    return body.detail.map((d: any) => `${(d.loc || []).slice(1).join('.')}: ${d.msg}`).join('; ')
+    return body.detail
+      .map((d: any) => `${(d.loc || []).slice(1).join('.')}: ${String(d.msg || '').replace(/^Value error, /, '')}`)
+      .join('; ')
   return 'Błąd'
 }
 
-export async function api<T = any>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+/** Brak sieci (fetch rzuca TypeError „Failed to fetch” / „Load failed”) – komunikat po polsku. */
+export const OFFLINE_MSG = 'Brak połączenia z internetem. Zmiany są zapamiętane na tym urządzeniu i zostaną zapisane po powrocie sieci.'
+export const SESSION_MSG = 'Sesja wygasła – zaloguj się ponownie. Wpisane zmiany nie zostały zapisane na serwerze, ale są zapamiętane na tym urządzeniu.'
+
+export async function api<T = any>(
+  path: string,
+  opts: { method?: string; body?: unknown; keepOn401?: boolean; onHeaders?: (h: Headers) => void } = {},
+): Promise<T> {
   const method = opts.method || (opts.body !== undefined ? 'POST' : 'GET')
   const headers: Record<string, string> = {}
   const t = csrfToken()
   if (t && !['GET', 'HEAD', 'OPTIONS'].includes(method)) headers['X-CSRF-Token'] = t
   const form = opts.body instanceof FormData   // pliki: przeglądarka ustawia multipart z granicą
   if (opts.body !== undefined && !form) headers['Content-Type'] = 'application/json'
-  const r = await fetch(`${BASE}${path}`, {
-    method,
-    headers,
-    body: form ? (opts.body as FormData) : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-    credentials: 'same-origin',
-  })
+  let r: Response
+  try {
+    r = await fetch(`${BASE}${path}`, {
+      method,
+      headers,
+      body: form ? (opts.body as FormData) : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      credentials: 'same-origin',
+    })
+  } catch {
+    throw new ApiError(0, OFFLINE_MSG)
+  }
   if (r.status === 401 && !path.startsWith('/auth/')) {
+    // ekran z niezapisanymi zmianami (karta) sam obsługuje wygaśnięcie sesji i zachowuje szkic
+    if (opts.keepOn401) throw new ApiError(401, SESSION_MSG)
     clearSession()
     window.location.href = WERKORA ? platformLoginUrl() : '/login'
     throw new ApiError(401, 'Sesja wygasła')
@@ -62,6 +78,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     }
     throw new ApiError(r.status, detail(b))
   }
+  opts.onHeaders?.(r.headers)
   const ct = r.headers.get('content-type') || ''
   return (ct.includes('application/json') ? r.json() : r.text()) as Promise<T>
 }
@@ -232,3 +249,12 @@ export const fmtFte = (v?: string | null) => {
   return known[String(n)] ?? `${n.toLocaleString('pl-PL')} etatu`
 }
 export const isoToday = () => new Date().toISOString().slice(0, 10)
+
+/** Liczba kart wysłanych (czekających na zatwierdzenie) – z nagłówka X-Total-Count, bez pobierania całej listy. */
+export async function countSubmittedTimesheets(): Promise<number> {
+  let total = 0
+  const items = await api<unknown[]>('/timesheets?status=submitted&limit=1', {
+    onHeaders: (h) => (total = Number(h.get('X-Total-Count') ?? 0)),
+  })
+  return total || items.length
+}

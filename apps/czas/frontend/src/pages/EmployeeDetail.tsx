@@ -23,8 +23,10 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   api,
+  COMPONENT_LABELS,
   CONTRACT_LABELS,
   type Employee,
+  fmtAmount,
   fmtDate,
   fmtDateTime,
   fmtFte,
@@ -41,6 +43,7 @@ import { EmployeeDocuments } from '../components/Documents'
 import TermsFields from '../components/TermsFields'
 import { emptyTerms, termsBody, type TermsForm } from '../terms'
 import { useDicts } from '../useDicts'
+import { WERKORA } from '../werkora/mode'
 import { can, useMe } from '../useMe'
 import { TONE } from '../theme'
 
@@ -50,7 +53,8 @@ const ACTIONS: Record<string, string> = {
   add_terms: 'nowe warunki zatrudnienia',
   cancel_terms: 'anulowanie zaplanowanych warunków',
   end_cooperation: 'zakończenie współpracy',
-  link_account: 'utworzenie konta',
+  link_account: 'powiązanie konta',
+  zero_timesheet: 'karta bez pracy wpisana przez przełożonego',
   add_pay: 'nowa stawka',
   cancel_pay: 'anulowanie stawki',
   view_pay: 'wgląd w wynagrodzenie',
@@ -70,6 +74,20 @@ const fromTerms = (t: Terms | null): TermsForm => ({
     contractual_leave_days: t.contractual_leave_days,
   }),
 })
+
+/** Szczegóły wpisu dziennika (kwota, data, powód) – wcześniej była tylko nazwa działania (D6). */
+function historyDetail(action: string, d: Record<string, unknown>): string {
+  const bits: string[] = []
+  if (['add_pay', 'cancel_pay'].includes(action)) {
+    if (d.amount != null) bits.push(`${fmtAmount(String(d.amount), String(d.currency ?? ''))}${d.pay_kind === 'hourly' ? '/h' : ''}`)
+    if (d.valid_from) bits.push(`od ${fmtDate(String(d.valid_from))}`)
+    if (d.component && d.component !== 'base') bits.push(COMPONENT_LABELS[String(d.component)] ?? String(d.component))
+  }
+  if (['add_terms', 'cancel_terms'].includes(action) && d.valid_from) bits.push(`od ${fmtDate(String(d.valid_from))}`)
+  if (action === 'end_cooperation' && d.end_date) bits.push(`do ${fmtDate(String(d.end_date))}`)
+  if (d.reason) bits.push(`powód: ${String(d.reason)}`)
+  return bits.length ? ` – ${bits.join(', ')}` : ''
+}
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -202,7 +220,10 @@ function EndCooperation({ e, onClose }: { e: Employee; onClose: () => void }) {
   return (
     <Modal opened onClose={onClose} title="Zakończenie współpracy">
       <Stack>
-        <Text size="sm">Warunki i stawki zostaną zamknięte tą datą. Konto zostanie dezaktywowane po tym dniu.</Text>
+        <Text size="sm">
+          Warunki i stawki zostaną zamknięte tą datą. Konto zostanie dezaktywowane po tym dniu. Jeśli pracownik ma
+          wysłane lub zatwierdzone godziny po tej dacie, program odmówi – najpierw zwróć te karty do poprawy.
+        </Text>
         <TextInput label="Ostatni dzień współpracy" type="date" value={f.end_date} onChange={(ev) => setF({ ...f, end_date: ev.currentTarget.value })} />
         <TextInput label="Powód" required value={f.reason} onChange={(ev) => setF({ ...f, reason: ev.currentTarget.value })} />
         <Button color={TONE.danger} loading={save.isPending} disabled={!f.reason} onClick={() => save.mutate()}>
@@ -256,12 +277,44 @@ function CreateAccount({ e, onClose }: { e: Employee; onClose: () => void }) {
   )
 }
 
+/** Powiązanie istniejącego konta (np. założonego w Wycenach) z kartoteką – po adresie e-mail. */
+function LinkAccount({ e, onClose }: { e: Employee; onClose: () => void }) {
+  const qc = useQueryClient()
+  const [email, setEmail] = useState(e.email ?? '')
+  const save = useMutation({
+    mutationFn: () => api(`/employees/${e.id}/link-account`, { body: { email } }),
+    onSuccess: () => {
+      notifyOk('Konto powiązano z kartoteką')
+      qc.invalidateQueries({ queryKey: ['employee', e.id] })
+      qc.invalidateQueries({ queryKey: ['employees'] })
+      onClose()
+    },
+    onError: notifyError,
+  })
+  return (
+    <Modal opened onClose={onClose} title="Powiąż z istniejącym kontem">
+      <Stack>
+        <Text size="sm">
+          {WERKORA
+            ? 'Konto zakłada się w Wycenach (Ustawienia → Użytkownicy); osoba musi raz wejść do modułu Czas pracy. '
+            : ''}
+          Podaj adres e-mail istniejącego konta, które ma korzystać z tej kartoteki (karta czasu, urlopy).
+        </Text>
+        <TextInput label="E-mail konta" type="email" value={email} onChange={(ev) => setEmail(ev.currentTarget.value)} />
+        <Button loading={save.isPending} disabled={!email} onClick={() => save.mutate()}>
+          Powiąż
+        </Button>
+      </Stack>
+    </Modal>
+  )
+}
+
 export default function EmployeeDetail() {
   const id = Number(useParams().id)
   const { data: me } = useMe()
   const d = useDicts()
   const qc = useQueryClient()
-  const [modal, setModal] = useState<'' | 'edit' | 'terms' | 'end' | 'account'>('')
+  const [modal, setModal] = useState<'' | 'edit' | 'terms' | 'end' | 'account' | 'link'>('')
   const emp = useQuery({ queryKey: ['employee', id], queryFn: () => api<Employee>(`/employees/${id}`) })
   const terms = useQuery({ queryKey: ['employee', id, 'terms'], queryFn: () => api<Terms[]>(`/employees/${id}/terms`) })
   const manage = can(me, 'employee.manage')
@@ -311,7 +364,8 @@ export default function EmployeeDetail() {
             <Menu.Dropdown>
               <Menu.Item onClick={() => setModal('edit')}>Edytuj dane</Menu.Item>
               {e.status !== 'ended' && <Menu.Item onClick={() => setModal('terms')}>Nowe warunki od dnia</Menu.Item>}
-              {!e.user_id && can(me, 'user.manage') && <Menu.Item onClick={() => setModal('account')}>Utwórz konto</Menu.Item>}
+              {!e.user_id && can(me, 'user.manage') && !WERKORA && <Menu.Item onClick={() => setModal('account')}>Utwórz konto</Menu.Item>}
+              {!e.user_id && can(me, 'user.manage') && <Menu.Item onClick={() => setModal('link')}>Powiąż z kontem</Menu.Item>}
               {!e.cooperation_end && (
                 <Menu.Item color={TONE.danger} onClick={() => setModal('end')}>
                   Zakończ współpracę
@@ -415,6 +469,7 @@ export default function EmployeeDetail() {
           {history.data.slice(0, 20).map((h, i) => (
             <Text key={i} size="sm">
               {fmtDateTime(h.ts)} · {h.user ?? 'system'} · {ACTIONS[h.action] ?? h.action}
+              {historyDetail(h.action, h.detail)}
             </Text>
           ))}
         </Card>
@@ -424,6 +479,7 @@ export default function EmployeeDetail() {
       {modal === 'terms' && <NewTerms e={e} onClose={() => setModal('')} />}
       {modal === 'end' && <EndCooperation e={e} onClose={() => setModal('')} />}
       {modal === 'account' && <CreateAccount e={e} onClose={() => setModal('')} />}
+      {modal === 'link' && <LinkAccount e={e} onClose={() => setModal('')} />}
     </Stack>
   )
 }

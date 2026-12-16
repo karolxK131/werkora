@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Card, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core'
+import { Alert, Badge, Button, Card, Checkbox, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, COMPONENT_LABELS, fmtAmount, fmtDate, isoToday, notifyError, PAY_KIND_LABELS, type PayTerms } from '../api'
@@ -37,6 +37,10 @@ function NewPay({ employeeId, onClose }: { employeeId: number; onClose: () => vo
     },
     onError: notifyError,
   })
+  // stawka godzinowa > 200 zł/h to najczęściej pomyłka w przecinku (test 15.12: 305 zamiast 30,5) – prosimy o potwierdzenie
+  const amountNum = Number(String(f.amount).replace(',', '.'))
+  const suspicious = f.pay_kind === 'hourly' && amountNum > 200
+  const [confirmed, setConfirmed] = useState(false)
   const kinds = f.component === 'base' ? ['hourly', 'monthly', 'daily'] : ['monthly', 'lump_sum']
   return (
     <Modal opened onClose={onClose} title="Nowe warunki wynagrodzenia" size="lg">
@@ -93,7 +97,14 @@ function NewPay({ employeeId, onClose }: { employeeId: number; onClose: () => vo
             )}
             {f.component !== 'base' && <TextInput label="Opis" value={f.label} onChange={(e) => setF({ ...f, label: e.currentTarget.value })} />}
           </SimpleGrid>
-          <Button type="submit" loading={save.isPending}>
+          {suspicious && (
+            <Alert color={TONE.warning} title="Bardzo wysoka stawka godzinowa">
+              Wpisano {fmtAmount(amountNum, f.currency)} za godzinę. Sprawdź przecinek (np. 30,5 zamiast 305).
+              <Checkbox mt="xs" label="Tak, ta stawka jest prawidłowa" checked={confirmed}
+                        onChange={(e) => setConfirmed(e.currentTarget.checked)} />
+            </Alert>
+          )}
+          <Button type="submit" loading={save.isPending} disabled={suspicious && !confirmed}>
             Zapisz
           </Button>
         </Stack>
@@ -108,14 +119,22 @@ export default function PaySection({ employeeId }: { employeeId: number }) {
   const [adding, setAdding] = useState(false)
   const pay = useQuery({ queryKey: ['pay', employeeId], queryFn: () => api<PayTerms[]>(`/employees/${employeeId}/pay-terms`) })
   const today = isoToday()
-  async function cancel(p: PayTerms) {
+  const [cancelling, setCancelling] = useState<PayTerms | null>(null)
+  const [reason, setReason] = useState('')
+  async function cancel(p: PayTerms, why = '') {
     try {
-      await api(`/employees/${employeeId}/pay-terms/${p.id}`, { method: 'DELETE' })
+      await api(`/employees/${employeeId}/pay-terms/${p.id}${why ? `?reason=${encodeURIComponent(why)}` : ''}`, { method: 'DELETE' })
       qc.invalidateQueries({ queryKey: ['pay', employeeId] })
+      qc.invalidateQueries({ queryKey: ['employee', employeeId] })
+      setCancelling(null)
+      setReason('')
     } catch (e) {
       notifyError(e)
     }
   }
+  // błędnie wpisaną (już obowiązującą) stawkę można anulować, jeśli jest ostatnią zmianą i miesiąc nie jest zablokowany
+  const isLast = (p: PayTerms) =>
+    !(pay.data ?? []).some((x) => x.id !== p.id && x.component === p.component && x.status !== 'cancelled' && x.valid_from > p.valid_from)
   return (
     <Card withBorder>
       <Group justify="space-between" mb="sm">
@@ -170,12 +189,34 @@ export default function PaySection({ employeeId }: { employeeId: number }) {
                         Anuluj
                       </Button>
                     )}
+                    {p.status !== 'cancelled' && p.valid_from <= today && isLast(p) && (
+                      <Button size="compact-xs" variant="subtle" color={TONE.danger} onClick={() => setCancelling(p)}>
+                        Anuluj (błędny wpis)
+                      </Button>
+                    )}
                   </Table.Td>
                 </Table.Tr>
               ))}
             </Table.Tbody>
           </Table>
         </Table.ScrollContainer>
+      )}
+      {cancelling && (
+        <Modal opened onClose={() => setCancelling(null)} title="Anulowanie obowiązującej stawki">
+          <Stack>
+            <Text size="sm">
+              Anulujesz stawkę {fmtAmount(cancelling.amount, cancelling.currency)}
+              {UNIT_SUFFIX[cancelling.unit]} obowiązującą od {fmtDate(cancelling.valid_from)}. Poprzednia stawka znów
+              będzie obowiązywać, a zmiana zostanie zapisana w dzienniku. Możliwe tylko, gdy miesiące od tej daty nie
+              są zablokowane.
+            </Text>
+            <TextInput label="Powód (np. pomyłka w kwocie)" required value={reason} maxLength={300}
+                       onChange={(e) => setReason(e.currentTarget.value)} />
+            <Button color={TONE.danger} disabled={reason.trim().length < 3} onClick={() => cancel(cancelling, reason.trim())}>
+              Anuluj stawkę
+            </Button>
+          </Stack>
+        </Modal>
       )}
       {adding && <NewPay employeeId={employeeId} onClose={() => setAdding(false)} />}
     </Card>
