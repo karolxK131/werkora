@@ -23,6 +23,7 @@ export const ROLE_NAMES: Record<string, string> = {
   admin: 'Administrator',
   estimator: 'Kosztorysant',
   employee: 'Pracownik',
+  monter: 'Monter',
   manager: 'Kierownik',
   accountant: 'Księgowość',
   designer: 'Projektant',
