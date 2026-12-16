@@ -85,7 +85,7 @@ class TenantMixin:
 # ---------------- firmy (etap 3) ----------------
 
 # member (Werkora, krok 2): członek firmy bez dostępu do Wycen – np. monter korzystający tylko z Czasu pracy
-TENANT_ROLES = ("owner", "admin", "estimator", "employee", "member")
+TENANT_ROLES = ("owner", "admin", "estimator", "employee", "member", "monter")
 
 
 class Tenant(Base, TimestampMixin):
@@ -103,9 +103,9 @@ class Tenant(Base, TimestampMixin):
 
 
 class TenantMember(Base, TimestampMixin):
-    """Członkostwo konta w firmie z rolą (owner / admin / estimator / employee / member).
+    """Członkostwo konta w firmie z rolą (owner / admin / estimator / employee / member / monter).
 
-    Rola jest jednocześnie rolą w firmie (owner/admin) i rolą w module Wyceny (estimator/employee); member
+    Rola jest jednocześnie rolą w firmie (owner/admin) i rolą w module Wyceny (estimator/employee/monter); member
     nie ma dostępu do Wycen. Role w pozostałych modułach Werkora: MemberModuleRole."""
 
     __tablename__ = "tenant_members"
@@ -116,7 +116,7 @@ class TenantMember(Base, TimestampMixin):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     tenant: Mapped[Tenant] = relationship()
     __table_args__ = (UniqueConstraint("tenant_id", "user_id", name="uq_tenant_members_tenant_user"),
-                      CheckConstraint("role IN ('owner', 'admin', 'estimator', 'employee', 'member')",
+                      CheckConstraint("role IN ('owner', 'admin', 'estimator', 'employee', 'member', 'monter')",
                                       name="ck_tenant_members_role"))
 
 

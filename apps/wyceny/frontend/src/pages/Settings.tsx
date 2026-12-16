@@ -135,6 +135,7 @@ const TENANT_ROLE_LABEL: Record<string, string> = {
   admin: 'Administrator',
   estimator: 'Kosztorysant (edycja)',
   employee: 'Pracownik (podgląd bez kosztów)',
+  monter: 'Monter (tylko raport z budowy)',
   member: 'Bez dostępu do Wycen (inne moduły Werkora)',
 }
 
@@ -143,6 +144,7 @@ const ROLE_OPTIONS = [
   { value: 'admin', label: 'Administrator' },
   { value: 'estimator', label: 'Kosztorysant (edycja)' },
   { value: 'viewer', label: 'Pracownik (podgląd bez kosztów)' },
+  { value: 'monter', label: 'Monter (tylko raport z budowy)' },
   { value: 'none', label: 'Bez dostępu do Wycen (np. monter w Czasie pracy)' },
 ]
 
@@ -195,7 +197,7 @@ export function Users() {
         </Table.Thead>
         <Table.Tbody>
           {data.map((u: any) => (
-            <Table.Tr key={u.id} className={isAdmin ? 'clickable' : ''} onClick={() => isAdmin && setEdit({ ...u, password: '' })}>
+            <Table.Tr key={u.id} className={isAdmin ? 'clickable' : ''} onClick={() => isAdmin && setEdit({ ...u, role: u.tenant_role === 'monter' ? 'monter' : u.role, password: '' })}>
               <Table.Td>
                 {u.name} {u.id === me.data?.id && <Badge size="xs" variant="light">Ty</Badge>}
               </Table.Td>
@@ -480,7 +482,7 @@ export function useSettingsSections(modules: { code: string; role?: string }[] |
         </Stack>
       ),
     })
-  if (est)
+  if (est && me.data?.tenant_role !== 'monter')  // monter nie ma ustawień firmy ani historii zmian
     out.push({
       id: 'wyceny', group: 'Moduły', label: 'Wyceny',
       render: () => (

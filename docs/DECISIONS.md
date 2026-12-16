@@ -140,3 +140,19 @@ Karol: trzy moduły mają mieć wspólną bazę i korzystać z danych nawzajem; 
   Konflikt: pytanie „Nadpisz serwer / Otwórz z serwera”. Bez sieci zapis zostaje w autozapisie z flagą
   „do wysłania” i wysyła się sam po powrocie sieci albo przy starcie. Uwaga przy scalaniu z raportami z budowy:
   obie gałęzie dodają migrację po b8c2d3e4f5a6 – drugi scalany ustawia `down_revision` na głowę pierwszego.
+
+## D-W6 (2026-12-16) Rola „Monter” w Wycenach; pracownik bez kwot ofert
+
+Karol: monter na budowie ma w Wycenach tylko wysłać raport z budowy i zobaczyć swoje raporty.
+
+- Nowa rola firmy/modułu ESTIMATE `monter` (`tenant_members.role`, migracja `c7d8e9f0a1b2`; w API `/api/auth/users`
+  wartość `monter`). Obok „Pracownik” (podgląd bez kosztów), „Kosztorysant” i „Administrator”.
+- Monter widzi i może: formularz `/raport` (zlecenie: numer, nazwa, adres – bez klienta i kwot), wysłanie raportu,
+  listę własnych raportów, wyszukiwanie materiału po nazwie (bez cen) oraz konto/sesje. Wszystko inne – 403 przed
+  kodem trasy (lista `MONTER_ROUTES` w `permissions.py`, „domyślnie odmowa”, jak EMPLOYEE_ROUTES). Menu Wycen:
+  tylko „Raport z budowy”; po zalogowaniu trafia na `/raport`; nie ma ustawień firmy.
+- Ustawienia → „Dostęp do modułów”: osoba z rolą tylko w innym module (np. Czas pracy) ma w kolumnie Wyceny
+  przycisk „Nadaj: Monter” (jedno kliknięcie, `PUT /api/auth/users/{id}`).
+- Poprawka 1.2 dla „Pracownika”: `/api/offers` i `/api/dashboard` nie zwracają już kwot (net, gross, wartość
+  ofert i zaakceptowanych, wartość miesięczna, cena projektów w „ostatnich”); pozostaje to, co rola widzi dziś w
+  obrębie projektu (ilości i ceny sprzedaży pozycji, U-4). Panel Pracownika pokazuje liczniki i statusy.

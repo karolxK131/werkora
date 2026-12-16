@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Any
 
-ROLES = ("owner", "admin", "estimator", "employee", "member")  # member: bez Wycen (app/platform.py)
+ROLES = ("owner", "admin", "estimator", "employee", "member", "monter")  # member: bez Wycen (app/platform.py)
 
 PERMISSIONS: dict[str, frozenset[str]] = {
     "view": frozenset(ROLES),                              # podgląd (dla employee – tylko EMPLOYEE_ROUTES)
@@ -65,14 +65,16 @@ MATERIAL_VIEW = {k: True for k in (
     "id", "code", "name", "category_id", "unit", "manufacturer_id", "catalog_no", "ean", "image_url", "vat_rate",
     "attributes", "modules", "description", "archived", "is_demo", "catalog_ref", "created_at", "updated_at",
     "category", "manufacturer")}
+# Oferty i panel dla pracownika bez kwot (1.2, D-W6): wartości ofert, przychód i sprzedaż firmy to dane
+# kierownicze – pracownik widzi liczby i statusy, ale nie kwoty (ceny w obrębie projektu: U-4, bez zmian).
 OFFER_VIEW = {k: True for k in ("id", "project_id", "version_id", "number", "kind", "language", "currency",
-                                "issued_at", "valid_until", "net", "gross", "project_name", "project_number",
+                                "issued_at", "valid_until", "project_name", "project_number",
                                 "project_status", "sha256", "reconstructed", "superseded", "project_in_trash")}
 DASHBOARD_VIEW = {**{k: True for k in (
-    "projects_total", "current_estimates", "sent_offers", "accepted", "rejected", "awaiting", "offers_value",
-    "accepted_value", "win_rate_pct", "decided_rate_pct", "by_status", "currency", "currencies", "excluded_other_currency", "note")},
-    "monthly": {"month": True, "count": True, "value": True, "accepted": True},
-    "recent_projects": {k: True for k in ("id", "number", "name", "status", "client_name", "total_net", "currency",
+    "projects_total", "current_estimates", "sent_offers", "accepted", "rejected", "awaiting",
+    "win_rate_pct", "decided_rate_pct", "by_status", "currency", "currencies", "excluded_other_currency", "note")},
+    "monthly": {"month": True, "count": True, "accepted": True},
+    "recent_projects": {k: True for k in ("id", "number", "name", "status", "client_name", "currency",
                                           "updated_at")},
     "recent_offers": OFFER_VIEW}
 ASSEMBLY_VIEW = {**{k: True for k in (
@@ -141,6 +143,24 @@ EMPLOYEE_ROUTES: dict[tuple[str, str], Any] = {
     ("GET", "/api/site-reports/form"): PASS,
     ("POST", "/api/site-reports"): PASS,
     ("GET", "/api/site-reports/mine"): PASS,
+}
+
+# Monter (D-W6): tylko raport z budowy – formularz (zlecenia: numer, nazwa, adres; bez klientów i kwot), wysłanie
+# raportu, własne raporty, wyszukiwanie materiału po nazwie (bez cen) i konto. Wszystko inne – 403.
+MONTER_FORM_VIEW = {"sites": {k: True for k in ("id", "number", "name", "address", "status")},
+                    "trades": True, "workers": True, "me": True}
+_MONTER_ACCOUNT = ("/api/auth/me", "/api/platform/me", "/api/auth/change-password", "/api/session/tenant",
+                   "/api/auth/logout", "/api/auth/logout-all", "/api/auth/mfa/verify", "/api/auth/mfa",
+                   "/api/auth/mfa/setup", "/api/auth/mfa/enable", "/api/auth/mfa/disable",
+                   "/api/auth/mfa/recovery-codes", "/api/auth/logins", "/api/auth/sessions",
+                   "/api/auth/sessions/{sid}/end", "/api/auth/account/delete", "/api/tenant/deletions",
+                   "/api/app-config", "/api/platform/plans", "/api/platform/plans/{uid}")
+MONTER_ROUTES: dict[tuple[str, str], Any] = {
+    **{(m, p): v for (m, p), v in EMPLOYEE_ROUTES.items() if p in _MONTER_ACCOUNT},
+    ("GET", "/api/site-reports/form"): MONTER_FORM_VIEW,
+    ("POST", "/api/site-reports"): PASS,
+    ("GET", "/api/site-reports/mine"): PASS,
+    ("GET", "/api/materials"): {"total": True, "items": MATERIAL_VIEW},  # nazwa/jednostka do raportu, bez cen
 }
 
 # Klucze, które NIGDY nie mogą pojawić się w odpowiedzi dla employee (sprawdzane w testach generowanych).

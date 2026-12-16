@@ -19,11 +19,11 @@ from sqlalchemy import select
 
 from app.db import SessionLocal
 from app.main import app
-from app.permissions import EMPLOYEE_ROUTES, FORBIDDEN_KEYS
+from app.permissions import EMPLOYEE_ROUTES, FORBIDDEN_KEYS, MONTER_ROUTES
 from tests.conftest import make_user
 from tests.test_isolation_routes import OPS, PATH_KINDS, body_for, call
 
-ROLE_ORDER = ("employee", "estimator", "admin", "owner")  # od nieniszczących do niszczących
+ROLE_ORDER = ("monter", "employee", "estimator", "admin", "owner")  # od nieniszczących do niszczących
 SKIP_PATHS = {"/{path:path}", "/api/health", "/api/ready", "/api/auth/login",  # health/ready – publiczne, bez danych
               "/api/auth/logout", "/api/auth/logout-all"}  # wylogowanie kończy sesję – test_sessions.py
 
@@ -78,7 +78,7 @@ def firm(client):
     r = client.post("/api/auth/login", data={"username": "wlasciciel-d@example.com", "password": "Haslo-Firmy-D-1"})
     ho = {"Authorization": f"Bearer {r.json()['access_token']}"}
     heads = {"owner": ho}
-    for api_role, role in (("admin", "admin"), ("estimator", "estimator"), ("viewer", "employee")):
+    for api_role, role in (("admin", "admin"), ("estimator", "estimator"), ("viewer", "employee"), ("monter", "monter")):
         heads[role] = make_user(client, ho, f"{role}-d@example.com", api_role)
     client.post("/api/clients", headers=ho, json={"name": "Klient D"})
     client.post("/api/suppliers", headers=ho, json={"name": "Dostawca D"})
@@ -112,7 +112,7 @@ def firm(client):
 
     with SessionLocal() as db, use_tenant(db, tid):
         set_module(db, tid, "PROJECTS", True)
-        for email in ("estimator-d@example.com", "employee-d@example.com"):
+        for email in ("estimator-d@example.com", "employee-d@example.com", "monter-d@example.com"):
             uid_ = db.scalar(select(User.id).where(User.email == email))
             db.add(MemberModuleRole(tenant_id=tid, user_id=uid_, module="PROJECTS", role="designer"))
         db.commit()
@@ -184,14 +184,15 @@ def test_route_x_role(client, firm, role, method, path, op):
     if path == "/api/session/tenant":
         body = {"tenant_id": str(uuid.uuid4())}
     r = call(client, method, _url(path, firm["ids"]), firm["heads"][role], ct, body)
-    if role == "employee":
-        if (method, path) not in EMPLOYEE_ROUTES:
-            assert r.status_code == 403, f"employee {method} {path}: {r.status_code} {r.text[:200]}"
+    if role in ("employee", "monter"):
+        allowed_routes = EMPLOYEE_ROUTES if role == "employee" else MONTER_ROUTES
+        if (method, path) not in allowed_routes:
+            assert r.status_code == 403, f"{role} {method} {path}: {r.status_code} {r.text[:200]}"
             return
         assert r.status_code != 403 or path == "/api/session/tenant", f"{method} {path}: {r.text[:200]}"
         if r.status_code == 200 and r.headers.get("content-type", "").startswith("application/json"):
             leaked = FORBIDDEN_KEYS & set(_keys(r.json()))
-            assert not leaked, f"employee {method} {path} dostaje pola kosztowe: {sorted(leaked)}"
+            assert not leaked, f"{role} {method} {path} dostaje pola kosztowe: {sorted(leaked)}"
         return
     denied = {"estimator": {"manage", "owner"}, "admin": {"owner"}, "owner": set()}[role]
     if perm in denied:
@@ -204,3 +205,68 @@ def test_route_x_role(client, firm, role, method, path, op):
 def test_every_employee_route_exists():
     paths = {(m, p) for m, p, _ in OPS}
     assert set(EMPLOYEE_ROUTES) <= paths, set(EMPLOYEE_ROUTES) - paths
+    assert set(MONTER_ROUTES) <= paths, set(MONTER_ROUTES) - paths
+    assert set(MONTER_ROUTES) <= set(EMPLOYEE_ROUTES) | {("GET", "/api/site-reports/form")}  # monter nie ma więcej niż pracownik
+
+
+# ---------------- monter (D-W6) i pracownik bez kwot (1.2) ----------------
+
+MONTER_OK = {("GET", "/api/site-reports/form"), ("GET", "/api/site-reports/mine"), ("GET", "/api/auth/me"),
+             ("GET", "/api/platform/me"), ("GET", "/api/materials"), ("GET", "/api/app-config")}
+
+
+def test_monter_has_only_site_report_access(client, auth):
+    from app.permissions import MONTER_ROUTES
+
+    assert ("GET", "/api/offers") not in MONTER_ROUTES and ("GET", "/api/dashboard") not in MONTER_ROUTES
+    h = make_user(client, auth, "monter-d6@example.com", "monter")
+    me = client.get("/api/auth/me", headers=h).json()
+    assert me["tenant_role"] == "monter"
+    pm = client.get("/api/platform/me", headers=h).json()
+    assert [(m["code"], m["role"]) for m in pm["modules"]] == [("ESTIMATE", "monter")]
+    # zabronione: oferty, panel, projekty, klienci, materiały z cenami, koszty, realizacja, ustawienia firmy
+    for url in ("/api/offers", "/api/dashboard", "/api/projects", "/api/clients", "/api/labor-trades",
+                "/api/suppliers", "/api/settings/company", "/api/site-reports", "/api/site-reports/summary",
+                "/api/assemblies", "/api/templates", "/api/auth/users", "/api/platform/members"):
+        assert client.get(url, headers=h).status_code == 403, url
+    # dozwolone: formularz raportu (bez klientów i kwot), wysłanie raportu, własne raporty
+    form = client.get("/api/site-reports/form", headers=h)
+    assert form.status_code == 200
+    site = form.json()["sites"][0]
+    assert set(site) <= {"id", "number", "name", "address", "status"} and "client_name" not in site
+    assert not FORBIDDEN_KEYS & set(_keys(form.json()))
+    r = client.post("/api/site-reports", headers=h, json={"project_id": site["id"], "note": "monter",
+                                                           "labor": [{"worker_name": "Monter", "hours": 2}]})
+    assert r.status_code == 200, r.text
+    mine = client.get("/api/site-reports/mine", headers=h).json()
+    assert any(x["id"] == r.json()["id"] for x in mine)
+    mats = client.get("/api/materials?limit=5", headers=h)
+    assert mats.status_code == 200 and not FORBIDDEN_KEYS & set(_keys(mats.json()))
+
+
+def test_boss_can_give_and_change_to_monter_role(client, auth):
+    h = make_user(client, auth, "monter-zmiana@example.com", "none")  # bez Wycen (np. tylko Czas pracy)
+    assert client.get("/api/offers", headers=h).status_code == 403
+    uid = next(u["id"] for u in client.get("/api/auth/users", headers=auth).json() if u["email"] == "monter-zmiana@example.com")
+    r = client.put(f"/api/auth/users/{uid}", headers=auth, json={"email": "monter-zmiana@example.com", "name": "M",
+                                                                 "role": "monter", "active": True})
+    assert r.status_code == 200 and r.json()["tenant_role"] == "monter"
+    members = client.get("/api/platform/members", headers=auth).json()["members"]
+    assert next(m for m in members if m["user_id"] == uid)["modules"]["ESTIMATE"] == "monter"
+    r2 = client.post("/api/auth/login", data={"username": "monter-zmiana@example.com", "password": "Moje-Haslo-2026"})
+    assert r2.status_code == 200
+    h2 = {"Authorization": f"Bearer {r2.json()['access_token']}"}
+    assert client.get("/api/site-reports/form", headers=h2).status_code == 200
+    assert client.get("/api/offers", headers=h2).status_code == 403
+
+
+def test_employee_offers_and_dashboard_have_no_amounts(client, auth, viewer):
+    offers = client.get("/api/offers", headers=viewer)
+    assert offers.status_code == 200
+    dash = client.get("/api/dashboard", headers=viewer)
+    assert dash.status_code == 200
+    amount_keys = {"net", "gross", "offers_value", "accepted_value", "value", "total_net"}
+    assert not amount_keys & set(_keys(offers.json())), "oferty pracownika bez kwot"
+    assert not amount_keys & set(_keys(dash.json())), "panel pracownika bez kwot"
+    full = client.get("/api/dashboard", headers=auth).json()
+    assert "offers_value" in full and "accepted_value" in full  # szef nadal widzi

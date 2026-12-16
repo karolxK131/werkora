@@ -114,8 +114,10 @@ def verify_password(pw: str, hashed: str) -> bool:
 
 # Rola w firmie (etap 3) → dotychczasowe poziomy uprawnień. Pełny model ról (Owner, Employee bez kosztów)
 # – etap 4 (EMPLOYEE_ROLE_SECURITY_SPEC.md).
-LEGACY_ROLE = {"owner": "admin", "admin": "admin", "estimator": "estimator", "employee": "viewer", "member": "none"}
-ROLE_FROM_LEGACY = {"admin": "admin", "estimator": "estimator", "viewer": "employee", "none": "member"}
+LEGACY_ROLE = {"owner": "admin", "admin": "admin", "estimator": "estimator", "employee": "viewer", "member": "none",
+               "monter": "viewer"}
+ROLE_FROM_LEGACY = {"admin": "admin", "estimator": "estimator", "viewer": "employee", "none": "member",
+                    "monter": "monter"}
 
 
 def memberships(db: Session, user: User) -> list[TenantMember]:
@@ -281,6 +283,8 @@ def current_user(request: Request, s: UserSession = Depends(current_session), db
         module_gate(request, db, m.role)
         if m.role == "employee":
             _employee_gate(request)
+        elif m.role == "monter":
+            _employee_gate(request, monter=True)
     elif request.url.path not in TENANTLESS_PATHS:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Konto nie należy do żadnej aktywnej firmy")
     return user
@@ -313,16 +317,19 @@ def mfa_required_for(role: str | None, tenant_requires: bool) -> bool:
 EDITOR_ROLES = ("admin", "estimator")  # poziomy (role_level) – zgodność z kodem sprzed etapu 4
 
 
-def _employee_gate(request: Request) -> None:
+def _employee_gate(request: Request, monter: bool = False) -> None:
     """Employee: tylko trasy z permissions.EMPLOYEE_ROUTES (domyślnie odmowa, przed kodem trasy).
+    Monter (D-W6): jeszcze węższa lista permissions.MONTER_ROUTES – raport z budowy i konto.
     Lista dozwolonych pól odpowiedzi trafia do request.state – stosuje ją warstwa pośrednia w main.py."""
-    from .permissions import EMPLOYEE_ROUTES
+    from .permissions import EMPLOYEE_ROUTES, MONTER_ROUTES
 
+    routes = MONTER_ROUTES if monter else EMPLOYEE_ROUTES
     route = request.scope.get("route")
     key = (request.method, getattr(route, "path", request.url.path))
-    if key not in EMPLOYEE_ROUTES:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Rola pracownika ma dostęp tylko do podglądu bez kosztów")
-    request.state.employee_view = EMPLOYEE_ROUTES[key]
+    if key not in routes:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Rola montera ma dostęp tylko do raportu z budowy" if monter
+                            else "Rola pracownika ma dostęp tylko do podglądu bez kosztów")
+    request.state.employee_view = routes[key]
 
 
 MESSAGES = {"edit": "Brak uprawnień do edycji", "manage": "Wymagane uprawnienia administratora",

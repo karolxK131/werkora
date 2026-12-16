@@ -22,7 +22,7 @@ import { api, fmtDate, fmtNum, notifyError } from '../api'
 
 /** Raport z budowy – ekran dla pracownika na telefonie lub tablecie: budowa, zużyty materiał, godziny pracy. */
 
-type Site = { id: number; number: string; name: string; address: string; client_name: string; status: string }
+type Site = { id: number; number: string; name: string; address: string; client_name?: string; status: string }
 type Form = { sites: Site[]; trades: string[]; workers: { id: number; name: string }[]; me: { id: number; name: string } }
 type MatLine = { key: number; material_id: string | null; label: string; name: string; unit: string; quantity: number | string }
 type WorkLine = { key: number; worker: string; trade: string | null; hours: number | string }

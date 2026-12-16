@@ -42,7 +42,7 @@ MODULE_INFO = {
 }
 MODULE_ORDER = ("TIME", "ESTIMATE", "PROJECTS")  # kolejność w przełączniku u góry ekranu
 FULL_ACCESS = ("owner", "admin")
-ESTIMATE_ROLES = ("estimator", "employee")
+ESTIMATE_ROLES = ("estimator", "employee", "monter")  # monter (D-W6): tylko raport z budowy
 # Trasy wspólne dla wszystkich modułów – działają niezależnie od licencji Wycen
 PLATFORM_PREFIXES = ("/api/auth/", "/api/session/", "/api/tenant/", "/api/platform/")
 NO_ESTIMATE_MODULE = "Firma nie ma aktywnego modułu Wyceny"

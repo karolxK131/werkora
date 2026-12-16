@@ -243,7 +243,7 @@ def change_password(body: PasswordChange, request: Request, response: Response, 
 class UserIn(BaseModel):
     email: Annotated[str, AfterValidator(L.check_email), Field(min_length=3, json_schema_extra={"format": "email"})]  # poprawny adres e-mail (1.5)
     name: str
-    role: str = Field(pattern="^(admin|estimator|viewer|none)$")  # none: bez Wycen (Werkora)
+    role: str = Field(pattern="^(admin|estimator|viewer|none|monter)$")  # none: bez Wycen; monter: tylko raport z budowy
     password: str | None = Field(default=None, min_length=8)
     active: bool = True
 

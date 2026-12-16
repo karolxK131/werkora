@@ -80,6 +80,40 @@ describe('widok Pracownika (employee) – E4-07a', () => {
   })
 })
 
+describe('widok Montera (D-W6)', () => {
+  const monterMe = { ...employeeMe, id: 9, name: 'Marek', role: 'viewer', tenant_role: 'monter' }
+  const modules = { modules: [{ code: 'ESTIMATE', name: 'Wyceny', path: '/', color: '#B45309', role: 'monter' }] }
+
+  it('po wejściu na panel trafia na /raport, menu ma tylko „Raport z budowy”, bez pytań o oferty i panel', async () => {
+    const fetchMock = mockApi({
+      '/auth/me': monterMe, '/platform/me': modules,
+      '/site-reports/form': { sites: [{ id: 1, number: 'W/1', name: 'Dom', address: 'ul. A 1', status: 'in_execution' }], trades: [], workers: [], me: { id: 9, name: 'Marek' } },
+      '/site-reports/mine': [], '/materials': { total: 0, items: [] },
+    })
+    renderApp(<App />, '/')
+    expect(await screen.findByText(/Raport z budowy/)).toBeTruthy()
+    await waitFor(() => expect(screen.queryByText('Panel główny')).toBeNull())
+    expect(screen.queryByText('Oferty')).toBeNull()
+    expect(screen.queryByText('Klienci')).toBeNull()
+    expect(screen.queryByText('Materiały')).toBeNull()
+    expect(called(fetchMock, '/dashboard')).toBe(false)
+    expect(called(fetchMock, '/offers')).toBe(false)
+    await waitFor(() => expect(called(fetchMock, '/site-reports/form')).toBe(true))
+    expect(called(fetchMock, '/dashboard')).toBe(false)
+  })
+
+  it('panel pracownika bez kwot ofert i przychodu', async () => {
+    mockApi({
+      '/auth/me': employeeMe, '/platform/me': { modules: [{ code: 'ESTIMATE', name: 'Wyceny', path: '/', color: '#B45309', role: 'employee' }] },
+      '/dashboard': { projects_total: 3, current_estimates: 1, sent_offers: 1, accepted: 1, rejected: 0, win_rate_pct: '50', by_status: {}, monthly: [], recent_projects: [], recent_offers: [], currency: 'PLN', excluded_other_currency: 0 },
+    })
+    renderApp(<App />, '/')
+    expect(await screen.findByText('Panel główny')).toBeTruthy()
+    expect(screen.queryByText(/Wartość przygotowanych ofert/)).toBeNull()
+    expect(screen.queryByText(/Wartość zaakceptowanych zleceń/)).toBeNull()
+  })
+})
+
 describe('członkowie firmy – E4-06/E4-07a', () => {
   const users = [
     { id: 1, name: 'Szef', email: 'szef@example.com', role: 'admin', tenant_role: 'owner', active: true },

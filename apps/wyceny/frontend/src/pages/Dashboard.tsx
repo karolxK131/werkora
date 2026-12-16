@@ -61,13 +61,17 @@ export default function Dashboard() {
         <Kpi label="Odrzucone" value={data.rejected} />
         <Kpi label="Skuteczność" value={`${data.win_rate_pct.replace('.', ',')}%`} hint="zaakceptowane / wszystkie wysłane oferty" />
       </SimpleGrid>
+      {/* wartości ofert i przychód firmy: tylko dla ról z dostępem do kosztów (pracownik ich nie dostaje z API) */}
+      {costs && (
       <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }}>
         <Kpi label="Wartość przygotowanych ofert (netto)" value={fmtMoney(data.offers_value, cur)} />
         <Kpi label="Wartość zaakceptowanych zleceń" value={fmtMoney(data.accepted_value, cur)} />
         {costs && <Kpi label="Szacowany przychód" value={fmtMoney(data.estimated_revenue, cur)} hint={data.note} />}
         {costs && <Kpi label="Szacowana marża" value={fmtMoney(data.estimated_margin, cur)} />}
       </SimpleGrid>
+      )}
       <SimpleGrid cols={{ base: 1, md: 3 }}>
+        {costs && (
         <Card withBorder style={{ gridColumn: 'span 2' }}>
           <Text fw={600} mb="sm">
             Wartość wycen w ostatnich 6 miesiącach (netto)
@@ -83,6 +87,7 @@ export default function Dashboard() {
             valueFormatter={(v) => fmtMoney(v)}
           />
         </Card>
+        )}
         <Card withBorder>
           <Text fw={600} mb="sm">
             Projekty wg statusu
@@ -129,7 +134,7 @@ export default function Dashboard() {
                       {STATUS[p.status]?.label}
                     </Badge>
                   </Table.Td>
-                  <Table.Td className="num">{fmtMoney(p.total_net, p.currency)}</Table.Td>
+                  {costs && <Table.Td className="num">{fmtMoney(p.total_net, p.currency)}</Table.Td>}
                 </Table.Tr>
               ))}
             </Table.Tbody>
@@ -152,7 +157,7 @@ export default function Dashboard() {
                       {o.project_name} · {fmtDate(o.issued_at)}
                     </Text>
                   </Table.Td>
-                  <Table.Td className="num">{fmtMoney(o.net, o.currency)}</Table.Td>
+                  {costs && <Table.Td className="num">{fmtMoney(o.net, o.currency)}</Table.Td>}
                 </Table.Tr>
               ))}
             </Table.Tbody>

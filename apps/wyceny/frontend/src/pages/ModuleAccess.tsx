@@ -1,6 +1,6 @@
 // Werkora: kto ma dostęp do których modułów (Czas pracy, Projektowanie) – właściciel i administrator.
 // Rolę w Wycenach ustawia się na karcie „Użytkownicy” (rola w firmie); tu tylko pozostałe moduły.
-import { Badge, Select, Stack, Table, Text } from '@mantine/core'
+import { Badge, Button, Select, Stack, Table, Text } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, notifyError, notifyOk } from '../api'
 
@@ -15,6 +15,7 @@ export const MODULE_ROLE_LABEL: Record<string, string> = {
   admin: 'Administrator',
   manager: 'Kierownik',
   employee: 'Pracownik',
+  monter: 'Monter',
   accountant: 'Księgowość',
   designer: 'Projektant',
   viewer: 'Podgląd',
@@ -36,6 +37,17 @@ export default function ModuleAccess() {
       notifyOk(role ? `Nadano dostęp: ${MODULE_NAME[module]}` : `Odebrano dostęp: ${MODULE_NAME[module]}`)
       qc.invalidateQueries({ queryKey: ['platform-members'] })
       qc.invalidateQueries({ queryKey: ['platform-me'] })
+    } catch (e) {
+      notifyError(e)
+    }
+  }
+
+  async function giveMonter(u: Members['members'][number]) {
+    try {
+      await api(`/auth/users/${u.user_id}`, { method: 'PUT', body: { email: u.email, name: u.name, role: 'monter', active: u.active, password: null } })
+      notifyOk(`Nadano rolę Monter w Wycenach: ${u.name}`)
+      qc.invalidateQueries({ queryKey: ['platform-members'] })
+      qc.invalidateQueries({ queryKey: ['users'] })
     } catch (e) {
       notifyError(e)
     }
@@ -63,6 +75,17 @@ export default function ModuleAccess() {
                 </Table.Td>
                 {data.modules.map((m) => {
                   const role = u.modules[m]
+                  if (m === 'ESTIMATE' && !full && !role)
+                    // jedno kliknięcie: osoba z rolą tylko w innym module (np. w Czasie pracy) dostaje w Wycenach
+                    // rolę „Monter” – formularz raportu z budowy, bez kwot i ofert (D-W6)
+                    return (
+                      <Table.Td key={m}>
+                        <Button size="xs" variant="light" disabled={!u.active} onClick={() => giveMonter(u)}
+                                aria-label={`Nadaj rolę Monter w Wycenach – ${u.name}`}>
+                          Nadaj: Monter
+                        </Button>
+                      </Table.Td>
+                    )
                   if (full || !(m in data.module_roles))
                     return (
                       <Table.Td key={m}>
@@ -90,7 +113,8 @@ export default function ModuleAccess() {
       </Table>
       <Text size="xs" c="dimmed">
         Właściciel i administrator firmy mają pełny dostęp do wszystkich modułów. Osoba bez Wycen (np. monter) dostaje
-        rolę „Bez dostępu do Wycen” na karcie „Użytkownicy”, a tutaj rolę w Czasie pracy.
+        rolę „Bez dostępu do Wycen” na karcie „Użytkownicy”, a tutaj rolę w Czasie pracy. Przyciskiem „Nadaj: Monter” dasz
+        takiej osobie w Wycenach tylko formularz raportu z budowy (bez ofert, kwot i klientów).
       </Text>
     </Stack>
   )

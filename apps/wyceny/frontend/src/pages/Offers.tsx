@@ -3,6 +3,7 @@ import { IconDownload, IconSearch } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useCanSeeCosts } from '../App'
 import { STATUS, api, download, fmtDate, fmtMoney, notifyError } from '../api'
 
 /** Archiwum ofert wszystkich projektów firmy (najnowsze na górze). Wystawia się je w edytorze wyceny. */
@@ -15,6 +16,7 @@ export default function Offers() {
     (o) => !needle || [o.number, o.project_name, o.project_number].some((v) => String(v ?? '').toLowerCase().includes(needle)),
   )
 
+  const costs = useCanSeeCosts()
   return (
     <Stack>
       <Group justify="space-between">
@@ -43,8 +45,8 @@ export default function Offers() {
                 <Table.Th className="hide-mobile">Rodzaj</Table.Th>
                 <Table.Th>Wystawiona</Table.Th>
                 <Table.Th className="hide-mobile">Ważna do</Table.Th>
-                <Table.Th className="num">Netto</Table.Th>
-                <Table.Th className="num hide-mobile">Brutto</Table.Th>
+                {costs && <Table.Th className="num">Netto</Table.Th>}
+                {costs && <Table.Th className="num hide-mobile">Brutto</Table.Th>}
                 <Table.Th />
               </Table.Tr>
             </Table.Thead>
@@ -83,8 +85,8 @@ export default function Offers() {
                   </Table.Td>
                   <Table.Td>{fmtDate(o.issued_at)}</Table.Td>
                   <Table.Td className="hide-mobile">{fmtDate(o.valid_until)}</Table.Td>
-                  <Table.Td className="num">{fmtMoney(o.net, o.currency)}</Table.Td>
-                  <Table.Td className="num hide-mobile">{fmtMoney(o.gross, o.currency)}</Table.Td>
+                  {costs && <Table.Td className="num">{fmtMoney(o.net, o.currency)}</Table.Td>}
+                  {costs && <Table.Td className="num hide-mobile">{fmtMoney(o.gross, o.currency)}</Table.Td>}
                   <Table.Td>
                     <Button
                       size="xs"

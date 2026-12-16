@@ -103,4 +103,30 @@ describe('Werkora: dostęp do modułów (ustawienia)', () => {
     expect(JSON.parse(String(put.init!.body))).toEqual({ module: 'TIME', role: 'employee' })
     document.cookie = 'wyceny_csrf=; Max-Age=0; path=/'
   })
+
+  it('jednym kliknięciem daje rolę Monter w Wycenach (D-W6)', async () => {
+    document.cookie = 'wyceny_csrf=x; path=/'
+    const { default: ModuleAccess } = await import('./pages/ModuleAccess')
+    const calls: { url: string; init?: RequestInit }[] = []
+    const data = {
+      modules: ['TIME', 'ESTIMATE'],
+      module_roles: { TIME: ['admin', 'manager', 'employee', 'accountant'] },
+      members: [{ user_id: 7, name: 'Jan Kowalski', email: 'jan@example.com', tenant_role: 'member', active: true, modules: { TIME: 'employee' } }],
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+        calls.push({ url: String(url), init })
+        return Promise.resolve(new Response(JSON.stringify(init?.method === 'PUT' ? { ok: true } : data), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      }),
+    )
+    renderApp(<ModuleAccess />)
+    const { fireEvent } = await import('@testing-library/react')
+    fireEvent.click(await screen.findByRole('button', { name: /Nadaj rolę Monter w Wycenach/ }))
+    await vi.waitFor(() => expect(calls.some((c) => c.init?.method === 'PUT')).toBe(true))
+    const put = calls.find((c) => c.init?.method === 'PUT')!
+    expect(put.url).toContain('/auth/users/7')
+    expect(JSON.parse(String(put.init!.body))).toMatchObject({ role: 'monter', email: 'jan@example.com', active: true })
+    document.cookie = 'wyceny_csrf=; Max-Age=0; path=/'
+  })
 })
