@@ -79,6 +79,7 @@ export async function api<T = any>(
     throw new ApiError(r.status, detail(b))
   }
   opts.onHeaders?.(r.headers)
+  if (r.status === 204 || r.headers.get('content-length') === '0') return undefined as T // np. anulowanie stawki
   const ct = r.headers.get('content-type') || ''
   return (ct.includes('application/json') ? r.json() : r.text()) as Promise<T>
 }
