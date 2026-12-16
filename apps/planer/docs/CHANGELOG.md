@@ -8,6 +8,11 @@ Format wg Keep a Changelog, wersjonowanie SemVer.
 - Pasek „Ulubione” nad planem: gwiazdka przy symbolu w bibliotece albo przeciągnięcie na pasek dodaje symbol, × usuwa, przeciąganie zmienia kolejność, kliknięcie lub klawisze 1–9 wybierają symbol do wstawiania, przeciągnięcie z paska na plan wstawia go. Lista zapamiętana w przeglądarce (localStorage `werkora-planer-ulubione`), wspólna dla wszystkich planów.
 - Kategoria zestawienia „Aparaty, pomiary i inne oznaczenia” (bez automatycznej numeracji) dla symboli schematowych.
 
+## [Unreleased] – Przyklejanie do ścian
+### Added
+- Gniazda, łączniki, kinkiety i inne symbole ścienne przyklejają się do ściany i same obracają się do pomieszczenia – przy wstawianiu i przy przeciąganiu. Ściany są brane z linii rysunku PDF (rzuty z programów CAD), z obrysów pomieszczeń i z linii pomocniczych (na skanach i zdjęciach wystarczy obrysować pomieszczenie). Ściana, do której symbol się przykleja, jest podświetlona. Przełącznik „Ściany” w grupie Przyciąganie; Alt chwilowo wyłącza przyklejanie (D-28).
+- Ściany rozpoznawane automatycznie na każdym planie: w PDF z CAD tylko grube linie ścian (bez wymiarów, osi i napisów), na skanach i zdjęciach – z obrazu (także przechylonych i z cieniem), bez rysowania obrysów (D-29).
+
 ## [0.3.0] – 2026-12-08 – Komputer i tablet
 ### Added
 - Aplikacja instalowalna (PWA): ikona na pulpicie lub ekranie tabletu, własne okno, przycisk „Zainstaluj” (Chrome/Edge), praca bez internetu, komunikat o nowej wersji z przyciskiem „Odśwież”.

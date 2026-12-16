@@ -1,0 +1,155 @@
+"""Raporty z budowy: pracownik wysyła materiał i godziny z telefonu, szef widzi koszt zlecenia i drukuje protokół."""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+from decimal import Decimal
+
+from sqlalchemy import select
+
+from app.db import SessionLocal
+from app.permissions import FORBIDDEN_KEYS
+from app.tenancy import use_tenant
+from tests.conftest import TENANT, make_user
+
+
+def _keys(o):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            yield k
+            yield from _keys(v)
+    elif isinstance(o, list):
+        for v in o:
+            yield from _keys(v)
+
+
+def _priced_material(client, auth):
+    """Materiał z biblioteki z ceną zakupu (dane demo)."""
+    from app.models import Material
+    from app.services.catalog import current_prices
+
+    with SessionLocal() as db, use_tenant(db, TENANT["id"]):
+        for m in db.scalars(select(Material).order_by(Material.id)):
+            prices = [p for p in current_prices(db, m.id, "PLN") if p.supplier.active]
+            if prices:
+                return m.id, min(p.purchase_price for p in prices), m.name
+    raise AssertionError("brak materiału z ceną")
+
+
+def _site(client, h):
+    form = client.get("/api/site-reports/form", headers=h).json()
+    return form["sites"][0]["id"], form
+
+
+def test_worker_sends_report_without_seeing_costs_and_boss_sees_project_cost(client, auth):
+    worker = make_user(client, auth, "monter-raport@example.com", "viewer")  # rola „pracownik” (employee)
+    pid, form = _site(client, worker)
+    assert form["workers"] and form["me"]["name"]
+    assert not FORBIDDEN_KEYS & set(_keys(form))
+    mid, unit_cost, mname = _priced_material(client, auth)
+    trade = form["trades"][0]
+    r = client.post("/api/site-reports", headers=worker, json={
+        "project_id": pid, "note": "Rozprowadzone przewody w kuchni",
+        "materials": [{"material_id": mid, "quantity": "10"}, {"name": "Kołki 6 mm", "unit": "opak", "quantity": 2}],
+        "labor": [{"user_id": form["me"]["id"], "hours": "8", "trade_name": trade},
+                  {"worker_name": "Jan Pomocnik", "hours": "6.5"}],
+    })
+    assert r.status_code == 200, r.text
+    rid = r.json()["id"]
+
+    mine = client.get("/api/site-reports/mine", headers=worker).json()
+    assert mine[0]["id"] == rid and mine[0]["labor_hours"] == "14.5000"
+    assert not FORBIDDEN_KEYS & set(_keys(mine)), "pracownik nie widzi kosztów"
+    for url in ("/api/site-reports", "/api/site-reports/summary", f"/api/projects/{pid}/site-costs"):
+        assert client.get(url, headers=worker).status_code == 403, url
+    assert client.post(f"/api/projects/{pid}/site-protocol", headers=worker, json={}).status_code == 403
+    assert client.delete(f"/api/site-reports/{rid}", headers=worker).status_code == 403
+
+    full = next(x for x in client.get(f"/api/site-reports?project_id={pid}", headers=auth).json() if x["id"] == rid)
+    assert Decimal(full["material_cost"]) == (unit_cost * 10).quantize(Decimal("0.01"))
+    assert full["materials"][1]["price_missing"] is True  # spoza biblioteki – bez ceny
+    assert full["labor"][0]["worker_name"] == form["me"]["name"] and full["labor"][0]["trade_name"] == trade
+    assert full["labor"][1]["trade_name"], "bez wybranego rodzaju pracy – domyślny ze stawką"
+    assert Decimal(full["labor_cost"]) > 0
+    assert Decimal(full["total_cost"]) == Decimal(full["material_cost"]) + Decimal(full["labor_cost"])
+
+    cost = client.get(f"/api/projects/{pid}/site-costs", headers=auth).json()
+    assert cost["reports"] >= 1 and Decimal(cost["total_cost"]) >= Decimal(full["total_cost"])
+    summary = client.get("/api/site-reports/summary", headers=auth).json()
+    assert any(s["project_id"] == pid for s in summary)
+
+    # protokół dla klienta: PDF, bez kosztów zakupu
+    r = client.post(f"/api/projects/{pid}/site-protocol", headers=auth,
+                    json={"report_ids": [rid], "amount_net": "1500", "notes": "Odbiór bez zastrzeżeń"})
+    assert r.status_code == 200, r.text
+    assert r.content[:4] == b"%PDF" and r.headers["content-type"] == "application/pdf"
+
+    # zmiana ceny materiału nie zmienia wysłanego raportu (kopia z chwili wysłania)
+    from app.models import Material, MaterialPrice
+
+    with SessionLocal() as db, use_tenant(db, TENANT["id"]):
+        m = db.get(Material, mid)
+        p = min((x for x in m.prices), key=lambda x: x.purchase_price)
+        db.add(MaterialPrice(material_id=mid, supplier_id=p.supplier_id, currency="PLN", purchase_price=unit_cost * 3))
+        db.commit()
+    again = next(x for x in client.get("/api/site-reports", headers=auth).json() if x["id"] == rid)
+    assert again["material_cost"] == full["material_cost"]
+
+    assert client.delete(f"/api/site-reports/{rid}", headers=auth).status_code == 200
+    assert all(x["id"] != rid for x in client.get("/api/site-reports", headers=auth).json())
+
+
+def test_report_validation(client, auth):
+    pid, form = _site(client, auth)
+    post = lambda js: client.post("/api/site-reports", headers=auth, json=js)  # noqa: E731
+    assert post({"project_id": pid}).status_code == 422  # pusty raport
+    assert post({"project_id": pid, "labor": [{"worker_name": "A", "hours": 25}]}).status_code == 422
+    assert post({"project_id": pid, "labor": [{"worker_name": " ", "hours": 2}]}).status_code == 422
+    assert post({"project_id": pid, "materials": [{"name": "", "quantity": 1}]}).status_code == 422
+    assert post({"project_id": pid, "materials": [{"name": "X", "quantity": 0}]}).status_code == 422
+    future = (date.today() + timedelta(days=1)).isoformat()
+    assert post({"project_id": pid, "report_date": future, "labor": [{"worker_name": "A", "hours": 1}]}).status_code == 422
+    assert post({"project_id": 999999, "labor": [{"worker_name": "A", "hours": 1}]}).status_code == 404
+    assert post({"project_id": pid, "labor": [{"user_id": 999999, "hours": 1}]}).status_code == 404
+    assert post({"project_id": pid, "materials": [{"material_id": 999999, "quantity": 1}]}).status_code == 404
+    # protokół bez raportów w okresie
+    r = client.post(f"/api/projects/{pid}/site-protocol", headers=auth, json={"date_from": "2001-01-01",
+                                                                          "date_to": "2001-01-02"})
+    assert r.status_code == 422
+
+
+def test_closed_project_takes_no_reports(client, auth):
+    p = client.post("/api/projects", headers=auth, json={"name": "Budowa odrzucona", "start": "empty"}).json()
+    assert client.post(f"/api/projects/{p['id']}/status", headers=auth, json={"status": "rejected"}).status_code == 200
+    sites = client.get("/api/site-reports/form", headers=auth).json()["sites"]
+    assert all(s["id"] != p["id"] for s in sites)
+    r = client.post("/api/site-reports", headers=auth, json={"project_id": p["id"],
+                                                              "labor": [{"worker_name": "A", "hours": 1}]})
+    assert r.status_code == 409
+
+
+def test_plan_vs_actual_compares_estimate_with_site_reports(client, auth):
+    from app.models import Project
+
+    with SessionLocal() as db, use_tenant(db, TENANT["id"]):
+        pid = db.scalars(select(Project).where(Project.total_net > 0, Project.deleted_at.is_(None))
+                         .order_by(Project.id)).first().id
+    full = client.get(f"/api/projects/{pid}", headers=auth).json()
+    line = next(ln for s in full["calculation"]["sections"] for it in s["items"] for ln in it["lines"]
+                if ln["kind"] == "material")
+    comp = next(c for s in full["sections"] for it in s["items"] for c in it["components"]
+                if c["kind"] == "material" and c["name"] == line["name"])
+    r = client.post("/api/site-reports", headers=auth, json={
+        "project_id": pid, "materials": [{"material_id": comp["material_id"], "quantity": "3"},
+                                         {"name": "Taśma dodatkowa", "unit": "szt", "quantity": "1"}],
+        "labor": [{"worker_name": "Ekipa A", "hours": "7"}]})
+    assert r.status_code == 200, r.text
+    pva = client.get(f"/api/projects/{pid}/plan-vs-actual", headers=auth).json()
+    assert Decimal(pva["estimate"]["net"]) > 0 and Decimal(pva["estimate"]["material_cost"]) > 0
+    assert Decimal(pva["actual"]["labor_hours"]) >= 7
+    row = next(m for m in pva["materials"] if m["name"] == line["name"] and m["unit"] == line["unit"])
+    assert Decimal(row["planned_qty"]) > 0 and Decimal(row["used_qty"]) >= 3 and not row["extra"]
+    assert next(m for m in pva["materials"] if m["name"] == "Taśma dodatkowa")["extra"] is True
+    assert any(w["name"] == "Ekipa A" for w in pva["workers"])
+    worker = make_user(client, auth, "monter-raport@example.com", "viewer")
+    assert client.get(f"/api/projects/{pid}/plan-vs-actual", headers=worker).status_code == 403

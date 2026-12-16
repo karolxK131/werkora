@@ -24,6 +24,22 @@ export const DEFAULT_SETTINGS: ProjectSettings = {
   symbolScale: 1,
 }
 
+/** Werkora: domyślne ustawienia nowych projektów ze wspólnych ustawień (/ustawienia/projektowanie, ta sama domena). */
+export const USER_DEFAULTS_KEY = 'werkora.plan.defaults'
+
+export function userDefaultSettings(): Partial<ProjectSettings> {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(USER_DEFAULTS_KEY)
+    const v = raw ? (JSON.parse(raw) as Record<string, unknown>) : {}
+    const out: Partial<ProjectSettings> = {}
+    for (const k of Object.keys(DEFAULT_SETTINGS) as (keyof ProjectSettings)[])
+      if (typeof v[k] === 'number' && Number.isFinite(v[k])) out[k] = v[k] as number
+    return out
+  } catch {
+    return {}
+  }
+}
+
 export const DEFAULT_NUMBERING: NumberingSettings = {
   scope: 'project',
   auto: true,
@@ -56,7 +72,7 @@ export function createProject(name = 'Nowy projekt'): Project {
     rooms: [],
     parameterSets: [],
     numbering: structuredClone(DEFAULT_NUMBERING),
-    settings: { ...DEFAULT_SETTINGS },
+    settings: { ...DEFAULT_SETTINGS, ...userDefaultSettings() },
     versions: [],
   }
 }

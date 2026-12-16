@@ -55,14 +55,15 @@ test('przesuwanie myszą z przyciąganiem, obrót klawiszem R, cofnij/ponów', a
   await page.keyboard.press('Escape') // wyjście z wstawiania
   await expect.poll(() => state(page, 's => s.tool')).toBe('select')
   const a = await pageToScreen(page, GRID * 60, GRID * 39.5)
-  const b = await pageToScreen(page, GRID * 70.2, GRID * 44.6)
+  // cel z dala od ścian rysunku (gniazdo przykleiłoby się do ściany działowej y ≈ 315 pt)
+  const b = await pageToScreen(page, GRID * 70.2, GRID * 41.6)
   await page.mouse.move(a.x, a.y)
   await page.mouse.down()
   await page.mouse.move(b.x, b.y, { steps: 8 })
   await page.mouse.up()
   let el = (await elements(page))[0]
   expect(el.x).toBeCloseTo(GRID * 70, 6)
-  expect(el.y).toBeCloseTo(GRID * 45, 6)
+  expect(el.y).toBeCloseTo(GRID * 42, 6)
   await page.keyboard.press('r')
   el = (await elements(page))[0]
   expect(el.rotation).toBe(90)

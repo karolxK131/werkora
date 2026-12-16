@@ -16,6 +16,8 @@ export interface TransientState {
   draft: { points: Point[]; cursor: Point | null } | null
   /** punkt przyciągnięcia do podświetlenia */
   snapPoint: Point | null
+  /** lico ściany, do którego przyklejono symbol (podświetlenie) */
+  snapWall: { a: Point; b: Point } | null
   /** odcinek kalibracji czekający na podanie długości */
   calibration: { p1: Point; p2: Point } | null
   placeRotation: number
@@ -29,6 +31,7 @@ export const useTransient = create<TransientState>()((set) => ({
   ghost: null,
   draft: null,
   snapPoint: null,
+  snapWall: null,
   calibration: null,
   placeRotation: 0,
   snap: DEFAULT_SNAP,

@@ -35,6 +35,10 @@ const graphite: MantineColorsTuple = [
 const werkora: MantineColorsTuple = [
   '#EFF6FF', '#DBEAFE', '#BFDBFE', '#93C5FD', '#60A5FA', '#3B82F6', '#2563EB', '#1D4ED8', '#1E40AF', '#1E3A8A',
 ]
+/** Tryb nocny: ten sam grafit co w Wycenach (wspólny wygląd modułów Werkora). */
+const dark: MantineColorsTuple = [
+  '#E5E7EB', '#D1D5DB', '#A1A1AA', '#71717A', '#52525B', '#3F3F46', '#2F2F35', '#232328', '#1B1B1F', '#121214',
+]
 /**
  * Pomarańcz ostrzeżeń: wyraźnie czerwieńszy od akcentu (#EA580C zamiast #FD7E14 z Mantine),
  * żeby „uwaga” nie myliła się z przyciskiem głównym.
@@ -66,7 +70,7 @@ export const TEXT_SHADE: Record<string, number> = {
 export const theme = createTheme({
   primaryColor: WERKORA ? 'werkora' : 'amber',
   primaryShade: WERKORA ? { light: 7, dark: 6 } : { light: 6, dark: 5 },
-  colors: { amber, graphite, orange, werkora },
+  colors: WERKORA ? { amber, graphite, orange, werkora, dark } : { amber, graphite, orange, werkora },
   black: PALETTE.ink,
   // Jasne wypełnienia (bursztyn, morski, pomarańcz) dostają ciemny tekst – patrz kontrast wyżej.
   autoContrast: true,

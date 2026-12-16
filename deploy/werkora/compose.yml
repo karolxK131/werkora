@@ -16,6 +16,8 @@ name: ${COMPOSE_PROJECT_NAME:-werkora}
 x-wyceny-env: &wyceny-env
   APP_ENV: ${APP_ENV:-production}
   MFA_ENFORCE: ${MFA_ENFORCE:-1}
+  # na razie bez weryfikacji dwuetapowej i kodów (decyzja Karola 2026-12-13); 0 = przywraca MFA
+  MFA_DISABLED: ${MFA_DISABLED:-1}
   SECRET_KEY: ${WYCENY_SECRET_KEY:?ustaw WYCENY_SECRET_KEY w .env}
   DATABASE_URL: postgresql+psycopg://wyceny_app:${WYCENY_APP_DB_PASSWORD:?}@wyceny-db:5432/wyceny
   CORS_ORIGINS: ${PUBLIC_URL:?ustaw PUBLIC_URL w .env}

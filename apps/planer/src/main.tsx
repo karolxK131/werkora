@@ -1,3 +1,4 @@
+import { wallCount } from './tools/walls'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './ui/App'
@@ -21,6 +22,8 @@ setEditorStore(store)
   const p = pageToView(currentView(s), page, { x, y })
   return { x: ws.left + p.x, y: ws.top + p.y }
 }
+
+;(window as unknown as { __planerWalls: typeof wallCount }).__planerWalls = wallCount
 
 startPwa()
 if (WERKORA) document.documentElement.classList.add('werkora')
