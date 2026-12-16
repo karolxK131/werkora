@@ -54,4 +54,35 @@ describe('wykrywanie ścian na obrazie', () => {
     expect(Math.hypot(top.b.x - top.a.x, top.b.y - top.a.y)).toBeGreaterThan(240)
     expect(Math.abs(Math.atan2(top.b.y - top.a.y, top.b.x - top.a.x) * 180 / Math.PI)).toBeCloseTo(2.9, 0)
   })
+
+  it('ściany wypełnione jednolitym szarym (bez konturu) są wykrywane', () => {
+    const w = 500
+    const h = 400
+    const g = new Uint8Array(w * h).fill(255)
+    for (let y = 60; y < 100; y++) for (let x = 60; x < 440; x++) g[y * w + x] = 140 // ściana 40 px, szara
+    for (let y = 60; y < 340; y++) for (let x = 60; x < 100; x++) g[y * w + x] = 140
+    const r = detectWallSegments(g, w, h, { minLen: 30 })
+    const ys = new Set(r.segments.filter((s) => Math.abs(s.a.y - s.b.y) < 2).map((s) => Math.round(s.a.y)))
+    expect(ys.has(60)).toBe(true)
+    expect(ys.has(100)).toBe(true)
+  })
+
+  it('pomija ramkę obrazu, ciemne tło za kartką i litery napisów', () => {
+    const w = 600
+    const h = 400
+    const g = new Uint8Array(w * h).fill(235)
+    const rect = (x0: number, y0: number, x1: number, y1: number, v = 20) => {
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) g[y * w + x] = v
+    }
+    rect(0, 0, w, 6) // ramka obrazu
+    rect(0, 0, 6, h)
+    rect(500, 0, 600, 400, 40) // blat za kartką (szeroki ciemny pas)
+    rect(100, 100, 400, 108) // prawdziwa ściana
+    for (let i = 0; i < 6; i++) rect(150 + i * 14, 200, 154 + i * 14, 224) // „litery”: pionowe kreski 4×24 px
+    const r = detectWallSegments(g, w, h, { minLen: 20 })
+    expect(r.segments.some((s) => Math.abs(s.a.y - 100) < 2 && Math.abs(s.b.y - 100) < 2)).toBe(true)
+    expect(r.segments.some((s) => s.a.x < 8 && s.b.x < 8)).toBe(false)
+    expect(r.segments.some((s) => s.a.x > 480 && s.b.x > 480)).toBe(false)
+    expect(r.segments.some((s) => s.a.y > 190 && s.a.y < 230)).toBe(false)
+  })
 })
