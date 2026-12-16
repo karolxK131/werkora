@@ -27,7 +27,7 @@ export function ReportsPanel() {
           <button onClick={() => setSending(true)} title="Dodaj materiały jako pozycje zlecenia w Wycenach" data-testid="btn-send-estimate-open">Do Wycen</button>
         )}
       </div>
-      {sending && <SendToEstimate planName={project.name} materials={r.materials} onClose={() => setSending(false)} />}
+      {sending && <SendToEstimate planName={project.name} planId={project.id} materials={r.materials} onClose={() => setSending(false)} />}
       <div className="pad-x muted">Punktów: <b data-testid="report-total">{r.totalPoints}</b></div>
       {r.warnings.map((w, i) => <p key={i} className="pad-x warn small">{w}</p>)}
       <h4>Kategorie</h4>

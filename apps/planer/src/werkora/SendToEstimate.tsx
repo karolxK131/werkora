@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { MaterialRow } from '../reports/summary'
-import { type EstimateJob, type ImportResult, filterJobs, isLocked, listJobs, sendMaterials } from './estimates'
+import { type EstimateJob, type ImportResult, type PlanLink, filterJobs, isLocked, listJobs, listPlanLinks, replaceWarning, sendMaterials } from './estimates'
+import { entryFor, readSync, updateEntry } from './serverPlans'
 
 /** Okno „Wyślij materiały do Wycen” (tylko w Werkorze). */
-export function SendToEstimate({ planName, materials, onClose }: { planName: string; materials: MaterialRow[]; onClose: () => void }) {
+export function SendToEstimate({ planName, planId, materials, onClose }: { planName: string; planId: string; materials: MaterialRow[]; onClose: () => void }) {
+  // identyfikator planu (taki sam jak uid planu zapisanego na serwerze firmy) – pamięta go, z którego planu jest sekcja
+  const [planUid] = useState(() => entryFor(planId, planName, readSync()).uid)
+  const [links, setLinks] = useState<PlanLink[]>([])
   const [jobs, setJobs] = useState<EstimateJob[] | null>(null)
   const [jobId, setJobId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -12,13 +16,17 @@ export function SendToEstimate({ planName, materials, onClose }: { planName: str
   const [done, setDone] = useState<ImportResult | null>(null)
   useEffect(() => {
     listJobs().then(setJobs, (e: Error) => setError(navigator.onLine ? e.message : 'Brak internetu – wysyłka do Wycen wymaga połączenia'))
-  }, [])
+    listPlanLinks(planUid).then(setLinks)
+  }, [planUid])
+  const link = links.find((l) => l.project_id === jobId) ?? null  // ten plan jest już w wybranym zleceniu
   const send = async () => {
     if (jobId === null) return
     setBusy(true)
     setError(null)
     try {
-      setDone(await sendMaterials(jobId, planName, materials))
+      setDone(await sendMaterials(jobId, planName, materials, undefined, undefined, planUid))
+      // plan pamięta zlecenie – kolejny zapis na serwerze przekaże powiązanie (plan ↔ zlecenie)
+      updateEntry(planId, { name: planName, uid: planUid, estimateProjectId: jobId })
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -31,7 +39,7 @@ export function SendToEstimate({ planName, materials, onClose }: { planName: str
         <div className="dialog-title">Wyślij materiały do Wycen</div>
         {done ? (
           <>
-            <p>Dodano sekcję „Projektowanie: {planName}”: {done.matched} z cenami z biblioteki, {done.manual} do wycenienia ręcznie
+            <p>{done.replaced ? `Zastąpiono sekcję „${done.section_name ?? `Projektowanie: ${planName}`}” (poprzednio ${done.replaced_items} poz.)` : `Dodano sekcję „Projektowanie: ${planName}”`}: {done.matched} z cenami z biblioteki, {done.manual} do wycenienia ręcznie
               {done.skipped ? `, ${done.skipped} pominięte (brak skali)` : ''}.</p>
             <div className="dialog-actions">
               <button onClick={onClose}>Zamknij</button>
@@ -40,7 +48,7 @@ export function SendToEstimate({ planName, materials, onClose }: { planName: str
           </>
         ) : (
           <>
-            <p className="small">Pozycji: {materials.length}. Materiał o tej samej nazwie co w bibliotece Wycen dostanie cenę, pozostałe trafią jako pozycje ręczne.</p>
+            <p className="small">Pozycji: {materials.length}. Materiał o tej samej nazwie co w bibliotece Wycen dostanie cenę, pozostałe trafią jako pozycje ręczne. Ponowne wysłanie tego planu do tego samego zlecenia zastąpi jego sekcję.</p>
             {jobs === null && !error && <p className="muted">Wczytywanie zleceń…</p>}
             {jobs && (
               <>
@@ -50,18 +58,23 @@ export function SendToEstimate({ planName, materials, onClose }: { planName: str
                   <option value="">Wybierz zlecenie…</option>
                   {filterJobs(jobs, query).map((j) => (
                     <option key={j.id} value={j.id} disabled={isLocked(j)}>
-                      {[j.number, j.name, j.client_name].filter(Boolean).join(' · ')}{isLocked(j) ? ' – zablokowane (użyj „Wróć do wyceny” w Wycenach)' : ''}
+                      {[j.number, j.name, j.client_name].filter(Boolean).join(' · ')}{isLocked(j) ? ' – zablokowane (użyj „Wróć do wyceny” w Wycenach)' : ''}{links.some((l) => l.project_id === j.id) ? ' – ten plan jest już w zleceniu' : ''}
                     </option>
                   ))}
                 </select>
                 {query && filterJobs(jobs, query).length === 0 && <p className="muted small">Brak zleceń pasujących do „{query}”.</p>}
               </>
             )}
+            {link && (
+              <p className="warn small" role="alert" data-testid="replace-warning">
+                {replaceWarning(link, [jobs?.find((j) => j.id === link.project_id)?.number, jobs?.find((j) => j.id === link.project_id)?.name].filter(Boolean).join(' '))}
+              </p>
+            )}
             {jobs?.length === 0 && <p className="muted small">Brak otwartych zleceń – załóż zlecenie w Wycenach.</p>}
             {error && <p className="warn small" role="alert">{error}</p>}
             <div className="dialog-actions">
               <button onClick={onClose}>Anuluj</button>
-              <button className="primary" disabled={jobId === null || busy} onClick={send} data-testid="btn-send-estimate">{busy ? 'Wysyłanie…' : 'Wyślij'}</button>
+              <button className="primary" disabled={jobId === null || busy} onClick={send} data-testid="btn-send-estimate">{busy ? 'Wysyłanie…' : link ? 'Zastąp sekcję' : 'Wyślij'}</button>
             </div>
           </>
         )}

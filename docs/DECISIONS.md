@@ -173,3 +173,21 @@ Karol: jedno źródło prawdy o czasie pracy przy zleceniu to zatwierdzone karty
   osobną informacją (`pending_hours`) i nie liczą się do kosztu.
 - Protokół PDF: godziny pracowników z zatwierdzonych kart za cały okres zlecenia (karty nie są filtrowane datami
   protokołu), bez stawek; brak kart – wyjaśnienie w sekcji „Czas pracy”.
+
+## D-W8 (2026-12-16) Ponowne „Do Wycen” zastępuje sekcję z tego planu
+
+Karol: ponowne wysłanie tego samego planu do tego samego zlecenia ma aktualizować, a nie dublować (B-05, R2 10, R2 4).
+
+- Sekcja zlecenia pamięta plan: `project_sections.source_plan_uid` (migracja `d2e3f4a5b6c7`) = uid projektu .planer
+  (ten sam, pod którym plan jest zapisany w „Plany firmy”). Projektowanie wysyła go jako `plan_uid` w
+  `POST /api/projects/{pid}/plan-import`.
+- Ponowna wysyłka tego samego planu do tego samego zlecenia: pozycje tej sekcji są zastępowane nowymi, nazwa
+  sekcji aktualizowana („Projektowanie: <plan>”); ręcznie dodane i inne sekcje zostają. Inny plan, inne zlecenie
+  albo brak `plan_uid` (stary klient) – nowa sekcja, jak dotąd. Zlecenie zablokowane (wysłana oferta) odrzuca
+  zapis (409) i sekcja zostaje bez zmian. Zastąpione zostają także ceny i składniki pozycji (nowe pozycje są bez
+  ręcznych zmian).
+- Planer przed wysłaniem pyta `GET /api/plan-links?plan_uid=…` i ostrzega: „Zastąpi sekcję X w zleceniu Y; ręczne
+  zmiany w tej sekcji zostaną utracone.” (przycisk „Zastąp sekcję”).
+- Powiązanie plan ↔ zlecenie: `plan_files.estimate_project_id` ustawia się przy wysyłce (plan już na serwerze) albo
+  przy następnym zapisie planu (Planer zapamiętuje zlecenie i przekazuje je w zapisie). W zleceniu Wycen sekcja
+  z planu ma znacznik „z planu”.

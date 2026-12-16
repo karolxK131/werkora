@@ -3,7 +3,14 @@
 import type { MaterialRow } from '../reports/summary'
 
 export type EstimateJob = { id: number; number: string; name: string; client_name: string | null; status: string }
-export type ImportResult = { project_id: number; section_id: number; matched: number; manual: number; skipped: number }
+export type ImportResult = {
+  project_id: number; section_id: number; matched: number; manual: number; skipped: number
+  /** true: sekcja z tego planu już była w zleceniu i jej pozycje zostały zastąpione (D-W8) */
+  replaced?: boolean; replaced_items?: number; section_name?: string
+}
+/** Sekcja zlecenia, która powstała z tego planu (GET /api/plan-links). */
+export type PlanLink = { project_id: number; project_number: string; project_name: string; status: string; locked: boolean;
+                         section_id: number; section_name: string; items: number }
 
 const CSRF_COOKIES = ['__Host-wyceny_csrf', 'wyceny_csrf']
 
@@ -17,10 +24,11 @@ export function csrfToken(cookie: string = document.cookie): string | null {
 }
 
 /** Treść żądania do Wycen: wszystkie materiały, ilość null = brak skali (Wyceny ją pominą i policzą). */
-export function importBody(planName: string, materials: MaterialRow[]) {
+export function importBody(planName: string, materials: MaterialRow[], planUid?: string) {
   return {
     plan_name: (planName || 'Plan').slice(0, 200),
     source: 'planer' as const,
+    ...(planUid ? { plan_uid: planUid } : {}),
     lines: materials.map((m) => ({
       group: m.group, name: m.name, unit: m.unit, note: m.note,
       quantity: m.qty === null ? null : String(m.qty),
@@ -48,12 +56,29 @@ export async function listJobs(fetchFn: typeof fetch = fetch): Promise<EstimateJ
   return (await r.json()) as EstimateJob[]
 }
 
+/** Sekcje zleceń powstałe z tego planu – do ostrzeżenia przed zastąpieniem. Błąd/brak sieci = brak ostrzeżenia
+ *  (serwer i tak zastąpi sekcję, więc ostrzegamy tylko, gdy wiemy). */
+export async function listPlanLinks(planUid: string, fetchFn: typeof fetch = fetch): Promise<PlanLink[]> {
+  try {
+    const r = await fetchFn(`/api/plan-links?plan_uid=${encodeURIComponent(planUid)}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+    return r.ok ? ((await r.json()) as PlanLink[]) : []
+  } catch {
+    return []
+  }
+}
+
+/** Tekst ostrzeżenia, gdy wysyłka zastąpi istniejącą sekcję zlecenia (D-W8). */
+export function replaceWarning(link: PlanLink, jobLabel?: string): string {
+  const job = jobLabel ?? [link.project_number, link.project_name].filter(Boolean).join(' ')
+  return `Zastąpi sekcję „${link.section_name}” w zleceniu ${job}; ręczne zmiany w tej sekcji zostaną utracone.`
+}
+
 export async function sendMaterials(jobId: number, planName: string, materials: MaterialRow[],
-                                    fetchFn: typeof fetch = fetch, cookie?: string): Promise<ImportResult> {
+                                    fetchFn: typeof fetch = fetch, cookie?: string, planUid?: string): Promise<ImportResult> {
   const r = await fetchFn(`/api/projects/${jobId}/plan-import`, {
     method: 'POST', credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrfToken(cookie) ?? '' },
-    body: JSON.stringify(importBody(planName, materials)),
+    body: JSON.stringify(importBody(planName, materials, planUid)),
   })
   if (!r.ok) throw new Error(await errorText(r))
   return (await r.json()) as ImportResult

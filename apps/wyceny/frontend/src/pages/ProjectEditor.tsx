@@ -620,6 +620,11 @@ function EstimateTab({ p, mut, canEdit }: { p: any; mut: Mut; canEdit: boolean }
                     <Text fw={700}>{s.name}</Text>
                   )}
                   <Badge variant="light">{s.items.length} poz.</Badge>
+                  {s.source_plan_uid && (
+                    <Badge variant="outline" color="green" title="Sekcja powstała z planu w Projektowaniu. Ponowne „Do Wycen” tego planu zastąpi jej pozycje (ręczne zmiany w tej sekcji zostaną utracone).">
+                      z planu
+                    </Badge>
+                  )}
                 </Group>
                 <Group gap="xs">
                   <Text size="sm" c="dimmed" className="hide-mobile">

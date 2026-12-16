@@ -572,6 +572,8 @@ class ProjectSection(TenantMixin, Base):
     sort: Mapped[int] = mapped_column(Integer, default=0)
     difficulty_level: Mapped[str | None] = mapped_column(String(50), nullable=True)
     conditions: Mapped[list] = mapped_column(JSONType, default=list)
+    # Werkora (D-W8): uid planu z Projektowania, z którego powstała sekcja („Do Wycen”); ponowna wysyłka go zastępuje
+    source_plan_uid: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True, index=True)
 
     project: Mapped[Project] = relationship(back_populates="sections")
     items: Mapped[list[EstimateItem]] = relationship(

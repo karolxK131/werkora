@@ -57,4 +57,13 @@ describe('Werkora: plany na serwerze', () => {
     const expired = vi.fn(async () => new Response('', { status: 401 }))
     expect(await uploadPlan(entry, bytes, 2, expired as unknown as typeof fetch, '')).toMatchObject({ kind: 'error', sessionExpired: true })
   })
+
+  it('zapis przekazuje powiązanie plan ↔ zlecenie (estimate_project_id), gdy jest znane', async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify({ revision: 1 }), { status: 200 }))
+    await uploadPlan({ ...entry, revision: 0, estimateProjectId: 42 }, bytes, 0, f as unknown as typeof fetch, 'wyceny_csrf=t')
+    expect(String((f.mock.calls[0] as unknown as [string])[0])).toContain('estimate_project_id=42')
+    f.mockClear()
+    await uploadPlan({ ...entry, revision: 0 }, bytes, 0, f as unknown as typeof fetch, 'wyceny_csrf=t')
+    expect(String((f.mock.calls[0] as unknown as [string])[0])).not.toContain('estimate_project_id')
+  })
 })

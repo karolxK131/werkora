@@ -8,7 +8,7 @@ import { csrfToken } from './estimates'
 
 export const SYNC_KEY = 'werkora.plans.v1'
 
-export type SyncEntry = { uid: string; revision: number; pending: boolean; name: string }
+export type SyncEntry = { uid: string; revision: number; pending: boolean; name: string; estimateProjectId?: number }
 export type SyncState = Record<string, SyncEntry>
 export type PlanMeta = { uid: string; name: string; revision: number; size: number; updated_at: string; updated_by: string | null }
 export type SaveOutcome =
@@ -94,6 +94,7 @@ async function detail(r: Response): Promise<string> {
 export async function uploadPlan(entry: SyncEntry, bytes: Uint8Array, baseRevision: number,
                                  fetchFn: typeof fetch = fetch, cookie?: string): Promise<SaveOutcome> {
   const q = new URLSearchParams({ name: entry.name.slice(0, 200) || 'Plan', base_revision: String(baseRevision) })
+  if (entry.estimateProjectId) q.set('estimate_project_id', String(entry.estimateProjectId)) // powiązanie plan ↔ zlecenie (R2 4)
   let r: Response
   try {
     r = await fetchFn(`/api/platform/plans/${entry.uid}?${q}`, {

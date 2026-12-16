@@ -135,3 +135,27 @@ def test_viewer_role_reads_but_cannot_save(client, projects_firm):
     assert client.get(f"/api/platform/plans/{uid}", headers=v).content == PLAN
     assert put(client, v, uid, make_plan(b"x"), 1).status_code == 403
     assert client.delete(f"/api/platform/plans/{uid}", headers=v).status_code == 403
+
+
+from tests.test_werkora_plan import _body, _project  # noqa: E402
+
+
+def test_plan_import_links_server_plan_to_job(client, projects_firm):
+    """R2 4: plan zapisany na serwerze dostaje estimate_project_id zlecenia, do którego trafił „Do Wycen”."""
+    import uuid
+
+    auth = projects_firm["owner"]
+    uid = str(uuid.uuid4())
+    h = {**auth, "Content-Type": "application/x-planer"}
+    r = client.put(f"/api/platform/plans/{uid}", headers=h, params={"name": "Plan D-W8", "base_revision": 0},
+                   content=make_plan(b"plan-dw8"))
+    assert r.status_code == 200, r.text
+    assert client.get("/api/platform/plans", headers=auth).json()
+    pid = _project(client, auth)
+    assert client.post(f"/api/projects/{pid}/plan-import", headers=auth, json=_body(uid)).status_code == 200
+    meta = next(x for x in client.get("/api/platform/plans", headers=auth).json() if x["uid"] == uid)
+    assert meta["estimate_project_id"] == pid
+    # plan_uid nie jest UUID-em – 422; nieistniejący plan na serwerze (tylko lokalny) – bez błędu
+    assert client.post(f"/api/projects/{pid}/plan-import", headers=auth,
+                       json={**_body(uid), "plan_uid": "nie-uuid"}).status_code == 422
+    assert client.get("/api/plan-links", params={"plan_uid": str(uuid.uuid4())}, headers=auth).json() == []
