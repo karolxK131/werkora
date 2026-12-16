@@ -16,12 +16,24 @@ const entry = { uid: '11111111-2222-4333-8444-555555555555', revision: 2, pendin
 describe('Werkora: plany na serwerze', () => {
   it('pamięta uid i rewizję projektu, uszkodzony stan = pusty', () => {
     const s = memStorage()
-    const a = updateEntry('p_1', { name: 'Dom' }, s)
+    const a = updateEntry('p_1', { name: 'Dom' }, s, null)
     expect(a.revision).toBe(0)
-    expect(updateEntry('p_1', { name: 'Dom', revision: 3 }, s)).toEqual({ ...a, revision: 3 })
-    expect(readSync(s).p_1?.uid).toBe(a.uid)
+    expect(updateEntry('p_1', { name: 'Dom', revision: 3 }, s, null)).toEqual({ ...a, revision: 3 })
+    expect(readSync(s, null).p_1?.uid).toBe(a.uid)
     s.setItem(SYNC_KEY, '{zepsute')
-    expect(readSync(s)).toEqual({})
+    expect(readSync(s, null)).toEqual({})
+  })
+
+  it('rewizja bazowa jest per karta: zapis w innej karcie nie podbija rewizji tej', () => {
+    const shared = memStorage()
+    const tab1 = memStorage()
+    const tab2 = memStorage()
+    updateEntry('p_1', { name: 'Dom', revision: 1 }, shared, tab1)
+    // druga karta otwiera ten sam plan i zapisuje rewizję 2
+    updateEntry('p_1', { name: 'Dom', revision: 2 }, shared, tab2)
+    expect(readSync(shared, tab2).p_1?.revision).toBe(2)
+    // pierwsza karta nadal startuje od swojej rewizji 1 – serwer zgłosi konflikt
+    expect(readSync(shared, tab1).p_1?.revision).toBe(1)
   })
 
   it('zapis: rewizja w zapytaniu i CSRF, wynik zapisany', async () => {

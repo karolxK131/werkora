@@ -4,8 +4,7 @@ import { currentPageData, currentView, getEditorStore, useEditor } from '../stor
 import { setCursor } from './cursor'
 import { getTool, type ToolEvent } from '../tools/registry'
 import { SYMBOL_DRAG_TYPE } from './LibraryPanel'
-import { placeSymbolAt } from '../tools/place'
-import { snap } from '../tools/snapping'
+import { placeSymbolAt, placement } from '../tools/place'
 import { grabsAt, hitTest } from '../tools/select'
 import { pointerKind, setPointerKind } from '../tools/pointer'
 import { useContextMenu } from './ContextMenu'
@@ -294,9 +293,13 @@ export function InteractionLayer({ children }: { children?: React.ReactNode }) {
         e.stopPropagation()
         const te = toEvent(e as unknown as React.PointerEvent)
         if (!te) return
-        const r = snap(te.page, te.view.zoom, getEditorStore().getState().currentPage!, e.altKey)
-        const id = placeSymbolAt(symbolId, r.p.x, r.p.y)
-        if (id) getEditorStore().getState().select([id])
+        // to samo przyciąganie co przy kliknięciu: symbole ścienne do ściany (z obrotem), pozostałe do punktów/siatki; Alt wyłącza
+        const pl = placement({ ...te, alt: e.altKey }, symbolId)
+        const id = placeSymbolAt(symbolId, pl.x, pl.y, pl.rotation)
+        if (id) {
+          getEditorStore().getState().select([id])
+          if (pl.wall) getEditorStore().getState().setStatus(`Przyklejono do ściany (obrót ${pl.rotation}°). Alt – wstawienie bez przyklejania.`)
+        }
       }}
     >
       {children}

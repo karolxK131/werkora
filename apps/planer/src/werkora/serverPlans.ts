@@ -17,13 +17,43 @@ export type SaveOutcome =
   | { kind: 'offline' }
   | { kind: 'error'; message: string }
 
-export function readSync(storage: Storage = localStorage): SyncState {
+/** Rewizja bazowa jest per karta (sessionStorage): druga karta tej samej przeglądarki, która zapisze plan,
+ *  nie może podbić rewizji pierwszej – inaczej jej zapis nadpisałby cudze zmiany bez ostrzeżenia. */
+const REV_PREFIX = 'werkora.plans.rev.'
+
+function tabStorage(): Storage | null {
   try {
-    const v = JSON.parse(storage.getItem(SYNC_KEY) ?? '{}') as SyncState
-    return v && typeof v === 'object' ? v : {}
+    return typeof sessionStorage === 'undefined' ? null : sessionStorage
+  } catch {
+    return null
+  }
+}
+
+function tabRevision(projectId: string, uid: string, tab: Storage | null): number | null {
+  try {
+    const raw = tab?.getItem(REV_PREFIX + projectId)
+    if (!raw) return null
+    const v = JSON.parse(raw) as { uid?: string; revision?: number }
+    return v.uid === uid && typeof v.revision === 'number' ? v.revision : null
+  } catch {
+    return null
+  }
+}
+
+export function readSync(storage: Storage = localStorage, tab: Storage | null = tabStorage()): SyncState {
+  let v: SyncState = {}
+  try {
+    const p = JSON.parse(storage.getItem(SYNC_KEY) ?? '{}') as SyncState
+    if (p && typeof p === 'object') v = p
   } catch {
     return {}
   }
+  const out: SyncState = {}
+  for (const [id, e] of Object.entries(v)) {
+    const r = tabRevision(id, e.uid, tab)
+    out[id] = r === null ? e : { ...e, revision: r }
+  }
+  return out
 }
 
 export function writeSync(state: SyncState, storage: Storage = localStorage) {
@@ -34,11 +64,17 @@ export function entryFor(projectId: string, name: string, state: SyncState = rea
   return state[projectId] ?? { uid: crypto.randomUUID(), revision: 0, pending: false, name }
 }
 
-export function updateEntry(projectId: string, patch: Partial<SyncEntry> & { name: string }, storage: Storage = localStorage): SyncEntry {
-  const state = readSync(storage)
+export function updateEntry(projectId: string, patch: Partial<SyncEntry> & { name: string }, storage: Storage = localStorage,
+                            tab: Storage | null = tabStorage()): SyncEntry {
+  const state = readSync(storage, tab)
   const next = { ...entryFor(projectId, patch.name, state), ...patch }
   state[projectId] = next
   writeSync(state, storage)
+  try {
+    tab?.setItem(REV_PREFIX + projectId, JSON.stringify({ uid: next.uid, revision: next.revision }))
+  } catch {
+    /* brak sessionStorage – zostaje rewizja ze wspólnego stanu */
+  }
   return next
 }
 
