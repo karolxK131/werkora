@@ -11,7 +11,9 @@ z tym samym cookie (połączenie serwer–serwer). Platforma jest jedynym źród
   zakładane – bez hasła (logowanie tylko przez Werkora); rola jest aktualizowana przy każdym sprawdzeniu.
 
 Zapisy wymagają nagłówka ``X-CSRF-Token`` równego cookie ``wyceny_csrf`` (double-submit, jak na platformie).
-Wynik sprawdzenia jest pamiętany ``CACHE_SECONDS`` sekund (odebranie dostępu działa najpóźniej po tym czasie).
+Wynik sprawdzenia jest pamiętany ``CACHE_SECONDS`` sekund, ale tylko dla odczytów – każdy zapis (POST/PUT/PATCH/DELETE)
+sprawdza sesję i role na platformie od nowa (odebranie dostępu działa natychmiast przy zapisie, najpóźniej po tym
+czasie przy odczycie).
 """
 
 from __future__ import annotations
@@ -39,7 +41,7 @@ from .models import User, UserSession
 
 SESSION_COOKIES = ("__Host-wyceny_session", "wyceny_session")
 CSRF_COOKIES = ("__Host-wyceny_csrf", "wyceny_csrf")
-CACHE_SECONDS = 30
+CACHE_SECONDS = 5  # odebranie dostępu (rola, moduł) działa najpóźniej po tylu sekundach przy odczytach
 TIMEOUT_SECONDS = 8
 RETRIES = 2  # chwilowy błąd platformy (timeout, 5xx) – ponawiamy, zanim zwrócimy 503
 # Rola na platformie → rola w Czasie pracy. Właściciel firmy = szef (OWNER).
@@ -135,7 +137,8 @@ def resolve(request: Request) -> PlatformIdentity:
     now = time.monotonic()
     with _lock:
         hit = _cache.get(key)
-    if hit and now - hit[0] < CACHE_SECONDS:
+    # zapisy zawsze sprawdzają platformę na świeżo (1.4: odebrany dostęp nie może jeszcze pisać)
+    if hit and now - hit[0] < CACHE_SECONDS and request.method in ("GET", "HEAD", "OPTIONS"):
         result = hit[1]
     else:
         code, body = fetch_me(*c)
