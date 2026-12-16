@@ -7,10 +7,10 @@ import { api, fmtMoney, fmtNum, notifyError } from '../../api'
 
 /** Realizacja: wycena zestawiona z rzeczywistymi kosztami z raportów z budowy (materiał, godziny pracy). */
 
-function Compare({ label, plan, actual, cur, unit }: { label: string; plan: string; actual: string; cur?: string; unit?: string }) {
+function Compare({ label, plan, actual, cur, unit, note }: { label: string; plan: string; actual: string; cur?: string; unit?: string; note?: string | null }) {
   const p = Number(plan)
   const a = Number(actual)
-  const pct = p > 0 ? Math.round((a / p) * 100) : null
+  const pct = p > 0 && !note ? Math.round((a / p) * 100) : null  // z komunikatem zamiast liczby nie liczymy procentu
   const over = pct !== null && pct > 100
   const show = (v: string) => (unit ? `${fmtNum(v)} ${unit}` : fmtMoney(v, cur))
   return (
@@ -21,11 +21,16 @@ function Compare({ label, plan, actual, cur, unit }: { label: string; plan: stri
       <Group justify="space-between" mt={6} align="flex-end">
         <div>
           <Text size="xl" fw={700} c={over ? 'red' : undefined}>
-            {show(actual)}
+            {note ? '—' : show(actual)}
           </Text>
           <Text size="xs" c="dimmed">
             wycena: {show(plan)}
           </Text>
+          {note && (
+            <Text size="xs" c="orange" mt={4}>
+              {note}
+            </Text>
+          )}
         </div>
         {pct !== null && (
           <Badge color={over ? 'red' : 'green'} variant="light">
@@ -61,6 +66,7 @@ export function ExecutionTab({ p, canEdit }: { p: any; canEdit: boolean }) {
   const cur = data.currency
   const e = data.estimate
   const a = data.actual
+  const noCards = Number(a.labor_hours) === 0 ? (a.labor_message as string | null) : null  // brak zatwierdzonych kart
   return (
     <Stack>
       {p.status !== 'in_execution' && p.status !== 'completed' && (
@@ -82,12 +88,18 @@ export function ExecutionTab({ p, canEdit }: { p: any; canEdit: boolean }) {
       <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }}>
         <Compare label="Koszt razem" plan={String(Number(e.material_cost) + Number(e.labor_cost))} actual={a.cost_total} cur={cur} />
         <Compare label="Materiał" plan={e.material_cost} actual={a.material_cost} cur={cur} />
-        <Compare label="Robocizna" plan={e.labor_cost} actual={a.labor_cost} cur={cur} />
-        <Compare label="Godziny pracy" plan={e.labor_hours} actual={a.labor_hours} unit="h" />
+        <Compare label="Robocizna (karty czasu)" plan={e.labor_cost} actual={a.labor_cost} cur={cur} note={noCards ?? a.labor_message} />
+        <Compare label="Godziny pracy (karty czasu)" plan={e.labor_hours} actual={a.labor_hours} unit="h" note={noCards} />
       </SimpleGrid>
+      {(Number(a.pending_hours) > 0 || Number(a.reported_hours) > 0) && (
+        <Text size="xs" c="dimmed">
+          {Number(a.pending_hours) > 0 && <>Karty wysłane, jeszcze niezatwierdzone: {fmtNum(a.pending_hours)} h (nie liczą się do kosztu). </>}
+          {Number(a.reported_hours) > 0 && <>Zgłoszone w raportach z budowy: {fmtNum(a.reported_hours)} h (informacyjnie).</>}
+        </Text>
+      )}
       <Text size="xs" c="dimmed">
         Wycena netto dla klienta: {fmtMoney(e.net, cur)}. Porównanie obejmuje koszt materiału i robocizny z kosztorysu (bez narzutów
-        {Number(e.other_cost) > 0 ? `, sprzętu i kosztów dodatkowych ${fmtMoney(e.other_cost, cur)}` : ''}) i koszty z {data.reports} raportów z budowy.{' '}
+        {Number(e.other_cost) > 0 ? `, sprzętu i kosztów dodatkowych ${fmtMoney(e.other_cost, cur)}` : ''}) i materiał z {data.reports} raportów z budowy. Godziny i koszt pracy pochodzą z zatwierdzonych kart Czasu pracy (stawki pracowników, koszt z zamkniętych miesięcy).{' '}
         <Text span c="blue" className="clickable" onClick={() => nav(`/projekty?widok=raporty`)}>
           Raporty z budowy
         </Text>
@@ -140,15 +152,15 @@ export function ExecutionTab({ p, canEdit }: { p: any; canEdit: boolean }) {
       {data.workers.length > 0 && (
         <Card withBorder>
           <Text fw={600} mb="xs">
-            Godziny pracowników
+            Godziny pracowników (karty czasu)
           </Text>
           <Table>
             <Table.Tbody>
               {data.workers.map((w: any) => (
                 <Table.Tr key={w.name}>
                   <Table.Td>{w.name}</Table.Td>
-                  <Table.Td className="num">{fmtNum(w.hours)} h</Table.Td>
-                  <Table.Td className="num">{fmtMoney(w.cost, cur)}</Table.Td>
+                  <Table.Td className="num">{fmtNum(w.approved_hours)} h zatwierdzone</Table.Td>
+                  <Table.Td className="num">{Number(w.pending_hours) > 0 ? `${fmtNum(w.pending_hours)} h do zatwierdzenia` : ''}</Table.Td>
                 </Table.Tr>
               ))}
             </Table.Tbody>

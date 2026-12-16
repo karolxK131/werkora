@@ -1,6 +1,6 @@
 """Protokół wykonanych prac dla klienta (PDF do podpisu) z raportów z budowy.
 
-Zawiera tylko ilości materiałów i godziny pracy – bez cen zakupu i stawek. Kwotę do zapłaty (opcjonalnie)
+Zawiera tylko ilości materiałów i godziny pracy (z zatwierdzonych kart Czasu pracy) – bez cen zakupu i stawek. Kwotę do zapłaty (opcjonalnie)
 wpisuje szef przy tworzeniu protokołu. Na końcu miejsca na podpisy wykonawcy i klienta.
 """
 
@@ -27,7 +27,8 @@ def _d(v: date) -> str:
 def build_site_protocol_pdf(*, company: dict, logo: bytes | None, project: dict, title: str,
                             period: tuple[date, date], materials: list[dict], labor: list[dict],
                             total_hours: Decimal, diary: list[dict], amount_net: Decimal | None, notes: str,
-                            issued: date) -> bytes:
+                            issued: date, labor_note: str | None = None,
+                            reported_hours: Decimal | None = None) -> bytes:
     color = colors.HexColor(company.get("offer_color") or "#1f4e79")
     base = ParagraphStyle("b", fontName="DejaVu", fontSize=9, leading=12)
     small = ParagraphStyle("s", parent=base, fontSize=7.5, leading=9.5, textColor=colors.HexColor("#555555"))
@@ -106,6 +107,12 @@ def build_site_protocol_pdf(*, company: dict, logo: bytes | None, project: dict,
         t = Table(rows, colWidths=widths, repeatRows=1)
         t.setStyle(TableStyle(grid + [("FONT", (-1, -1), (-1, -1), "DejaVu-Bold", 8.5)]))
         story.append(t)
+
+    if not labor and labor_note:  # brak zatwierdzonych kart Czasu pracy – wyjaśnienie zamiast pustej sekcji
+        story += [_p("Czas pracy", h2), _p(labor_note, base)]
+    if reported_hours:
+        story.append(_p(f"Godziny zgłoszone w raportach z budowy: {fmt(reported_hours, 'pl', 2)} h "
+                        "(informacyjnie; podstawą rozliczenia czasu pracy są zatwierdzone karty czasu pracy).", small))
 
     if diary:
         story.append(_p("Uwagi z budowy", h2))

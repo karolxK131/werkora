@@ -127,7 +127,24 @@ function CostPanel({ cost, onProtocol }: { cost: any; onProtocol: () => void }) 
       </UnstyledButton>
       <Stack gap={6} mt="md">
         {row('Materiał', fmtMoney(cost.material_cost, cost.currency))}
-        {row(`Robocizna (${fmtNum(cost.labor_hours)} h)`, fmtMoney(cost.labor_cost, cost.currency))}
+        {cost.labor_message && Number(cost.labor_hours) === 0
+          ? row('Robocizna (karty czasu)', 'brak danych')
+          : row(`Robocizna (${fmtNum(cost.labor_hours)} h z kart czasu)`, fmtMoney(cost.labor_cost, cost.currency))}
+        {cost.labor_message && (
+          <Text size="xs" c="orange">
+            {cost.labor_message}
+          </Text>
+        )}
+        {Number(cost.pending_hours) > 0 && (
+          <Text size="xs" c="dimmed">
+            Karty wysłane, jeszcze niezatwierdzone: {fmtNum(cost.pending_hours)} h (nie wchodzą do kosztu)
+          </Text>
+        )}
+        {Number(cost.reported_hours) > 0 && (
+          <Text size="xs" c="dimmed">
+            Zgłoszone w raportach: {fmtNum(cost.reported_hours)} h (informacyjnie)
+          </Text>
+        )}
         <Divider />
         {row('Razem koszt', fmtMoney(cost.total_cost, cost.currency), true)}
         {est > 0 && row('Wycena netto', fmtMoney(cost.estimate_net, cost.currency))}
@@ -287,7 +304,7 @@ export default function SiteReports() {
                       )}
                       <Group justify="space-between">
                         <Text size="xs" c="dimmed">
-                          Materiał {fmtMoney(r.material_cost)} · robocizna {fmtMoney(r.labor_cost)}
+                          Materiał {fmtMoney(r.material_cost)} · zgłoszone godziny {fmtNum(r.labor_hours)} h (koszt pracy liczony z kart czasu)
                         </Text>
                         {canEdit && (
                           <Button size="xs" variant="subtle" color="red" leftSection={<IconTrash size={14} />} onClick={() => remove(r)}>

@@ -156,3 +156,20 @@ Karol: monter na budowie ma w Wycenach tylko wysłać raport z budowy i zobaczy�
 - Poprawka 1.2 dla „Pracownika”: `/api/offers` i `/api/dashboard` nie zwracają już kwot (net, gross, wartość
   ofert i zaakceptowanych, wartość miesięczna, cena projektów w „ostatnich”); pozostaje to, co rola widzi dziś w
   obrębie projektu (ilości i ceny sprzedaży pozycji, U-4). Panel Pracownika pokazuje liczniki i statusy.
+
+## D-W7 (2026-12-16) Godziny i koszt pracy zlecenia z kart Czasu pracy
+
+Karol: jedno źródło prawdy o czasie pracy przy zleceniu to zatwierdzone karty Czasu pracy (R2 1, R2 2).
+
+- Realizacja (plan-vs-actual), koszt zlecenia (site-costs, summary) i protokół PDF biorą godziny i koszt pracy z
+  Czasu pracy (`werkora_time.job_labor`, widoki `czas.werkora_job_hours` i `werkora_job_labor_cost`, D-W5), liczone
+  stawkami pracowników z Czasu. Koszt jest w PLN i tylko z zamkniętych miesięcy; gdy są zatwierdzone godziny, a
+  miesiąc nie jest zamknięty – godziny widać, a przy koszcie komunikat „Koszt pracy pojawi się po zamknięciu miesiąca”.
+  Dla zlecenia w innej walucie niż PLN koszt z Czasu nie jest dodawany do kosztu zlecenia (komunikat).
+- Raporty z budowy dają materiał i opis prac. Godziny z raportów to tylko informacja „zgłoszone w raportach”
+  (`reported_hours`); stawka rodzaju pracy zapisana przy raporcie nie wchodzi do kosztu zlecenia.
+- Brak zatwierdzonych kart albo Czas pracy niedostępny (`available=false`): komunikat „Brak zatwierdzonych kart
+  czasu pracy dla tego zlecenia” zamiast 0 bez wyjaśnienia. Godziny z kart wysłanych, ale niezatwierdzonych, są
+  osobną informacją (`pending_hours`) i nie liczą się do kosztu.
+- Protokół PDF: godziny pracowników z zatwierdzonych kart za cały okres zlecenia (karty nie są filtrowane datami
+  protokołu), bez stawek; brak kart – wyjaśnienie w sekcji „Czas pracy”.

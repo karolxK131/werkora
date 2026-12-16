@@ -130,3 +130,32 @@ describe('Werkora: dostęp do modułów (ustawienia)', () => {
     document.cookie = 'wyceny_csrf=; Max-Age=0; path=/'
   })
 })
+
+describe('Realizacja: godziny z kart Czasu pracy (D-W7)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const base = {
+    project_id: 1, status: 'in_execution', currency: 'PLN', reports: 2, materials: [], workers: [], reported_workers: [],
+    estimate: { net: '1000.00', material_cost: '300.00', labor_cost: '200.00', other_cost: '0', cost_total: '500', labor_hours: '10' },
+  }
+  const mount = async (actual: Record<string, unknown>, workers: unknown[] = []) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...base, workers, actual }), { status: 200, headers: { 'Content-Type': 'application/json' } })))
+    const { ExecutionTab } = await import('./pages/project/ExecutionTab')
+    renderApp(<ExecutionTab p={{ id: 1, status: 'in_execution' }} canEdit />)
+  }
+
+  it('bez zatwierdzonych kart pokazuje komunikat zamiast zera', async () => {
+    await mount({ material_cost: '50.00', labor_cost: '0.00', cost_total: '50.00', labor_hours: '0.00', pending_hours: '5.00', reported_hours: '14.00', labor_message: 'Brak zatwierdzonych kart czasu pracy dla tego zlecenia' })
+    expect((await screen.findAllByText('Brak zatwierdzonych kart czasu pracy dla tego zlecenia')).length).toBeGreaterThan(0)
+    expect(screen.getByText(/Karty wysłane, jeszcze niezatwierdzone: 5/)).toBeTruthy()
+    expect(screen.getByText(/Zgłoszone w raportach z budowy: 14/)).toBeTruthy()
+  })
+
+  it('z kartami pokazuje godziny i koszt z Czasu pracy oraz godziny pracowników', async () => {
+    await mount({ material_cost: '50.00', labor_cost: '2111.00', cost_total: '2161.00', labor_hours: '54.00', pending_hours: '0.00', reported_hours: '14.00', labor_message: null },
+      [{ name: 'Adam', approved_hours: '40.00', pending_hours: '5.00' }])
+    expect(await screen.findByText('Godziny pracy (karty czasu)')).toBeTruthy()
+    expect(screen.queryByText('Brak zatwierdzonych kart czasu pracy dla tego zlecenia')).toBeNull()
+    expect(screen.getByText('Adam')).toBeTruthy()
+    expect(screen.getByText(/5[,.]00 h do zatwierdzenia|5 h do zatwierdzenia/)).toBeTruthy()
+  })
+})

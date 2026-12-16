@@ -9,8 +9,12 @@ Uprawnienia:
   (właściciel, administrator, kosztorysant); usuwanie raportu – rola z prawem edycji.
 
 Koszt materiału = cena zakupu wybrana jak w wycenie (preferowany dostawca projektu, inaczej najniższa);
-koszt pracy = godziny × stawka rodzaju pracy na rynku projektu. Obie wartości są kopiowane do raportu
-w chwili wysłania – późniejsza zmiana cennika nie zmienia rozliczenia.
+kopiowany do raportu w chwili wysłania – późniejsza zmiana cennika nie zmienia rozliczenia.
+
+Godziny i koszt pracy zlecenia (Realizacja, koszt zlecenia, protokół) pochodzą z zatwierdzonych kart Czasu
+pracy, liczone stawkami pracowników z Czasu (D-W7, werkora_time.job_labor). Godziny z raportów to tylko
+informacja „zgłoszone w raportach”; stawka rodzaju pracy zapisana przy raporcie (labor_cost raportu) jest
+szacunkiem i NIE wchodzi do kosztu zlecenia.
 """
 
 from __future__ import annotations
@@ -46,6 +50,7 @@ from ..services.catalog import choose_price, labor_rate
 from ..tenancy import current_tenant
 from ..util import get_or_404, to_dict
 from .settings import company
+from .werkora_time import COST_AFTER_CLOSE, job_labor
 
 router = APIRouter(prefix="/api", tags=["raporty z budowy"])
 
@@ -270,15 +275,30 @@ def list_reports(project_id: int | None = None, limit: int = Query(default=50, g
     return {"items": [_full(r) for r in rows], "total": db.scalar(count) or 0, "limit": limit, "offset": offset}
 
 
-def _project_cost(p: Project, reports: list[SiteReport]) -> dict:
+def _labor_fields(p: Project, reports: list[SiteReport], t: dict) -> dict:
+    """Praca zlecenia z kart Czasu (t = job_labor) obok godzin zgłoszonych w raportach (tylko informacja)."""
+    in_pln = p.currency == "PLN"  # koszt z Czasu pracy jest w PLN – nie mieszamy walut
+    note = t.get("message") or (COST_AFTER_CLOSE if t["cost_pending"] else None)
+    if t["available"] and not in_pln and Decimal(t["labor_cost"]) > 0:
+        note = "Koszt pracy z Czasu pracy jest w PLN – nie dodano go do kosztu zlecenia w innej walucie"
+    return {
+        "labor_source": "time", "time_available": t["available"],
+        "labor_hours": t["approved_hours"], "pending_hours": t["pending_hours"],
+        "labor_cost": t["labor_cost"] if in_pln else "0.00", "labor_cost_pending": t["cost_pending"],
+        "labor_cost_pln": t["labor_cost"], "labor_message": note,
+        "reported_hours": str(sum((r.labor_hours for r in reports), Decimal("0"))),
+    }
+
+
+def _project_cost(p: Project, reports: list[SiteReport], t: dict) -> dict:
     mat = sum((r.material_cost for r in reports), Decimal("0"))
-    lab = sum((r.labor_cost for r in reports), Decimal("0"))
+    lf = _labor_fields(p, reports, t)
+    lab = Decimal(lf["labor_cost"])
     return {
         "project_id": p.id, "project_number": p.number, "project_name": p.name, "status": p.status,
         "project_in_trash": p.deleted_at is not None,
         "client_name": p.client.name if p.client else "", "currency": p.currency,
-        "reports": len(reports), "material_cost": str(mat), "labor_cost": str(lab), "total_cost": str(mat + lab),
-        "labor_hours": str(sum((r.labor_hours for r in reports), Decimal("0"))),
+        "reports": len(reports), "material_cost": str(mat), "total_cost": str(mat + lab), **lf,
         "estimate_net": str(p.total_net), "estimate_cost": str(p.total_cost),
         "last_report": max((r.report_date for r in reports), default=None),
     }
@@ -294,7 +314,8 @@ def cost_summary(_: User = Depends(costs), db: Session = Depends(get_db)):
         return []
     projects = db.scalars(select(Project).options(selectinload(Project.client))
                           .where(Project.id.in_(by_project))).all()
-    out = [_project_cost(p, by_project[p.id]) for p in projects]
+    labor = job_labor(db, current_tenant(db), [p.id for p in projects])
+    out = [_project_cost(p, by_project[p.id], labor[p.id]) for p in projects]
     return sorted(out, key=lambda x: x["last_report"], reverse=True)
 
 
@@ -302,7 +323,7 @@ def cost_summary(_: User = Depends(costs), db: Session = Depends(get_db)):
 def project_site_costs(pid: int, _: User = Depends(costs), db: Session = Depends(get_db)):
     p = get_or_404(db, Project, pid, "Nie znaleziono projektu")
     reports = db.scalars(select(SiteReport).where(SiteReport.project_id == p.id)).all()
-    return _project_cost(p, list(reports))
+    return _project_cost(p, list(reports), job_labor(db, current_tenant(db), [p.id])[p.id])
 
 
 @router.delete("/site-reports/{rid}")
@@ -356,10 +377,15 @@ def site_protocol(pid: int, body: ProtocolIn, user: User = Depends(costs), db: S
     for r in reports:
         for m in r.materials:
             mats[(m.name, m.unit)] += m.quantity
+    # godziny pracy z zatwierdzonych kart Czasu pracy (D-W7) – cały okres zlecenia (karty nie mają raportowej daty
+    # w tym zestawieniu); godziny z raportów tylko jako informacja
+    t = job_labor(db, current_tenant(db), [p.id])[p.id]
     work: dict[tuple[str, str], Decimal] = defaultdict(Decimal)
-    for r in reports:
-        for x in r.labor:
-            work[(x.worker_name if body.show_workers else "", x.trade_name)] += x.hours
+    for e in t["employees"]:
+        h = Decimal(e["approved_hours"])
+        if h > 0:
+            work[(e["name"] if body.show_workers else "", "")] += h
+    reported = sum((r.labor_hours for r in reports), Decimal("0"))
     c = company(db)
     days = sorted({r.report_date for r in reports})
     pdf = build_site_protocol_pdf(
@@ -370,6 +396,7 @@ def site_protocol(pid: int, body: ProtocolIn, user: User = Depends(costs), db: S
         materials=[{"name": k[0], "unit": k[1], "quantity": v} for k, v in sorted(mats.items())],
         labor=[{"worker": k[0], "trade": k[1], "hours": v} for k, v in sorted(work.items())],
         total_hours=sum(work.values(), Decimal("0")),
+        labor_note=None if work else t["message"], reported_hours=reported,
         diary=[{"date": r.report_date, "note": r.note} for r in reports if r.note],
         amount_net=body.amount_net, notes=body.notes.strip(),
         issued=datetime.now(timezone.utc).date(),
@@ -416,10 +443,9 @@ def plan_vs_actual(pid: int, _: User = Depends(costs), db: Session = Depends(get
             row["qty"] += m.quantity
             row["cost"] += m.quantity * m.unit_cost
             row["missing"] |= m.price_missing
-        for x in r.labor:
-            w = workers.setdefault(x.worker_name, {"hours": Decimal("0"), "cost": Decimal("0")})
+        for x in r.labor:  # tylko informacja „zgłoszone w raportach” – koszt pracy idzie z kart Czasu (D-W7)
+            w = workers.setdefault(x.worker_name, {"hours": Decimal("0")})
             w["hours"] += x.hours
-            w["cost"] += x.hours * x.hourly_rate
 
     materials = []
     # najpierw materiał zużyty na budowie (to, co szef sprawdza), potem reszta z wyceny
@@ -435,15 +461,22 @@ def plan_vs_actual(pid: int, _: User = Depends(costs), db: Session = Depends(get
         })
     c = calc["costs"]
     act_mat = sum((r.material_cost for r in reports), Decimal("0"))
-    act_lab = sum((r.labor_cost for r in reports), Decimal("0"))
+    t = job_labor(db, current_tenant(db), [p.id])[p.id]
+    lf = _labor_fields(p, reports, t)
+    act_lab = Decimal(lf["labor_cost"])
     return {
         "project_id": p.id, "status": p.status, "currency": p.currency, "reports": len(reports),
         "estimate": {"net": calc["net"], "material_cost": c.get("M", "0"), "labor_cost": c.get("R", "0"),
                      "other_cost": str(sum((Decimal(c.get(k, "0")) for k in ("S", "T", "D")), Decimal("0"))),
                      "cost_total": calc["cost_total"], "labor_hours": calc["labor_hours"]},
         "actual": {"material_cost": str(act_mat), "labor_cost": str(act_lab), "cost_total": str(act_mat + act_lab),
-                   "labor_hours": str(sum((r.labor_hours for r in reports), Decimal("0")))},
+                   "labor_hours": lf["labor_hours"], "pending_hours": lf["pending_hours"],
+                   "reported_hours": lf["reported_hours"], "labor_source": "time",
+                   "labor_message": lf["labor_message"], "labor_cost_pending": lf["labor_cost_pending"]},
+        "time": {k: t[k] for k in ("available", "approved_hours", "pending_hours", "labor_cost", "cost_months",
+                                   "cost_pending", "projects", "message")},
         "materials": materials,
-        "workers": [{"name": k, "hours": str(v["hours"]), "cost": str(v["cost"].quantize(CENT))}
-                    for k, v in sorted(workers.items())],
+        # godziny pracowników z kart Czasu (zatwierdzone / oczekujące), bez kosztu na osobę
+        "workers": t["employees"],
+        "reported_workers": [{"name": k, "hours": str(v["hours"])} for k, v in sorted(workers.items())],
     }
