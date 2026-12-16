@@ -15,7 +15,7 @@ export type SaveOutcome =
   | { kind: 'saved'; revision: number }
   | { kind: 'conflict'; revision: number; detail: string }
   | { kind: 'offline' }
-  | { kind: 'error'; message: string }
+  | { kind: 'error'; message: string; sessionExpired?: boolean }
 
 /** Rewizja bazowa jest per karta (sessionStorage): druga karta tej samej przeglądarki, która zapisze plan,
  *  nie może podbić rewizji pierwszej – inaczej jej zapis nadpisałby cudze zmiany bez ostrzeżenia. */
@@ -109,7 +109,7 @@ export async function uploadPlan(entry: SyncEntry, bytes: Uint8Array, baseRevisi
     return { kind: 'conflict', revision: b.revision ?? baseRevision, detail: b.detail ?? 'Na serwerze jest nowsza wersja planu' }
   }
   if (r.status >= 500) return { kind: 'offline' } // serwer chwilowo niedostępny – jak brak sieci, ponowimy
-  return { kind: 'error', message: await detail(r) }
+  return { kind: 'error', message: await detail(r), sessionExpired: r.status === 401 }
 }
 
 export async function listPlans(fetchFn: typeof fetch = fetch): Promise<PlanMeta[]> {

@@ -37,6 +37,31 @@ export function polygonCentroid(points: Point[]): Point {
   return { x: cx / (3 * a), y: cy / (3 * a) }
 }
 
+/** Czy dwa odcinki przecinają się we wnętrzu (wspólny koniec nie liczy się). */
+function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
+  const o = (p: Point, q: Point, r: Point) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+  const d1 = o(c, d, a)
+  const d2 = o(c, d, b)
+  const d3 = o(a, b, c)
+  const d4 = o(a, b, d)
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
+}
+
+/** Czy zamknięty wielokąt przecina sam siebie („kokardka”) – jego pole nie ma wtedy sensu. */
+export function isSelfIntersecting(points: Point[]): boolean {
+  const n = points.length
+  if (n < 4) return false
+  for (let i = 0; i < n; i++) {
+    const a = points[i]!
+    const b = points[(i + 1) % n]!
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue // sąsiednie krawędzie (zamknięcie)
+      if (segmentsCross(a, b, points[j]!, points[(j + 1) % n]!)) return true
+    }
+  }
+  return false
+}
+
 export function pointInPolygon(p: Point, poly: Point[]): boolean {
   let inside = false
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -70,16 +95,24 @@ export interface PageScale {
   accuracy: ScaleAccuracy
 }
 
+/** sensowny zakres skali rysunku (1:N) – poza nim wynik kalibracji to pomyłka */
+export const MIN_SCALE_DENOMINATOR = 1
+export const MAX_SCALE_DENOMINATOR = 10000
+
 export function calibrationFromPoints(p1: Point, p2: Point, realLengthMm: number): Calibration {
   const d = Math.hypot(p2.x - p1.x, p2.y - p1.y)
   if (d < 1e-6) throw new Error('Punkty kalibracji muszą być różne.')
   if (!(realLengthMm > 0)) throw new Error('Długość rzeczywista musi być dodatnia.')
+  const den = equivalentScale(realLengthMm / d)
+  if (den < MIN_SCALE_DENOMINATOR || den > MAX_SCALE_DENOMINATOR)
+    throw new Error(`Podana długość daje nieprawdopodobną skalę 1:${den < 1 ? '<1' : Math.round(den)}. Sprawdź długość (w metrach) i wskazane punkty.`)
   return { p1, p2, realLengthMm, mmPerPt: realLengthMm / d, method: 'two-point' }
 }
 
 /** Kalibracja ze skali deklarowanej na rysunku (np. 1:50) – wynik szacunkowy (zależy od wydruku/eksportu PDF). */
 export function calibrationFromScale(denominator: number): Calibration {
-  if (!(denominator > 0)) throw new Error('Mianownik skali musi być dodatni.')
+  if (!(denominator >= MIN_SCALE_DENOMINATOR && denominator <= MAX_SCALE_DENOMINATOR))
+    throw new Error(`Skala musi mieścić się w zakresie 1:${MIN_SCALE_DENOMINATOR} – 1:${MAX_SCALE_DENOMINATOR}.`)
   return { p1: { x: 0, y: 0 }, p2: { x: 0, y: 0 }, realLengthMm: 0, mmPerPt: denominator * PT_TO_MM, method: 'declared-scale', scaleDenominator: denominator }
 }
 

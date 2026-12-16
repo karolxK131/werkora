@@ -1,4 +1,5 @@
 import { addElements } from '../commands/elements'
+import { isSelfIntersecting } from '../geometry/measure'
 import { createRoomOutline } from '../commands/rooms'
 import { getEditorStore } from '../store/editor'
 import { polylineTool, takeDraftPoints } from './line'
@@ -19,6 +20,10 @@ function finishRoom() {
   const first = pts[0]!
   const last = pts[pts.length - 1]!
   if (pts.length > 3 && Math.hypot(last.x - first.x, last.y - first.y) < 0.5) pts.pop()
+  if (isSelfIntersecting(pts)) {
+    s.setStatus('Obrys przecina sam siebie (kokardka) – pole nie dałoby się policzyć. Narysuj obrys ponownie, bez krzyżowania boków.')
+    return
+  }
   const { outline, room } = createRoomOutline(s.project, s.currentPage, pts)
   s.exec('Obrys pomieszczenia', (d) => {
     if (room) d.rooms.push(room)

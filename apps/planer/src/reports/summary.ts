@@ -59,6 +59,9 @@ const round2 = (n: number) => Math.round(n * 100) / 100
 /** Kategorie montowane w puszce podtynkowej (1 puszka na moduł). */
 const BOX_CATEGORIES: CountAs[] = ['outlet', 'switch', 'lowvoltage']
 
+/** nazwa grupy tras bez przypisanego typu przewodu */
+export const NO_CABLE = '(nie określono)'
+
 /** Zestawienie generowane w całości z modelu projektu (czysta funkcja – zawsze aktualne). */
 export function buildReport(project: Project, scope: ReportScope = { page: null }): Report {
   const inScope = Object.values(project.elements).filter((e) => scope.page === null || e.page === scope.page)
@@ -174,7 +177,7 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
   // przewody
   const cableMap = new Map<string, CableRow>()
   for (const r of routeRows) {
-    const key = r.cable || '(nie określono)'
+    const key = r.cable || NO_CABLE
     const row = cableMap.get(key) ?? { cable: key, totalM: 0, verticalM: 0, accuracy: 'calibrated' as ScaleAccuracy, routes: 0 }
     row.routes++
     row.verticalM = round2(row.verticalM + r.verticalM)
@@ -183,6 +186,7 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
     cableMap.set(key, row)
   }
 
+  if (cableMap.has(NO_CABLE)) warnings.push('Część tras nie ma przypisanego typu przewodu – w zestawieniu i w wycenie trafią jako „typ nieokreślony”. Wybierz typ przewodu w Właściwościach trasy.')
   const cables = [...cableMap.values()].sort((a, b) => a.cable.localeCompare(b.cable, 'pl'))
 
   // materiały: przewody z naddatkiem (zaokrąglone w górę do pełnych metrów), puszki, osprzęt
@@ -193,7 +197,9 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
     const note = c.totalM === null
       ? 'brak skali na części stron – długość nieznana'
       : `${String(c.totalM).replace('.', ',')} m z rzutu, pionów i zapasów + ${waste}% naddatku${c.accuracy === 'declared' ? ' (szacunkowo – skala deklarowana)' : ''}`
-    materials.push({ group: 'przewody', name: c.cable, unit: 'm', qty, note })
+    // pozycja bez typu przewodu nie nadaje się do wyceny – nazwa mówi, co uzupełnić (zamiast „(nie określono)”)
+    const name = c.cable === NO_CABLE ? 'Przewód – typ nieokreślony (przypisz typ w trasach)' : c.cable
+    materials.push({ group: 'przewody', name, unit: 'm', qty, note })
   }
   const boxes = symbols.reduce((n, s) => {
     const def = getSymbol(s.symbolId)

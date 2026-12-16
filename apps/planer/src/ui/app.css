@@ -221,7 +221,7 @@ button.icon.off { opacity: .55; }
 .dialog.dialog-wide { width: 560px; max-height: 76vh; overflow: auto; }
 .dialog p { margin: 0; }
 .check { display: flex; gap: 8px; align-items: center; }
-.banner { position: absolute; z-index: 15; top: 10px; left: 50%; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--accent); border-left-width: 4px; border-radius: 8px; padding: 8px 12px; display: flex; gap: 10px; align-items: center; box-shadow: var(--shadow); max-width: 90%; }
+.banner { position: absolute; z-index: 2; /* pod nagłówkiem (z-index 3), w którym otwierają się okna dialogowe */ top: 10px; left: 50%; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--accent); border-left-width: 4px; border-radius: 8px; padding: 8px 12px; display: flex; gap: 10px; align-items: center; box-shadow: var(--shadow); max-width: 90%; }
 .reports h4 { margin: 14px 10px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--heading); font-weight: 600; }
 .rtable { width: calc(100% - 16px); margin: 0 8px; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
 .rtable th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--line-strong); padding: 4px; }

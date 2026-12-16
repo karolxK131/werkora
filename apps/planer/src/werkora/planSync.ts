@@ -3,6 +3,7 @@ import { getEditorStore } from '../store/editor'
 import { currentPlanerBytes, openProjectBytes } from '../io/projectFile'
 import { deleteOutbox, listOutbox, putOutbox, writeAutosave } from '../io/autosave'
 import { askChoice } from '../ui/ChoiceDialog'
+import { loginUrl } from './access'
 import { downloadPlan, readSync, updateEntry, uploadPlan } from './serverPlans'
 
 const st = () => getEditorStore().getState()
@@ -43,7 +44,18 @@ export async function saveToServer(): Promise<boolean> {
     s.setStatus('Brak połączenia – zapisano na tym urządzeniu, wyślę na serwer po powrocie sieci')
     return true
   }
-  if (out.kind === 'error') s.setStatus(`Nie zapisano na serwerze: ${out.message}`)
+  if (out.kind === 'error') {
+    s.setStatus(`Nie zapisano na serwerze: ${out.message}`)
+    if (out.sessionExpired) {
+      // plan zostaje w pamięci i w autozapisie – pokazujemy czytelne okno zamiast uciętego napisu w pasku stanu
+      const c = await askChoice({
+        title: 'Sesja wygasła – plan nie został zapisany na serwerze',
+        text: 'Twoja praca jest bezpieczna: zostaje w tej karcie i w autozapisie na tym urządzeniu. Zaloguj się ponownie (w nowej karcie), a potem wróć tutaj i zapisz plan jeszcze raz (Ctrl+S).',
+        options: [{ id: 'login', label: 'Zaloguj ponownie', primary: true }],
+      })
+      if (c === 'login') window.open(loginUrl(), '_blank', 'noopener')
+    }
+  }
   return false
 }
 

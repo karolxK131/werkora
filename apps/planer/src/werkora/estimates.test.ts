@@ -34,3 +34,18 @@ describe('Werkora: materiały do Wycen', () => {
     await expect(sendMaterials(5, 'P', rows, denied as unknown as typeof fetch, '')).rejects.toThrow('Brak uprawnień do edycji wycen')
   })
 })
+
+describe('lista zleceń w „Do Wycen”', () => {
+  const jobs = [
+    { id: 1, number: 'W/2026/001', name: 'Łazienka', client_name: 'Żółć Jan', status: 'new' },
+    { id: 2, number: 'W/2026/002', name: 'Dom', client_name: null, status: 'in_execution' },
+  ]
+  it('szuka po numerze, nazwie i kliencie bez polskich znaków; blokuje zlecenia w realizacji', async () => {
+    const m = await import('./estimates')
+    expect(m.filterJobs(jobs, 'lazienka').map((j) => j.id)).toEqual([1])
+    expect(m.filterJobs(jobs, 'zolc').map((j) => j.id)).toEqual([1])
+    expect(m.filterJobs(jobs, '002').map((j) => j.id)).toEqual([2])
+    expect(m.filterJobs(jobs, '  ').length).toBe(2)
+    expect(jobs.map(m.isLocked)).toEqual([false, true])
+  })
+})

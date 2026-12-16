@@ -58,3 +58,18 @@ export async function sendMaterials(jobId: number, planName: string, materials: 
   if (!r.ok) throw new Error(await errorText(r))
   return (await r.json()) as ImportResult
 }
+
+/** Statusy zleceń, które Wyceny odrzucą przy wysyłce (zablokowane – najpierw „Wróć do wyceny”). */
+export const LOCKED_STATUSES = ['sent', 'accepted', 'in_execution']
+
+export function isLocked(j: EstimateJob): boolean {
+  return LOCKED_STATUSES.includes(j.status)
+}
+
+/** Zlecenia pasujące do wpisanego tekstu (numer, nazwa, klient; bez rozróżniania wielkości liter i polskich znaków). */
+export function filterJobs(jobs: EstimateJob[], query: string): EstimateJob[] {
+  const norm = (t: string) => t.toLocaleLowerCase('pl').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l')
+  const q = norm(query.trim())
+  if (!q) return jobs
+  return jobs.filter((j) => norm([j.number, j.name, j.client_name ?? ''].join(' ')).includes(q))
+}

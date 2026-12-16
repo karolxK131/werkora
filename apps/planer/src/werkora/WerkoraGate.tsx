@@ -90,8 +90,8 @@ export function WerkoraGate({ children }: { children: ReactNode }) {
   if (access.kind === 'no-module')
     return (
       <div className="werkora-block" role="alert">
-        <h1>Twoja firma nie ma modułu Projektowanie</h1>
-        <p>Poproś właściciela firmy o dostęp albo przejdź do modułu, z którego korzystasz.</p>
+        <h1>Nie masz dostępu do modułu Projektowanie</h1>
+        <p>Twoje konto nie ma roli w Projektowaniu (albo firma nie ma tego modułu). Poproś właściciela firmy o nadanie roli lub przejdź do modułu, z którego korzystasz.</p>
         <p>
           {access.modules.map((m) => (
             <a key={m.code} href={m.path} style={{ color: m.color, fontWeight: 600, marginRight: 16 }}>

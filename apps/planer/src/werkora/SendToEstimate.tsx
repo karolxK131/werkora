@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { MaterialRow } from '../reports/summary'
-import { type EstimateJob, type ImportResult, listJobs, sendMaterials } from './estimates'
+import { type EstimateJob, type ImportResult, filterJobs, isLocked, listJobs, sendMaterials } from './estimates'
 
 /** Okno „Wyślij materiały do Wycen” (tylko w Werkorze). */
 export function SendToEstimate({ planName, materials, onClose }: { planName: string; materials: MaterialRow[]; onClose: () => void }) {
@@ -8,6 +8,7 @@ export function SendToEstimate({ planName, materials, onClose }: { planName: str
   const [jobId, setJobId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [query, setQuery] = useState('')
   const [done, setDone] = useState<ImportResult | null>(null)
   useEffect(() => {
     listJobs().then(setJobs, (e: Error) => setError(navigator.onLine ? e.message : 'Brak internetu – wysyłka do Wycen wymaga połączenia'))
@@ -42,10 +43,19 @@ export function SendToEstimate({ planName, materials, onClose }: { planName: str
             <p className="small">Pozycji: {materials.length}. Materiał o tej samej nazwie co w bibliotece Wycen dostanie cenę, pozostałe trafią jako pozycje ręczne.</p>
             {jobs === null && !error && <p className="muted">Wczytywanie zleceń…</p>}
             {jobs && (
-              <select value={jobId ?? ''} onChange={(e) => setJobId(e.target.value ? Number(e.target.value) : null)} data-testid="estimate-job">
-                <option value="">Wybierz zlecenie…</option>
-                {jobs.map((j) => <option key={j.id} value={j.id}>{[j.number, j.name, j.client_name].filter(Boolean).join(' · ')}</option>)}
-              </select>
+              <>
+                <input type="search" value={query} placeholder="Szukaj zlecenia (numer, nazwa, klient)…" aria-label="Szukaj zlecenia"
+                  onChange={(e) => setQuery(e.target.value)} data-testid="estimate-job-search" />
+                <select value={jobId ?? ''} onChange={(e) => setJobId(e.target.value ? Number(e.target.value) : null)} data-testid="estimate-job">
+                  <option value="">Wybierz zlecenie…</option>
+                  {filterJobs(jobs, query).map((j) => (
+                    <option key={j.id} value={j.id} disabled={isLocked(j)}>
+                      {[j.number, j.name, j.client_name].filter(Boolean).join(' · ')}{isLocked(j) ? ' – zablokowane (użyj „Wróć do wyceny” w Wycenach)' : ''}
+                    </option>
+                  ))}
+                </select>
+                {query && filterJobs(jobs, query).length === 0 && <p className="muted small">Brak zleceń pasujących do „{query}”.</p>}
+              </>
             )}
             {jobs?.length === 0 && <p className="muted small">Brak otwartych zleceń – załóż zlecenie w Wycenach.</p>}
             {error && <p className="warn small" role="alert">{error}</p>}
