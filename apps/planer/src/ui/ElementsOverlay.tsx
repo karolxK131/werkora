@@ -31,7 +31,7 @@ const SymbolView = memo(function SymbolView({ el, color }: { el: SymbolElement; 
   return (
     <g data-id={el.id} data-testid="el-symbol" data-symbol={el.symbolId}>
       <g transform={`translate(${el.x} ${el.y}) rotate(${el.rotation}) scale(${s})`}>
-        <SymbolGlyph def={def} color={color} />
+        <SymbolGlyph def={def} color={color} rotation={el.rotation} />
       </g>
       {el.number ? (
         <text x={maxX + 0.8} y={minY + 5} fontSize={5.5 * Math.sqrt(el.scale)} fill={color} fontFamily="Arial, Helvetica, sans-serif" className="el-number">
@@ -138,7 +138,7 @@ export function ElementsOverlay({ extra }: { extra?: React.ReactNode }) {
       ) : null}
       {ghost && ghostDef ? (
         <g transform={`translate(${ghost.x} ${ghost.y}) rotate(${ghost.rotation}) scale(${MM_TO_PT})`} opacity={0.6} data-testid="ghost">
-          <SymbolGlyph def={ghostDef} color="#1f6fe5" />
+          <SymbolGlyph def={ghostDef} color="#1f6fe5" rotation={ghost.rotation} />
         </g>
       ) : null}
     </svg>

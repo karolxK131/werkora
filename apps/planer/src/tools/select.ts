@@ -2,7 +2,8 @@ import { produce } from 'immer'
 import type { Point } from '../geometry/matrix'
 import { MM, snapToGrid } from '../geometry/snap'
 import { elementBounds, hitElement, normRect, rectContains, rectIntersects } from '../geometry/hit'
-import { moveVertex, moveElements, rotateElements, setScale } from '../commands/elements'
+import { moveVertex, moveElements, rotateElements, setRotation, setScale, symbolPortPoint } from '../commands/elements'
+import { isWallSymbol, snapToWall } from './walls'
 import { snap } from './snapping'
 import { getEditorStore } from '../store/editor'
 import { transient } from '../store/transient'
@@ -18,7 +19,7 @@ const DRAG_THRESHOLD_PX = 3
 type Mode =
   | { kind: 'idle' }
   | { kind: 'pending-move'; start: Point; screen: Point; ids: Id[]; anchor: Point }
-  | { kind: 'move'; start: Point; ids: Id[]; anchor: Point; dx: number; dy: number }
+  | { kind: 'move'; start: Point; ids: Id[]; anchor: Point; dx: number; dy: number; rot?: number }
   | { kind: 'marquee'; start: Point; screenStart: Point; add: boolean }
   | { kind: 'rotate'; pivot: Point; startAngle: number; ids: Id[]; delta: number; base: number }
   | { kind: 'scale'; pivot: Point; startDist: number; ids: Id[]; base: number; scale: number }
@@ -117,10 +118,29 @@ export const selectTool: Tool = {
           if (Math.abs(dx) > Math.abs(dy)) dy = 0
           else dx = 0
         }
+        // pojedynczy symbol ścienny przykleja się do ściany i obraca zgodnie z nią
+        let rot: number | undefined
+        const one = mode.ids.length === 1 ? s.project.elements[mode.ids[0]!] : undefined
+        if (one?.type === 'symbol' && isWallSymbol(one.symbolId) && !e.shift) {
+          const rx = e.page.x - mode.start.x
+          const ry = e.page.y - mode.start.y
+          const port = symbolPortPoint(one)
+          const w = snapToWall({ x: mode.anchor.x + rx, y: mode.anchor.y + ry }, e.view.zoom, s.currentPage!, e.alt, { x: port.x + rx, y: port.y + ry })
+          if (w) {
+            dx = w.p.x - mode.anchor.x
+            dy = w.p.y - mode.anchor.y
+            rot = w.rotation
+          }
+          transient().set({ snapWall: w ? w.seg : null })
+        }
         mode.dx = dx
         mode.dy = dy
+        mode.rot = rot
         const ids = mode.ids
-        preview((d) => moveElements(d, ids, dx, dy))
+        preview((d) => {
+          moveElements(d, ids, dx, dy)
+          if (rot !== undefined) setRotation(d, ids, rot)
+        })
         return
       }
       case 'vertex': {
@@ -167,7 +187,14 @@ export const selectTool: Tool = {
     transient().set({ preview: null, marquee: null })
     switch (m.kind) {
       case 'move':
-        if (m.dx || m.dy) s.exec(`Przesuń (${m.ids.length})`, (d) => moveElements(d, m.ids, m.dx, m.dy))
+        transient().set({ snapWall: null })
+        if (m.rot !== undefined) {
+          const rot = m.rot
+          s.exec('Przyklej do ściany', (d) => {
+            moveElements(d, m.ids, m.dx, m.dy)
+            setRotation(d, m.ids, rot)
+          })
+        } else if (m.dx || m.dy) s.exec(`Przesuń (${m.ids.length})`, (d) => moveElements(d, m.ids, m.dx, m.dy))
         return
       case 'rotate':
         if (m.delta) s.exec('Obróć', (d) => rotateElements(d, m.ids, m.delta, m.pivot))
@@ -207,7 +234,7 @@ export const selectTool: Tool = {
 
   cancel() {
     mode = { kind: 'idle' }
-    transient().set({ preview: null, marquee: null })
+    transient().set({ preview: null, marquee: null, snapWall: null })
   },
 }
 
