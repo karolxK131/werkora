@@ -51,7 +51,14 @@ export const useFavorites = create<FavoritesState>((set, get) => {
     add(id, index) {
       if (!getSymbol(id)) return
       const rest = get().ids.filter((x) => x !== id)
-      if (rest.length >= FAVORITES_MAX) return
+      if (rest.length >= FAVORITES_MAX) {
+        try {
+          getEditorStore().getState().setStatus(`Ulubione są pełne (maks. ${FAVORITES_MAX} symboli) – usuń któryś, żeby dodać nowy.`)
+        } catch {
+          /* edytor jeszcze nie wystartował (testy) */
+        }
+        return
+      }
       const at = index === undefined ? rest.length : Math.max(0, Math.min(index, rest.length))
       commit([...rest.slice(0, at), id, ...rest.slice(at)])
     },

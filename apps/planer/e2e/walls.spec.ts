@@ -48,6 +48,19 @@ test('gniazdo przykleja się do ściany z rysunku PDF i obraca do pomieszczenia'
   expect(s.map((e) => e.rotation)).toEqual([90, 270, 0, 180])
 })
 
+test('symbol upuszczony z biblioteki na plan przykleja się do ściany jak kliknięcie', async ({ page }) => {
+  const dt = await page.evaluateHandle(() => new DataTransfer())
+  const target = await pageToScreen(page, INNER_X + 6, 200)
+  await page.getByTestId('lib-el.gn.1').dispatchEvent('dragstart', { dataTransfer: dt })
+  await page.getByTestId('interaction-layer').dispatchEvent('dragover', { dataTransfer: dt, clientX: target.x, clientY: target.y })
+  await page.getByTestId('interaction-layer').dispatchEvent('drop', { dataTransfer: dt, clientX: target.x, clientY: target.y })
+  const s = await symbols(page)
+  expect(s).toHaveLength(1)
+  expect(s[0]!.x - INNER_X).toBeGreaterThan(0.2)
+  expect(s[0]!.x - INNER_X).toBeLessThan(1.3)
+  expect(s[0]!.rotation).toBe(90)
+})
+
 test('Alt wstawia symbol bez przyklejania; przycisk Ściany wyłącza przyklejanie', async ({ page }) => {
   await page.getByTestId('lib-el.gn.1').click()
   await placeAt(page, INNER_X + 6, 250, true, true)

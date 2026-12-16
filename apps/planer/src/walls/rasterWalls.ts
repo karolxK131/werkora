@@ -279,7 +279,7 @@ export function filterSegments(segs: PxSegment[], w: number, h: number, thicknes
   const onBorder = (s: PxSegment) =>
     (s.a.x <= m && s.b.x <= m) || (s.a.x >= w - m && s.b.x >= w - m) || (s.a.y <= m && s.b.y <= m) || (s.a.y >= h - m && s.b.y >= h - m)
   const kept = segs.filter((s) => !onBorder(s))
-  const longMin = minLen * 2.5
+  const longMin = Math.max(minLen * 2.5, 36)
   const longs = kept.filter((s) => len(s) >= longMin)
   const shorts = kept.filter((s) => len(s) < longMin)
   if (!shorts.length || shorts.length * longs.length > 5e7) return kept

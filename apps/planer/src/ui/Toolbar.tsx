@@ -11,7 +11,7 @@ export function Toolbar({ onOpen, extra }: { onOpen: () => void; extra?: React.R
   const view = useEditor(currentView)
   const pageIdx = useEditor((s) => (s.currentPage ? s.project.pageOrder.indexOf(s.currentPage) : -1))
   const pageCount = useEditor((s) => s.project.pageOrder.length)
-  const canUndo = useEditor((s) => s.history.past.length > 0)
+  const canUndo = useEditor((s) => s.history.past.length > 0 && !s.history.past[s.history.past.length - 1]!.label.startsWith('Import '))
   const canRedo = useEditor((s) => s.history.future.length > 0)
   return (
     <div className="toolbar" role="toolbar">

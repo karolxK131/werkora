@@ -2,16 +2,27 @@
 
 Format wg Keep a Changelog, wersjonowanie SemVer.
 
-## [Unreleased] – Symbole PN-EN 60617 i ulubione
-### Added
-- 79 nowych symboli wg PN-EN 60617 (rysowane od nowa) w 8 grupach biblioteki „PN-EN 60617: …”: przewody i połączenia (N, PE, PEN, 3L+N+PE, piony, uziemienia, GSW), aparaty i zabezpieczenia (wyłącznik, nadprądowy, różnicowoprądowy, odłącznik, rozłącznik, stycznik, bezpieczniki, SPD), sprzęt instalacyjny, oświetlenie, odbiorniki, sygnalizacja i pomiary, elementy, maszyny i przekształtniki. Grupy są domyślnie zwinięte; wyszukiwarka przeszukuje wszystkie.
-- Pasek „Ulubione” nad planem: gwiazdka przy symbolu w bibliotece albo przeciągnięcie na pasek dodaje symbol, × usuwa, przeciąganie zmienia kolejność, kliknięcie lub klawisze 1–9 wybierają symbol do wstawiania, przeciągnięcie z paska na plan wstawia go. Lista zapamiętana w przeglądarce (localStorage `werkora-planer-ulubione`), wspólna dla wszystkich planów.
-- Kategoria zestawienia „Aparaty, pomiary i inne oznaczenia” (bez automatycznej numeracji) dla symboli schematowych.
+## [Unreleased] – Poprawki po teście z 15.12
+### Fixed
+- Zapis offline nie ginie po „Nowy” / otwarciu innego planu: zaległe zapisy mają własną kolejkę (IndexedDB, rekord na plan), wysyłaną po powrocie sieci niezależnie od autozapisu (B-04). Otwarcie planu z zaległym zapisem pyta, którą wersję wziąć.
+- Rewizja bazowa planu jest per karta przeglądarki – druga karta nie nadpisuje cicho zmian pierwszej, tylko wywołuje okno konfliktu (B-03).
+- Przeciągnięcie symbolu z biblioteki/Ulubionych na plan przykleja do ściany jak kliknięcie (B-02).
+- Ściany malowane jednolitym szarym wypełnieniem są wykrywane; na zdjęciach odfiltrowane ramka obrazu, ciemne tło, krótkie odcinki i litery napisów (B-01, B-12).
+- Serwer przyjmuje tylko poprawne pliki .planer (ZIP z manifest.json i project.json), z limitem liczby i rozmiaru po rozpakowaniu (B-07). „Do Wycen” dopasowuje pozycje do biblioteki także po początku nazwy, gdy jest jednoznaczny (R2 5).
+- Wygasła sesja przy zapisie: okno z przyciskiem „Zaloguj ponownie”, plan zostaje w autozapisie (R2 15). Okno „Do Wycen”: wyszukiwanie zleceń i oznaczenie zablokowanych (R2 9).
+- Obrys pomieszczenia samoprzecinający się jest odrzucany (B-09); kalibracja i „Skala z opisu” przyjmują skale 1:1–1:10000 (B-10); pozycja przewodu bez typu nazywa się „Przewód – typ nieokreślony” z ostrzeżeniem (B-06); komunikat dla pracownika bez roli w Projektowaniu (B-08); baner autozapisu pod oknami (B-11).
+- Tablet w pionie: menu Projektowania startuje zwinięte, cele dotykowe ≥ 44 px (U-06). Numpad 1–9 wybiera ulubione (U-02), komunikat o pełnych Ulubionych (U-03), import pliku nie jest cofany (U-04), błąd otwarcia pliku w oknie (U-05), pusty CSV obwodów z adnotacją (U-09).
 
 ## [Unreleased] – Przyklejanie do ścian
 ### Added
 - Gniazda, łączniki, kinkiety i inne symbole ścienne przyklejają się do ściany i same obracają się do pomieszczenia – przy wstawianiu i przy przeciąganiu. Ściany są brane z linii rysunku PDF (rzuty z programów CAD), z obrysów pomieszczeń i z linii pomocniczych (na skanach i zdjęciach wystarczy obrysować pomieszczenie). Ściana, do której symbol się przykleja, jest podświetlona. Przełącznik „Ściany” w grupie Przyciąganie; Alt chwilowo wyłącza przyklejanie (D-28).
 - Ściany rozpoznawane automatycznie na każdym planie: w PDF z CAD tylko grube linie ścian (bez wymiarów, osi i napisów), na skanach i zdjęciach – z obrazu (także przechylonych i z cieniem), bez rysowania obrysów (D-29).
+
+## [Unreleased] – Symbole PN-EN 60617 i ulubione
+### Added
+- 92 nowe symbole wg PN-EN 60617 (rysowane od nowa) w 8 grupach biblioteki „PN-EN 60617: …”: przewody i połączenia (N, PE, PEN, 3L+N+PE, piony, uziemienia, GSW), aparaty i zabezpieczenia (wyłącznik, nadprądowy, różnicowoprądowy, odłącznik, rozłącznik, stycznik, bezpieczniki, SPD), sprzęt instalacyjny, oświetlenie, odbiorniki, sygnalizacja i pomiary, elementy, maszyny i przekształtniki. Grupy są domyślnie zwinięte; wyszukiwarka przeszukuje wszystkie.
+- Pasek „Ulubione” nad planem: gwiazdka przy symbolu w bibliotece albo przeciągnięcie na pasek dodaje symbol, × usuwa, przeciąganie zmienia kolejność, kliknięcie lub klawisze 1–9 wybierają symbol do wstawiania, przeciągnięcie z paska na plan wstawia go. Lista zapamiętana w przeglądarce (localStorage `werkora-planer-ulubione`), wspólna dla wszystkich planów.
+- Kategoria zestawienia „Aparaty, pomiary i inne oznaczenia” (bez automatycznej numeracji) dla symboli schematowych.
 
 ## [0.3.0] – 2026-12-08 – Komputer i tablet
 ### Added

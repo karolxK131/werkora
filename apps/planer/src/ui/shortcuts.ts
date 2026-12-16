@@ -29,7 +29,7 @@ export const shortcuts: Shortcut[] = [
   ...Array.from({ length: 9 }, (_, i): Shortcut => ({
     keys: i === 0 ? '1 … 9' : '',
     label: i === 0 ? 'Symbol z paska ulubionych (1 = pierwszy, 2 = drugi…)' : '',
-    match: (e) => !ctrl(e) && !e.altKey && e.code === `Digit${i + 1}` && !!useFavorites.getState().ids[i],
+    match: (e) => !ctrl(e) && !e.altKey && (e.code === `Digit${i + 1}` || e.code === `Numpad${i + 1}`) && !!useFavorites.getState().ids[i],
     run: () => pickFavorite(useFavorites.getState().ids[i]!),
   })),
 ]

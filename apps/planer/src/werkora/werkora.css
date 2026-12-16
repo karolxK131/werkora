@@ -103,3 +103,8 @@ html.werkora .wk-project-open:hover:not(:disabled) { border-color: var(--accent)
 html.werkora .wk-project-del { position: absolute; top: 8px; right: 8px; width: 28px; min-height: 28px; padding: 0; border-color: transparent; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; }
 html.werkora .wk-project-del:hover:not(:disabled) { color: var(--danger); border-color: var(--line); }
 .wk-projects-note { margin-top: 18px; font-size: 13px; }
+
+/* Dotyk: elementy menu i nagłówka mają cel co najmniej 44 px. */
+@media (pointer: coarse) {
+  html.werkora .wk-nav-link, html.werkora .wk-nav-collapse { min-height: 44px; min-width: 44px; }
+}

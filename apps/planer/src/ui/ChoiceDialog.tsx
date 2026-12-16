@@ -4,6 +4,8 @@ interface Choice {
   title: string
   text: string
   options: { id: string; label: string; primary?: boolean }[]
+  /** podpis przycisku zamykającego (domyślnie „Anuluj”) */
+  cancelLabel?: string
 }
 
 const useChoice = create<{ choice: (Choice & { resolve: (id: string | null) => void }) | null }>(() => ({ choice: null }))
@@ -26,7 +28,7 @@ export function ChoiceDialog() {
         <div className="dialog-title">{c.title}</div>
         <p>{c.text}</p>
         <div className="dialog-actions">
-          <button onClick={() => done(null)}>Anuluj</button>
+          <button onClick={() => done(null)}>{c.cancelLabel ?? 'Anuluj'}</button>
           {c.options.map((o) => (
             <button key={o.id} className={o.primary ? 'primary' : ''} onClick={() => done(o.id)} data-testid={`choice-${o.id}`}>{o.label}</button>
           ))}

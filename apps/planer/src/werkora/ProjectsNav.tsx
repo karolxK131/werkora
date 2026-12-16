@@ -41,7 +41,11 @@ export function ProjectsNav({ view, onView }: { view: 'projects' | 'editor'; onV
   const currentId = useEditor((s) => s.project.id)
   const currentName = useEditor((s) => s.project.name)
   const hasPlan = useEditor((s) => s.project.sources.length > 0)
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === '1')
+  const [collapsed, setCollapsed] = useState(() => {
+    const v = localStorage.getItem(COLLAPSE_KEY)
+    // bez zapamiętanego wyboru: na wąskim ekranie (tablet w pionie) menu startuje zwinięte, żeby nie zabierać 30% szerokości
+    return v === null ? window.innerWidth < 900 : v === '1'
+  })
   // start: bez otwartego projektu, a z zapisanymi – od razu lista projektów
   const [started, setStarted] = useState(false)
   useEffect(() => {

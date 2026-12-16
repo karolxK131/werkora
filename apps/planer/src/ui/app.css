@@ -279,15 +279,17 @@ kbd { font-family: inherit; font-size: 11px; color: var(--muted); }
 /* ---------- palec / rysik: większe cele dotyku (≥ 40 px) ---------- */
 @media (pointer: coarse) {
   :root { font-size: 14px; }
-  button, select, input { min-height: 40px; }
+  button, select, input { min-height: 44px; }
+  .app-header button, .app-header select { min-width: 44px; }
+  button.toggle, button.primary.big, a.button, select, textarea { min-height: 44px; }
   input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; }
   .tool-btn, .icon-btn { width: 44px; min-width: 44px; height: 44px; }
   .tab { padding: 12px 4px 11px; font-size: 13px; }
   .lib-item { padding: 8px 8px; min-height: 44px; }
   .lib-cat-title { padding: 12px 10px 6px; }
-  .lib-fav { opacity: 1; width: 40px; height: 40px; }
+  .lib-fav { opacity: 1; width: 44px; height: 44px; }
   .fav-btn { width: 46px; height: 44px; }
-  .fav-remove { display: grid; width: 20px; height: 20px; }
+  .fav-remove { display: grid; width: 24px; height: 24px; min-height: 0; min-width: 0; }
   .context-menu button { min-height: 44px; padding: 8px 12px; }
   .layer-row { grid-template-columns: 44px 44px 1fr auto; }
   .thumb { padding: 8px; }
