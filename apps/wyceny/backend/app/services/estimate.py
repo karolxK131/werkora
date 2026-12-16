@@ -287,6 +287,7 @@ def result_to_json(r: E.EstimateResult) -> dict[str, Any]:
         "calculated_net": _s(r.calculated_net),
         "rounding_diff": _s(r.rounding_diff),
         "lump_sum_adjustment": _s(r.lump_sum_adjustment),
+        "fixed_adjustment": _s(r.fixed_adjustment),
         "net": _s(r.net),
         "vat_rate": _s(r.vat_rate),
         "vat": _s(r.vat),

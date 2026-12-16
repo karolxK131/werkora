@@ -24,4 +24,7 @@ def test_golden(path):
     case = json.loads(path.read_text(encoding="utf-8"))
     _, got = calculate_data(case["input"])
     got = json.loads(json.dumps(got, ensure_ascii=False, default=str))
+    # pole „fixed_adjustment” (cena − koszt pozycji z ręczną ceną; do rozbicia kosztów w PDF/XLSX) doszło później –
+    # nie zmienia żadnej wcześniejszej liczby; sprawdzane osobno w test_engine.py
+    got.pop("fixed_adjustment", None)
     assert got == case["expected"]

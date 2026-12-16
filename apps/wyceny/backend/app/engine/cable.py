@@ -42,6 +42,12 @@ class CableResult:
     steps: list[str] = field(default_factory=list)
 
 
+def _n(x) -> str:
+    """Liczba do opisu kroków: przecinek dziesiętny, bez zbędnych zer i notacji naukowej ('25.50' → '25,5')."""
+    d = Decimal(str(x)).normalize()
+    return format(d if d != 0 else Decimal(0), "f").replace(".", ",")
+
+
 def _ceil_m(x: Decimal) -> Decimal:
     return Decimal(math.ceil(x))
 
@@ -60,12 +66,13 @@ def calculate_cable(c: CableInput) -> CableResult:
         + terminations * q(c.end_allowance)
     )
     steps.append(
-        f"Na 1 przewód: trasa {c.route_length} + odgałęzienia {c.branches}×{c.branch_length} "
-        f"+ podejścia {c.points}×{c.drop_per_point} + zakończenia {terminations}×{c.end_allowance} = {per_run} m"
+        f"Na 1 przewód: trasa {_n(c.route_length)} + odgałęzienia {c.branches}×{_n(c.branch_length)} "
+        f"+ podejścia {c.points}×{_n(c.drop_per_point)} + zakończenia {terminations}×{_n(c.end_allowance)} "
+        f"= {_n(per_run)} m"
     )
     raw = per_run * c.runs * (1 + q(c.reserve_pct) / 100)
     cable = _ceil_m(raw)
-    steps.append(f"× {c.runs} przewodów × (1 + {c.reserve_pct}% zapasu) = {raw:.2f} m → {cable} m")
+    steps.append(f"× {c.runs} przewodów × (1 + {_n(c.reserve_pct)}% zapasu) = {_n(raw.quantize(Decimal('0.01')))} m → {_n(cable)} m")
 
     conduit = Decimal("0")
     if c.uses_conduit:
@@ -73,18 +80,18 @@ def calculate_cable(c: CableInput) -> CableResult:
             q(c.route_length) + c.branches * q(c.branch_length) + c.points * q(c.drop_per_point)
         ) * (1 + q(c.conduit_reserve_pct) / 100)
         conduit = _ceil_m(conduit_raw)
-        steps.append(f"Peszel/rurka: długość trasy z odgałęzieniami i podejściami → {conduit} m")
+        steps.append(f"Peszel/rurka: długość trasy z odgałęzieniami i podejściami → {_n(conduit)} m")
 
     tray = Decimal("0")
     if c.uses_tray:
         tray = _ceil_m(q(c.route_length) * (1 + q(c.conduit_reserve_pct) / 100))
-        steps.append(f"Koryto/drabinka: {tray} m")
+        steps.append(f"Koryto/drabinka: {_n(tray)} m")
 
     fixings = 0
     if c.fixing_spacing and q(c.fixing_spacing) > 0:
         fixed_len = q(c.route_length) + c.branches * q(c.branch_length)
         fixings = math.ceil(fixed_len / q(c.fixing_spacing)) + 1 + c.branches
-        steps.append(f"Mocowania co {c.fixing_spacing} m na {fixed_len} m → {fixings} szt.")
+        steps.append(f"Mocowania co {_n(c.fixing_spacing)} m na {_n(fixed_len)} m → {fixings} szt.")
 
     return CableResult(
         length_per_run=per_run,

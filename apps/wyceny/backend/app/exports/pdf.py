@@ -41,6 +41,8 @@ LABELS = {
         "breakdown": "Struktura kosztów (ujawniona na życzenie)", "materials": "Materiały",
         "labor": "Robocizna", "equipment": "Sprzęt", "transport": "Transport", "other": "Koszty dodatkowe",
         "overhead": "Narzuty", "currency": "Waluta",
+        "fixed_price": "Pozycje z ręczną ceną (cena minus koszt)", "rounding": "Zaokrąglenia i korekty",
+        "bank": "Rachunek bankowy",
     },
     "de": {
         "offer": "ANGEBOT", "no": "Angebotsnr.", "date": "Datum", "valid": "Gültig bis",
@@ -54,6 +56,8 @@ LABELS = {
         "breakdown": "Kostenstruktur (auf Wunsch offengelegt)", "materials": "Material",
         "labor": "Lohn", "equipment": "Geräte", "transport": "Transport", "other": "Sonstige Kosten",
         "overhead": "Zuschläge", "currency": "Währung",
+        "fixed_price": "Festpreis-Positionen (Preis abzgl. Kosten)", "rounding": "Rundung und Korrekturen",
+        "bank": "Bankverbindung",
     },
 }
 
@@ -68,11 +72,22 @@ def fmt_qty(v: Any, lang: str) -> str:
     d = Decimal(str(v)).normalize()
     if d == d.to_integral():
         return fmt(d, lang, 0)
-    return fmt(d, lang, 2)
+    return fmt(d, lang, min(4, max(2, -d.as_tuple().exponent)))  # 123,4567 nie jest zaokrąglane do 123,46
+
+
+_GLYPHS: set[int] | None = None
+
+
+def _printable(text: str) -> str:
+    """Usuwa znaki, których czcionka PDF nie ma (emoji itp. – inaczej wychodzą kwadraty)."""
+    global _GLYPHS
+    if _GLYPHS is None:
+        _GLYPHS = set(pdfmetrics.getFont("DejaVu").face.charToGlyph)
+    return "".join(ch for ch in text if ch in "\n\t" or ord(ch) in _GLYPHS).strip()
 
 
 def _p(text: str, style: ParagraphStyle) -> Paragraph:
-    return Paragraph(escape(text or "").replace("\n", "<br/>"), style)
+    return Paragraph(escape(_printable(text or "")).replace("\n", "<br/>"), style)
 
 
 def build_offer_pdf(*, company: dict, logo: bytes | None, offer: dict, data: dict, calc: dict,
@@ -113,6 +128,8 @@ def build_offer_pdf(*, company: dict, logo: bytes | None, offer: dict, data: dic
     comp_lines = [company.get("name") or "", company.get("address") or ""]
     if company.get("tax_id"):
         comp_lines.append(f"{L['tax_id']}: {company['tax_id']}")
+    if company.get("bank_account"):
+        comp_lines.append(f"{L['bank']}: {company['bank_account']}")
     comp_lines += [x for x in (company.get("phone"), company.get("email"), company.get("website")) if x]
     head = Table([[left or "", [_p(comp_lines[0], bold), _p("\n".join(comp_lines[1:]), small)]]],
                  colWidths=[W * 0.45, W * 0.55])
@@ -158,15 +175,18 @@ def build_offer_pdf(*, company: dict, logo: bytes | None, offer: dict, data: dic
     def money_cell(v):
         return _p("—" if lump else fmt(v, lang), right)
 
-    sections = [s for s in calc["sections"] if s["items"]]
+    # numeracja sekcji jak na ekranie i w XLSX (puste sekcje pomijamy, ale nie przesuwamy numerów)
+    sections = [(i, s) for i, s in enumerate(calc["sections"], 1) if s["items"]]
     if kind == "detailed":
         rows = [[_p(L["lp"], hdr), _p(L["item"], hdr), _p(L["qty"], hdr_r), _p(L["unit"], hdr),
                  _p(f"{L['unit_price']} [{cur}]", hdr_r), _p(f"{L['value']} [{cur}]", hdr_r)]]
         style = list(head_style)
-        for si, s in enumerate(sections, 1):
+        for si, s in sections:
             rows.append([f"{si}", _p(s["name"], bold), "", "", "", _p("" if lump else fmt(s["value"], lang), right_b)])
             style.append(("BACKGROUND", (0, len(rows) - 1), (-1, len(rows) - 1), colors.HexColor("#eef2f6")))
             for ii, it in enumerate(s["items"], 1):
+                if Decimal(str(it["quantity"])) == 0:
+                    continue  # pozycja z ilością 0 nie jest drukowana (numeracja zostaje jak na ekranie)
                 name = it["name"]
                 rows.append([f"{si}.{ii}", _p(name, base), _p(fmt_qty(it["quantity"], lang), right), it["unit"],
                              money_cell(it["unit_price"]), money_cell(it["value"])])
@@ -174,7 +194,7 @@ def build_offer_pdf(*, company: dict, logo: bytes | None, offer: dict, data: dic
         t.setStyle(TableStyle(style))
     else:
         rows = [[_p(L["lp"], hdr), _p(L["section"], hdr), _p(f"{L['value']} [{cur}]", hdr_r)]]
-        for si, s in enumerate(sections, 1):
+        for si, s in sections:
             rows.append([f"{si}", _p(s["name"], base), money_cell(s["value"])])
         t = Table(rows, colWidths=[W * 0.08, W * 0.67, W * 0.25], repeatRows=1)
         t.setStyle(TableStyle(head_style))
@@ -207,8 +227,18 @@ def build_offer_pdf(*, company: dict, logo: bytes | None, offer: dict, data: dic
         br = [[L["materials"], fmt(c["M"], lang)], [L["labor"], fmt(c["R"], lang)],
               [L["equipment"], fmt(c["S"], lang)], [L["transport"], fmt(c["T"], lang)],
               [L["other"], fmt(c["D"], lang)], [L["overhead"], fmt(sur, lang)]]
+        # pozycje z ręczną ceną i zaokrąglenia – żeby pozycje rozbicia sumowały się do ceny netto
+        fixed = Decimal(calc.get("fixed_adjustment") or 0)
+        if fixed != 0:
+            br.append([L["fixed_price"], fmt(fixed, lang)])
+        rd = Decimal(calc.get("rounding_diff") or 0) + Decimal(calc.get("lump_sum_adjustment") or 0)
+        if rd != 0:
+            br.append([L["rounding"], fmt(rd, lang)])
+        br.append([L["net"], fmt(calc["net"], lang)])
         bt = Table(br, colWidths=[W * 0.3, W * 0.2])
-        bt.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "DejaVu", 9), ("ALIGN", (1, 0), (1, -1), "RIGHT")]))
+        bt.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "DejaVu", 9), ("ALIGN", (1, 0), (1, -1), "RIGHT"),
+                                ("FONT", (0, len(br) - 1), (-1, len(br) - 1), "DejaVu-Bold", 9),
+                                ("LINEABOVE", (0, len(br) - 1), (-1, len(br) - 1), 0.5, colors.HexColor("#999999"))]))
         story += [_p(L["breakdown"], h2), bt]
 
     def block(title: str, text: str | None):
@@ -233,7 +263,11 @@ def build_offer_pdf(*, company: dict, logo: bytes | None, offer: dict, data: dic
         canvas.saveState()
         canvas.setFont("DejaVu", 7)
         canvas.setFillColor(colors.HexColor("#777777"))
-        canvas.drawString(16 * mm, 9 * mm, footer[:150])
+        # długa stopka zawija się w lewej części strony (do 3 linii) i nie nachodzi na numer oferty/strony
+        fp = Paragraph(escape(_printable(footer[:200])), ParagraphStyle(
+            "ft", fontName="DejaVu", fontSize=7, leading=8.5, textColor=colors.HexColor("#777777")))
+        _w, fh = fp.wrapOn(canvas, W * 0.6, 12 * mm)
+        fp.drawOn(canvas, 16 * mm, 14 * mm - fh)
         canvas.drawRightString(A4[0] - 16 * mm, 9 * mm, f"{offer['number']} · {L['page']} {doc_.page}")
         if notice:  # np. oferta odtworzona po aktualizacji (H-4) – na każdej stronie, nie do usunięcia z wydruku
             canvas.setFillColor(colors.HexColor("#b00020"))
