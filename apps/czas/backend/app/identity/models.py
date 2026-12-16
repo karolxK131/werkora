@@ -26,10 +26,12 @@ class User(CompanyMixin, TimestampMixin, Base):
     # konto ↔ kartoteka (księgowa zewnętrzna może nie mieć kartoteki)
     employee_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("employees.id"), unique=True)
     # Werkora: identyfikator konta na platformie (wspólne logowanie, app/identity/platform.py)
-    platform_user_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
+    # Werkora: konto platformy (public.users.id); ta sama osoba może mieć konto w kilku firmach
+    platform_user_id: Mapped[int | None] = mapped_column(BigInteger)
 
     __table_args__ = (
         UniqueConstraint("company_id", "email", name="uq_users_company_email"),
+        UniqueConstraint("company_id", "platform_user_id", name="uq_users_company_platform_user"),
         CheckConstraint("role IN (" + ", ".join(f"'{r}'" for r in ROLES) + ")", name="ck_users_role"),
         CheckConstraint("email = lower(email)", name="ck_users_email_lower"),
         # dokładnie jeden szef w firmie (przekazanie roli: identity.service.transfer_owner)

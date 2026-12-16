@@ -2,20 +2,22 @@
 # Produkcja: tylko po decyzji Karola (serwer, domena, kopie zapasowe – patrz README.md w tym katalogu).
 #
 #   cd deploy/werkora && cp env.example .env           # uzupełnij hasła i SECRET_KEY
-#   docker compose up -d --build wyceny-db czas-db
+#   docker compose up -d --build wyceny-db
 #   docker compose run --rm wyceny-migrate             # schemat Wycen + rola aplikacji bez obejścia RLS
 #   docker compose run --rm wyceny-migrate python -m app.seed --admin-email szef@firma.pl --generate-password --company-name "Firma"
 #   docker compose run --rm wyceny-migrate python -m app.platform list            # identyfikator firmy (UUID)
 #   docker compose run --rm wyceny-migrate python -m app.platform enable --tenant <UUID> --module TIME
 #   docker compose run --rm wyceny-migrate python -m app.platform enable --tenant <UUID> --module PROJECTS
-#   # wpisz UUID firmy do .env jako PLATFORM_TENANT_ID, potem:
-#   docker compose run --rm czas python -m app.migrate
+#   # PLATFORM_TENANT_ID w .env: puste = wiele firm Werkory; UUID = tylko ta jedna firma
+#   docker compose run --rm czas-migrate             # schemat „czas” jako właściciel (rola czas)
 #   docker compose up -d
 name: ${COMPOSE_PROJECT_NAME:-werkora}
 
 x-wyceny-env: &wyceny-env
   APP_ENV: ${APP_ENV:-production}
   MFA_ENFORCE: ${MFA_ENFORCE:-1}
+  # na razie bez weryfikacji dwuetapowej i kodów (decyzja Karola 2026-12-13); 0 = przywraca MFA
+  MFA_DISABLED: ${MFA_DISABLED:-1}
   SECRET_KEY: ${WYCENY_SECRET_KEY:?ustaw WYCENY_SECRET_KEY w .env}
   DATABASE_URL: postgresql+psycopg://wyceny_app:${WYCENY_APP_DB_PASSWORD:?}@wyceny-db:5432/wyceny
   CORS_ORIGINS: ${PUBLIC_URL:?ustaw PUBLIC_URL w .env}
@@ -61,7 +63,11 @@ services:
       POSTGRES_USER: wyceny
       POSTGRES_PASSWORD: ${WYCENY_DB_OWNER_PASSWORD:?ustaw WYCENY_DB_OWNER_PASSWORD w .env}
       POSTGRES_DB: wyceny
-    volumes: [wyceny_pg:/var/lib/postgresql]
+      CZAS_DB_PASSWORD: ${CZAS_DB_PASSWORD:?ustaw CZAS_DB_PASSWORD w .env}
+      CZAS_APP_DB_PASSWORD: ${CZAS_APP_DB_PASSWORD:?ustaw CZAS_APP_DB_PASSWORD w .env}
+    volumes:
+      - wyceny_pg:/var/lib/postgresql
+      - ./initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U wyceny -d wyceny"]
       interval: 5s
@@ -76,32 +82,38 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-production}
       SECRET_KEY: ${CZAS_SECRET_KEY:?ustaw CZAS_SECRET_KEY w .env}
-      DATABASE_URL: postgresql+psycopg://kadry:${CZAS_DB_PASSWORD:?}@czas-db:5432/kadry
+      # wspólna baza Werkora: ta sama baza co Wyceny, schemat „czas”; rola czas_app bez praw właściciela,
+      # więc RLS izoluje firmy także w bazie (initdb/10-czas.sh)
+      DATABASE_URL: postgresql+psycopg://czas_app:${CZAS_APP_DB_PASSWORD:?}@wyceny-db:5432/wyceny
+      DATABASE_SCHEMA: czas
       CORS_ORIGINS: ${PUBLIC_URL}
       FORWARDED_ALLOW_IPS: "*"
       FILES_DIR: /data/files
       PLATFORM_URL: http://wyceny:8000
-      PLATFORM_TENANT_ID: ${PLATFORM_TENANT_ID:-}
+      PLATFORM_TENANT_ID: ${PLATFORM_TENANT_ID:-}   # puste = wiele firm Werkory (faza 2)
     volumes: [czas_files:/data/files]
     depends_on:
-      czas-db: {condition: service_healthy}
+      wyceny-db: {condition: service_healthy}
 
-  czas-db:
-    image: postgres:18
-    restart: unless-stopped
+  # migracje Czasu: rola właściciela schematu „czas” (aplikacja działa jako czas_app pod RLS)
+  czas-migrate:
+    build:
+      context: ../../apps/czas
+      args: {VITE_WERKORA: "1"}
+    profiles: ["tools"]
     environment:
-      POSTGRES_USER: kadry
-      POSTGRES_PASSWORD: ${CZAS_DB_PASSWORD:?ustaw CZAS_DB_PASSWORD w .env}
-      POSTGRES_DB: kadry
-    volumes: [czas_pg:/var/lib/postgresql]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U kadry"]
-      interval: 5s
-      retries: 20
+      APP_ENV: ${APP_ENV:-production}
+      SECRET_KEY: ${CZAS_SECRET_KEY:?ustaw CZAS_SECRET_KEY w .env}
+      DATABASE_URL: postgresql+psycopg://czas:${CZAS_DB_PASSWORD:?}@wyceny-db:5432/wyceny
+      DATABASE_SCHEMA: czas
+      PLATFORM_URL: http://wyceny:8000
+      PLATFORM_TENANT_ID: ${PLATFORM_TENANT_ID:-}
+    command: ["python", "-m", "app.migrate"]
+    depends_on:
+      wyceny-db: {condition: service_healthy}
 
 volumes:
   wyceny_pg:
-  czas_pg:
   documents:
   czas_files:
   caddy_data:

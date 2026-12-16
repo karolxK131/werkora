@@ -145,6 +145,10 @@ class Settings:
     # E7-07 (J-2): wymaganie MFA dla Właściciela i Administratora (oraz wszystkich w firmie z require_mfa).
     # Wyłączalne tylko poza produkcją (testy); w produkcji zawsze włączone.
     mfa_enforce: bool = True
+    # Werkora (decyzja Karola 2026-12-13): logowanie dwuskładnikowe i kody można na razie całkiem wyłączyć
+    # (MFA_DISABLED=1) – logowanie samym hasłem, bez kodu z telefonu i kodów zapasowych, także dla kont,
+    # które miały MFA włączone (sekret zostaje w bazie, więc po MFA_DISABLED=0 wraca bez ponownej konfiguracji).
+    mfa_disabled: bool = False
 
     @property
     def is_production(self) -> bool:
@@ -245,6 +249,7 @@ def load_settings() -> Settings:
         import_max_mb=_int("IMPORT_MAX_MB", 10, 1, 200),
         import_max_rows=_int("IMPORT_MAX_ROWS", 20000, 10, 1000000),
         mfa_enforce=True if env == "production" else os.environ.get("MFA_ENFORCE", "0" if env == "test" else "1") == "1",
+        mfa_disabled=os.environ.get("MFA_DISABLED", "0") == "1",
     )
 
 

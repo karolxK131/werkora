@@ -26,7 +26,7 @@ export default function Account() {
             Konto Werkora
           </Title>
           <Text size="sm">
-            Logujesz się wspólnym kontem Werkora (Czas pracy, Wyceny, Projektowanie). Hasło i weryfikację dwuetapową
+            Logujesz się wspólnym kontem Werkora (Czas pracy, Wyceny, Projektowanie). Hasło
             ustawia się w koncie Werkora, nie w module Czas pracy.
           </Text>
         </Card>

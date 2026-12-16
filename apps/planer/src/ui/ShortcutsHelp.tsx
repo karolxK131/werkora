@@ -24,7 +24,7 @@ export function ShortcutsHelp() {
         <div className="dialog-title">Skróty klawiaturowe i obsługa myszy</div>
         <table className="rtable help">
           <tbody>
-            {[['Ctrl+O', 'Otwórz PDF lub projekt'], ['Ctrl+S / Ctrl+Shift+S', 'Zapisz / Zapisz jako'], ['Ctrl+Shift+E', 'Eksport PDF'], ['Esc', 'Przerwij / wyjdź z narzędzia / odznacz'], ...allShortcuts().map((s) => [s.keys, s.label])].map(([k, l]) => (
+            {[['Ctrl+O', 'Otwórz PDF lub projekt'], ['Ctrl+S / Ctrl+Shift+S', 'Zapisz / Zapisz jako'], ['Ctrl+Shift+E', 'Eksport PDF'], ['Esc', 'Przerwij / wyjdź z narzędzia / odznacz'], ...allShortcuts().filter((s) => s.label).map((s) => [s.keys, s.label])].map(([k, l]) => (
               <tr key={k}><td><kbd>{k}</kbd></td><td>{l}</td></tr>
             ))}
             {MOUSE.map(([k, l]) => <tr key={k}><td>{k}</td><td>{l}</td></tr>)}

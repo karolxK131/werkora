@@ -1,5 +1,4 @@
 import {
-  ActionIcon,
   AppShell,
   Badge,
   Burger,
@@ -10,8 +9,8 @@ import {
   NavLink,
   ScrollArea,
   Stack,
+  Tabs,
   Text,
-  Tooltip,
   useComputedColorScheme,
   useMantineColorScheme,
 } from '@mantine/core'
@@ -23,29 +22,24 @@ import {
   IconCalendarWeek,
   IconClipboardCheck,
   IconChecklist,
-  IconClockHour4,
   IconCoin,
   IconHome,
   IconFileCertificate,
   IconId,
   IconListCheck,
-  IconLogout,
-  IconMoon,
-  IconSettings,
   IconSitemap,
-  IconSun,
-  IconUser,
   IconUsers,
 } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { api, isLoggedIn, logout } from './api'
+import { api, isLoggedIn, logout, ROLE_LABELS } from './api'
 import ForcePasswordChange from './components/ForcePasswordChange'
 import { lazy, Suspense, useEffect } from 'react'
 import Home from './pages/Home'
 import Login from './pages/Login'
 import { can, useMe } from './useMe'
 import { ModuleSwitcher } from './werkora/ModuleSwitcher'
+import { WERKORA_HEADER_HEIGHT, WerkoraHeader } from './werkora/WerkoraHeader'
 import { WERKORA, fetchPlatformMe, platformLoginUrl } from './werkora/mode'
 
 // Ekrany rzadziej używane ładowane osobno (szybszy start na telefonie).
@@ -114,14 +108,40 @@ const NAV: NavSection[] = [
     items: [
       { to: '/organizacja', label: 'Organizacja', icon: IconSitemap, perm: 'employee.manage' },
       { to: '/uzytkownicy', label: 'Użytkownicy', icon: IconUsers, perm: 'user.manage' },
-      { to: '/ustawienia', label: 'Ustawienia firmy', icon: IconSettings, perm: 'settings.manage' },
     ],
   },
-  {
-    title: 'Konto',
-    items: [{ to: '/konto', label: 'Moje konto', icon: IconUser }],
-  },
 ]
+// Ustawienia firmy i Moje konto nie są w menu – otwiera je zębatka w prawym górnym rogu (jak w innych modułach Werkora).
+
+/** Werkora: sekcja wspólnych ustawień – Czas pracy (z uprawnieniem do ustawień firmy) albo Moje konto. */
+const settingsTarget = (company: boolean) => (company ? '/ustawienia/czas' : '/ustawienia/konto')
+
+/** Werkora: dawne adresy ustawień Czasu pracy prowadzą do wspólnych ustawień. */
+function ToPlatformSettings({ company }: { company: boolean }) {
+  useEffect(() => window.location.replace(settingsTarget(company)), [company])
+  return <Loader />
+}
+
+/** Ustawienia (zębatka w nagłówku): zakładki „Ustawienia firmy” (z uprawnieniem) i „Moje konto”. */
+function SettingsHub({ company }: { company: boolean }) {
+  const loc = useLocation()
+  const nav = useNavigate()
+  const tab = company && loc.pathname.startsWith('/ustawienia') ? 'company' : 'account'
+  return (
+    <Stack gap="md">
+      <Tabs value={tab} onChange={(v) => nav(v === 'company' ? '/ustawienia' : '/konto')} keepMounted={false}>
+        <Tabs.List mb="md">
+          {company && <Tabs.Tab value="company">Ustawienia firmy</Tabs.Tab>}
+          <Tabs.Tab value="account">Moje konto</Tabs.Tab>
+        </Tabs.List>
+        <Tabs.Panel value="company">{company && <Settings />}</Tabs.Panel>
+        <Tabs.Panel value="account">
+          <Account />
+        </Tabs.Panel>
+      </Tabs>
+    </Stack>
+  )
+}
 
 /** Liczba spraw czekających na użytkownika – te same zapytania co na stronie Start (wspólny cache). */
 function useNavCounts(approver: boolean, leaveApprover: boolean) {
@@ -183,47 +203,33 @@ function Shell() {
     .filter((s) => s.items.length > 0)
   const isActive = (to: string) => (to === '/' ? loc.pathname === '/' : loc.pathname === to || loc.pathname.startsWith(to + '/'))
   return (
-    <AppShell header={{ height: 56 }} navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="md">
+    <AppShell header={{ height: WERKORA_HEADER_HEIGHT }} navbar={{ width: 248, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="md">
       <AppShell.Header className="app-header">
-        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
-          <Group gap="xs" wrap="nowrap">
-            <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" color="var(--app-header-fg)" />
-            <IconClockHour4 color="var(--app-header-accent)" aria-hidden />
-            <Text fw={600} truncate>
-              {me.company_name}
-            </Text>
-          </Group>
-          {WERKORA && platform.data && (
-            <ModuleSwitcher modules={platform.data.modules} current="TIME" compact={!!mobile} onDark />
-          )}
-          <Group gap="xs" wrap="nowrap">
-            <Tooltip label="Tryb jasny / ciemny">
-              <ActionIcon
-                variant="subtle"
-                c="var(--app-header-fg)"
-                aria-label="Tryb jasny / ciemny"
-                onClick={() => setColorScheme(scheme === 'dark' ? 'light' : 'dark')}
-              >
-                {scheme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
-              </ActionIcon>
-            </Tooltip>
-            <Tooltip label="Wyloguj">
-              <ActionIcon
-                variant="subtle"
-                c="var(--app-header-fg)"
-                aria-label="Wyloguj"
-                onClick={async () => {
-                  await logout()
-                  qc.clear()
-                  if (WERKORA) window.location.assign('/login')
-                  else nav('/login', { replace: true })
-                }}
-              >
-                <IconLogout size={18} />
-              </ActionIcon>
-            </Tooltip>
-          </Group>
-        </Group>
+        <WerkoraHeader
+          module="TIME"
+          modules={WERKORA ? platform.data?.modules ?? [] : []}
+          userName={me.name}
+          userRole={ROLE_LABELS[me.role] ?? me.role}
+          dark={scheme === 'dark'}
+          onToggleDark={() => setColorScheme(scheme === 'dark' ? 'light' : 'dark')}
+          compact={!!mobile}
+          homeHref={import.meta.env.BASE_URL}
+          onSettings={() => {
+            close()
+            // Werkora: wspólne ustawienia wszystkich modułów (strona platformy)
+            if (WERKORA) window.location.assign(settingsTarget(can(me, 'settings.manage')))
+            else nav(can(me, 'settings.manage') ? '/ustawienia' : '/konto')
+          }}
+          settingsHref={WERKORA ? settingsTarget(can(me, 'settings.manage')) : can(me, 'settings.manage') ? '/ustawienia' : '/konto'}
+          settingsActive={loc.pathname.startsWith('/ustawienia') || loc.pathname.startsWith('/konto')}
+          start={<Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" />}
+          onLogout={async () => {
+            await logout()
+            qc.clear()
+            if (WERKORA) window.location.assign('/login')
+            else nav('/login', { replace: true })
+          }}
+        />
       </AppShell.Header>
       <AppShell.Navbar p="xs" component="nav" aria-label="Menu główne">
         <AppShell.Section grow component={ScrollArea}>
@@ -263,7 +269,7 @@ function Shell() {
         <Suspense fallback={<Loader />}>
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/konto" element={<Account />} />
+          <Route path="/konto" element={WERKORA ? <ToPlatformSettings company={false} /> : <SettingsHub company={can(me, 'settings.manage')} />} />
           <Route path="/karta" element={<MyTimesheet />} />
           <Route path="/karta/:week" element={<MyTimesheet />} />
           <Route path="/karty/:id" element={<TimesheetReview />} />
@@ -283,7 +289,7 @@ function Shell() {
           <Route path="/pracownicy/:id" element={<EmployeeDetail />} />
           {can(me, 'employee.manage') && <Route path="/organizacja" element={<Organization />} />}
           {can(me, 'user.manage') && <Route path="/uzytkownicy" element={<Users />} />}
-          {can(me, 'settings.manage') && <Route path="/ustawienia" element={<Settings />} />}
+          <Route path="/ustawienia" element={WERKORA ? <ToPlatformSettings company={can(me, 'settings.manage')} /> : <SettingsHub company={can(me, 'settings.manage')} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </Suspense>

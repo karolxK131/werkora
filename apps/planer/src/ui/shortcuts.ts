@@ -1,6 +1,7 @@
 import { getEditorStore } from '../store/editor'
 import { getTool } from '../tools/registry'
 import { isTyping } from './InteractionLayer'
+import { pickFavorite, useFavorites } from './favorites'
 
 export interface Shortcut {
   keys: string
@@ -24,6 +25,13 @@ export const shortcuts: Shortcut[] = [
   { keys: 'PageUp', label: 'Poprzednia strona', match: (e) => e.key === 'PageUp', run: () => st().goToPageOffset(-1) },
   { keys: 'H', label: 'Rączka (przesuwanie widoku)', match: (e) => !ctrl(e) && !e.shiftKey && e.code === 'KeyH', run: () => st().setTool('pan') },
   { keys: 'V / Esc', label: 'Zaznaczanie', match: (e) => !ctrl(e) && !e.shiftKey && e.code === 'KeyV', run: () => st().setActiveSymbol(null) },
+  // 1–9: kolejne symbole z paska ulubionych (w pomocy skrótów jeden wiersz)
+  ...Array.from({ length: 9 }, (_, i): Shortcut => ({
+    keys: i === 0 ? '1 … 9' : '',
+    label: i === 0 ? 'Symbol z paska ulubionych (1 = pierwszy, 2 = drugi…)' : '',
+    match: (e) => !ctrl(e) && !e.altKey && e.code === `Digit${i + 1}` && !!useFavorites.getState().ids[i],
+    run: () => pickFavorite(useFavorites.getState().ids[i]!),
+  })),
 ]
 
 const extra: Shortcut[] = []

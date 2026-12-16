@@ -91,6 +91,11 @@ EMPLOYEE_ROUTES: dict[tuple[str, str], Any] = {
     # konto i sesja
     ("GET", "/api/auth/me"): PASS,
     ("GET", "/api/platform/me"): PASS,  # Werkora: moduły w przełączniku (bez kosztów)
+    # Werkora: plany Projektowania (monter z rolą w Projektowaniu) – bez danych kosztowych
+    ("GET", "/api/platform/plans"): PASS,
+    ("GET", "/api/platform/plans/{uid}"): PASS,
+    ("PUT", "/api/platform/plans/{uid}"): PASS,
+    ("DELETE", "/api/platform/plans/{uid}"): PASS,
     ("POST", "/api/auth/change-password"): PASS,
     ("POST", "/api/session/tenant"): PASS,
     ("POST", "/api/auth/logout"): PASS,
@@ -132,6 +137,10 @@ EMPLOYEE_ROUTES: dict[tuple[str, str], Any] = {
                                                                 "gross", "labor_hours")},
     ("GET", "/api/offers"): OFFER_VIEW,
     ("GET", "/api/dashboard"): DASHBOARD_VIEW,
+    # raporty z budowy (Werkora): pracownik wysyła zużyty materiał i godziny; te trasy nie zwracają kosztów
+    ("GET", "/api/site-reports/form"): PASS,
+    ("POST", "/api/site-reports"): PASS,
+    ("GET", "/api/site-reports/mine"): PASS,
 }
 
 # Klucze, które NIGDY nie mogą pojawić się w odpowiedzi dla employee (sprawdzane w testach generowanych).

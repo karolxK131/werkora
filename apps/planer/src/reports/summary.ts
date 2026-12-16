@@ -13,8 +13,9 @@ export const CATEGORY_LABELS: Record<CountAs, string> = {
   sensor: 'Czujniki i sterowanie',
   device: 'Punkty zasilania urządzeń i wentylatory',
   lowvoltage: 'Teletechnika',
+  other: 'Aparaty, pomiary i inne oznaczenia',
 }
-const CATEGORY_ORDER: CountAs[] = ['outlet', 'switch', 'light', 'board', 'device', 'sensor', 'lowvoltage']
+const CATEGORY_ORDER: CountAs[] = ['outlet', 'switch', 'light', 'board', 'device', 'sensor', 'lowvoltage', 'other']
 
 export interface ReportScope {
   /** null = cały projekt */

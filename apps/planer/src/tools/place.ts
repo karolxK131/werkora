@@ -4,6 +4,7 @@ import { getEditorStore } from '../store/editor'
 import { transient } from '../store/transient'
 import { registerTool, type Tool, type ToolEvent } from './registry'
 import { snap } from './snapping'
+import { isWallSymbol, snapToWall } from './walls'
 
 const st = () => getEditorStore().getState()
 
@@ -17,11 +18,22 @@ export function placeSymbolAt(symbolId: string, x: number, y: number, rotation =
   return el.id
 }
 
+/** Miejsce i obrót wstawianego symbolu: symbole ścienne przyklejają się do ściany, pozostałe – do punktów/siatki. */
+function placement(e: ToolEvent, symbolId: string) {
+  const page = st().currentPage!
+  if (isWallSymbol(symbolId)) {
+    const w = snapToWall(e.page, e.view.zoom, page, e.alt)
+    if (w) return { x: w.p.x, y: w.p.y, rotation: w.rotation, wall: w.seg, snapPoint: null }
+  }
+  const r = snap(e.page, e.view.zoom, page, e.alt)
+  return { x: r.p.x, y: r.p.y, rotation: transient().placeRotation, wall: null, snapPoint: r.snapped === 'point' ? r.p : null }
+}
+
 function updateGhost(e: ToolEvent) {
   const id = st().activeSymbolId
   if (!id) return
-  const r = snap(e.page, e.view.zoom, st().currentPage!, e.alt)
-  transient().set({ ghost: { symbolId: id, x: r.p.x, y: r.p.y, rotation: transient().placeRotation }, snapPoint: r.snapped === 'point' ? r.p : null })
+  const pl = placement(e, id)
+  transient().set({ ghost: { symbolId: id, x: pl.x, y: pl.y, rotation: pl.rotation }, snapPoint: pl.snapPoint, snapWall: pl.wall })
 }
 
 export function rotatePlacement(delta: number) {
@@ -37,12 +49,15 @@ export const placeTool: Tool = {
     if (e.button !== 0) return
     const id = st().activeSymbolId
     if (!id) return
-    const r = snap(e.page, e.view.zoom, st().currentPage!, e.alt)
-    const newId = placeSymbolAt(id, r.p.x, r.p.y)
-    if (newId) st().select([newId])
+    const pl = placement(e, id)
+    const newId = placeSymbolAt(id, pl.x, pl.y, pl.rotation)
+    if (newId) {
+      st().select([newId])
+      if (pl.wall) st().setStatus(`Przyklejono do ściany (obrót ${pl.rotation}°). Alt – wstawienie bez przyklejania.`)
+    }
   },
   cancel() {
-    transient().set({ ghost: null, snapPoint: null })
+    transient().set({ ghost: null, snapPoint: null, snapWall: null })
   },
   key(e) {
     if (e.code === 'KeyR' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
@@ -54,7 +69,7 @@ export const placeTool: Tool = {
       return true
     }
     if (e.key === 'Escape') {
-      transient().set({ ghost: null, snapPoint: null })
+      transient().set({ ghost: null, snapPoint: null, snapWall: null })
       st().setActiveSymbol(null)
       return true
     }

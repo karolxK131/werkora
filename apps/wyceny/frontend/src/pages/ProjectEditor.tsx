@@ -41,6 +41,7 @@ import { CalculatorsTab } from './project/CalculatorsTab'
 import { EmployeeProjectView } from './project/EmployeeView'
 import { LOCKED_STATUSES, LockBanner } from './project/LockBanner'
 import { DataTab, HistoryTab, OfferTab } from './project/OfferTab'
+import { ExecutionTab } from './project/ExecutionTab'
 import { SettingsTab } from './project/SettingsTab'
 import { VariantsTab, VersionsTab } from './project/VersionsTab'
 
@@ -842,6 +843,7 @@ export default function ProjectEditor() {
               <Tabs.Tab value="offer">Oferta</Tabs.Tab>
               <Tabs.Tab value="versions">Wersje ({p.versions.length})</Tabs.Tab>
               <Tabs.Tab value="variants">Warianty</Tabs.Tab>
+              <Tabs.Tab value="execution">Realizacja</Tabs.Tab>
               <Tabs.Tab value="calc">Kalkulatory</Tabs.Tab>
               <Tabs.Tab value="history">Historia</Tabs.Tab>
             </Tabs.List>
@@ -862,6 +864,9 @@ export default function ProjectEditor() {
             </Tabs.Panel>
             <Tabs.Panel value="variants">
               <VariantsTab p={p} onCreate={() => setDupOpen(true)} canEdit={!readOnly} />
+            </Tabs.Panel>
+            <Tabs.Panel value="execution">
+              <ExecutionTab p={p} canEdit={!readOnly} />
             </Tabs.Panel>
             <Tabs.Panel value="calc">
               <CalculatorsTab p={p} mut={mut} canEdit={!contentRO} />

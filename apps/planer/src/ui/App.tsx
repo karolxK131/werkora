@@ -11,6 +11,7 @@ import '../tools'
 import { ElementsOverlay } from './ElementsOverlay'
 import { ScreenOverlay } from './ScreenOverlay'
 import { LibraryPanel } from './LibraryPanel'
+import { FavoritesBar } from './FavoritesBar'
 import { PropertiesPanel } from './PropertiesPanel'
 import { LayersPanel } from './LayersPanel'
 import { Tabs } from './Tabs'
@@ -26,6 +27,7 @@ import { InstallButton, UpdateBanner } from './PwaBanner'
 import { startAutosave } from '../io/projectFile'
 import { getEditorStore } from '../store/editor'
 import { useTransient } from '../store/transient'
+import { pdfWallIndex } from '../tools/walls'
 
 export function App() {
   const [dragOver, setDragOver] = useState(false)
@@ -51,10 +53,12 @@ export function App() {
     window.addEventListener('keydown', kd)
     // wyjście z narzędzia wstawiania usuwa podgląd symbolu
     const unsub = getEditorStore().subscribe((s, prev) => {
-      if (s.tool !== prev.tool && s.tool !== 'place') useTransient.getState().set({ ghost: null, snapPoint: null })
+      if (s.tool !== prev.tool && s.tool !== 'place') useTransient.getState().set({ ghost: null, snapPoint: null, snapWall: null })
       // wybranie narzędzia lub symbolu w wysuniętej bibliotece chowa ją, żeby od razu wstawiać na planie
       if (s.tool !== prev.tool || s.activeSymbolId !== prev.activeSymbolId) setDrawer((d) => (d === 'left' ? null : d))
       if (s.currentPage !== prev.currentPage) useTransient.getState().set({ preview: null, marquee: null, draft: null })
+      // ściany strony wykrywane w tle od chwili wybrania symbolu do wstawienia – gotowe, zanim padnie pierwsze kliknięcie
+      if (s.currentPage && s.tool === 'place' && (s.tool !== prev.tool || s.currentPage !== prev.currentPage || s.sources !== prev.sources)) pdfWallIndex(s.currentPage)
     })
     const stopAutosave = startAutosave()
     // sygnał gotowości (skróty klawiaturowe aktywne) – używany przez testy e2e
@@ -99,9 +103,12 @@ export function App() {
         <ChoiceDialog />
         <ContextMenu />
         <ShortcutsHelp />
-        <Workspace overlay={<InteractionLayer><ScreenOverlay /></InteractionLayer>}>
-          <ElementsOverlay />
-        </Workspace>
+        <FavoritesBar />
+        <div className="center-body">
+          <Workspace overlay={<InteractionLayer><ScreenOverlay /></InteractionLayer>}>
+            <ElementsOverlay />
+          </Workspace>
+        </div>
       </main>
       <aside className="panel panel-right">
         <Tabs testId="right-tabs" tabs={[{ id: 'props', label: 'Właściwości', content: <PropertiesPanel /> }, { id: 'layers', label: 'Warstwy', content: <LayersPanel /> }, { id: 'reports', label: 'Zestawienie', content: <ReportsPanel /> }]} />

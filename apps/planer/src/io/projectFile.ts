@@ -42,6 +42,8 @@ export function newProject() {
 
 /** Zapis projektu. Ctrl+S zapisuje do tego samego pliku (jeśli przeglądarka na to pozwala). */
 export async function saveProject(saveAs = false): Promise<boolean> {
+  // Werkora (faza 5): Zapisz = serwer firmy (z kolejką offline); Zapisz jako = plik na dysku jak dotąd
+  if (import.meta.env.VITE_WERKORA === '1' && !saveAs) return (await import('../werkora/planSync')).saveToServer()
   const s = st()
   const bytes = currentPlanerBytes()
   const name = `${safeFileName(s.project.name)}.planer`

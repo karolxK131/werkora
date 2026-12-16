@@ -17,7 +17,7 @@ from sqlalchemy import select
 
 
 def check(db) -> dict:
-    from .models import Document, Tenant
+    from .models import Document, PlanFile, Tenant
     from .services.documents import DocumentIntegrityError, read
     from .storage import get_storage
     from .tenancy import use_tenant
@@ -34,6 +34,7 @@ def check(db) -> dict:
                     read(doc)
                 except DocumentIntegrityError as e:
                     report["missing_or_damaged"].append({"tenant": str(tid), "document": doc.id, "error": str(e)})
+            known.update(db.scalars(select(PlanFile.storage_key)))  # Werkora: plany Projektowania (faza 5)
     st = get_storage()
     for tid in tenant_ids:
         for key in st.keys(f"{tid}/"):

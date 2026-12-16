@@ -58,6 +58,7 @@ def me_out(db: Session, u: User) -> dict:
     d["tenants"] = [{"id": str(m.tenant_id), "name": m.tenant.name, "role": m.role} for m in memberships(db, u)]
     d["mfa_required"] = bool(getattr(u, "mfa_required", False))
     d["mfa_setup_required"] = d["mfa_required"] and not u.totp_secret
+    d["mfa_available"] = not settings.mfa_disabled  # Werkora: MFA_DISABLED=1 ukrywa całe logowanie dwuskładnikowe
     return d
 
 
@@ -107,7 +108,7 @@ def login(request: Request, response: Response, form: OAuth2PasswordRequestForm 
     if form.password in KNOWN_DEFAULT_PASSWORDS and not u.must_change_password:
         u.must_change_password = True
         audit(db, u, "force_password_change", "user", u.id, reason="known_default_password")
-    if u.totp_secret:
+    if u.totp_secret and not settings.mfa_disabled:
         # E7-07: hasło poprawne, ale dostęp dopiero po kodzie – krótka sesja bez dostępu do danych
         token, s = create_session(db, u, None, request, mfa_ok=False)
         set_session_cookies(response, token, s)

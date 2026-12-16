@@ -19,11 +19,32 @@ config.set_main_option("sqlalchemy.url",
 target_metadata = Base.metadata
 
 
+def _include_name(schema: str):
+    """Wspólna baza: przy search_path czas,public PostgreSQL pokazuje też tabele Wycen z public – porównujemy
+    (alembic check / autogenerate) tylko tabele Czasu pracy."""
+    if not schema:
+        return None
+
+    def include(name, type_, parent_names):
+        return type_ != "table" or name in target_metadata.tables
+
+    return include
+
+
 def run_migrations_online() -> None:
+    schema = app_settings.db_schema
+    connect_args = {"options": f"-csearch_path={schema},public"} if schema else {}
     connectable = engine_from_config(config.get_section(config.config_ini_section, {}), prefix="sqlalchemy.",
-                                     poolclass=pool.NullPool)
+                                     poolclass=pool.NullPool, connect_args=connect_args)
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
+        if schema:  # wspólna baza Werkora: własny schemat i własna tabela wersji (public.alembic_version = Wyceny)
+            # schemat zakłada zwykle administrator bazy (deploy/werkora/initdb); CREATE SCHEMA tylko gdy go brak,
+            # bo nawet IF NOT EXISTS wymaga prawa CREATE do całej bazy
+            if not connection.exec_driver_sql("SELECT 1 FROM pg_namespace WHERE nspname = %s", (schema,)).scalar():
+                connection.exec_driver_sql(f'CREATE SCHEMA "{schema}"')
+            connection.commit()
+        context.configure(connection=connection, target_metadata=target_metadata, compare_type=True,
+                          version_table_schema=schema or None, include_name=_include_name(schema))
         with context.begin_transaction():
             # Blokada przed równoczesnymi migracjami; zwalniana z końcem transakcji.
             connection.exec_driver_sql("SELECT pg_advisory_xact_lock(724391002)")
