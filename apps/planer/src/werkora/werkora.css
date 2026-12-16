@@ -11,15 +11,93 @@ html.werkora {
 }
 .werkora-shell { display: flex; flex-direction: column; height: 100%; }
 .werkora-body { flex: 1; min-height: 0; }
-.werkora-bar {
-  display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 10px;
-  background: var(--surface); border-bottom: 3px solid #166534; flex: none;
-}
-.werkora-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--heading); text-decoration: none; font-size: 14px; }
-.werkora-mark { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: #374151; color: #fff; font-size: 13px; }
-.werkora-spacer { flex: 1; }
+/* Wspólny nagłówek Werkora (WerkoraHeader.tsx) – ta sama wysokość i układ co w Wycenach i Czasie pracy. */
+.werkora-bar { height: 60px; flex: none; position: relative; z-index: 5; }
+.werkora-bar .werkora-header { font-size: 14px; }
+/* logo modułu jest w nagłówku Werkora – w pasku narzędzi zostają same narzędzia */
+html.werkora .app-header .brand { display: none; }
+/* panele i przyciski bliżej wyglądu Wycen i Czasu pracy (zaokrąglenia, czcionka) */
+html.werkora { font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+html.werkora button, html.werkora select, html.werkora input, html.werkora textarea { border-radius: 8px; }
+html.werkora .tool-btn, html.werkora .icon-btn { border-radius: 8px; }
 .werkora-offline { font-size: 12px; color: #14532D; background: #DCFCE7; border-radius: 999px; padding: 2px 10px; }
 .werkora-tenant { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .werkora-wait { display: grid; place-items: center; height: 100%; color: var(--muted); }
 .werkora-block { max-width: 520px; margin: 12vh auto; padding: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .werkora-block h1 { font-size: 20px; margin: 0 0 8px; color: var(--heading); }
+
+/* Tryb nocny (przełącznik w nagłówku, wspólny z innymi modułami). Arkusz z rzutem zostaje biały jak papier. */
+html.dark {
+  --bg: #1B1B1F;
+  --surface: #232328;
+  --bg-3: #2F2F35;
+  --line: #3F3F46;
+  --line-strong: #52525B;
+  --text: #E5E7EB;
+  --heading: #F3F4F6;
+  --muted: #A1A1AA;
+  --canvas: #121214;
+  --danger: #F87171;
+  --ok: #4ADE80;
+  --warn: #FACC15;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.5);
+  color-scheme: dark;
+}
+html.werkora.dark {
+  --accent: #22C55E;
+  --accent-strong: #166534;
+  --accent-hover: #15803D;
+  --accent-soft: rgba(34, 197, 94, 0.18);
+  --accent-soft-2: rgba(34, 197, 94, 0.10);
+  --accent-ink: #86EFAC;
+}
+html.dark button:hover:not(:disabled) { border-color: #71717A; }
+html.dark button:active:not(:disabled) { background: #3F3F46; }
+html.dark button[aria-pressed='true']:hover:not(:disabled) { background: rgba(34, 197, 94, 0.28); }
+html.dark * { scrollbar-color: #52525B transparent; }
+html.dark .acc-calibrated { background: rgba(74, 222, 128, 0.12); }
+html.dark .acc-declared { background: rgba(250, 204, 21, 0.12); }
+html.dark .empty-steps li::marker, html.dark .sb-tool .ico { color: var(--accent-ink); }
+
+/* Panele boczne jak menu w Wycenach i Czasie pracy: ta sama szerokość (248 px) i białe tło obok szarego środka. */
+@media (min-width: 1181px) {
+  html.werkora .app { grid-template-columns: 248px 1fr 296px; }
+}
+html.werkora .panel { background: var(--surface); }
+
+/* Menu „Projekty” po lewej – ten sam wygląd co menu w Czasie pracy i Wycenach. */
+.werkora-main { flex: 1; min-height: 0; display: flex; }
+.werkora-main .werkora-body { position: relative; min-width: 0; }
+.wk-nav { width: 248px; flex: none; display: flex; flex-direction: column; background: var(--surface); border-right: 1px solid var(--line); padding: 8px; box-sizing: border-box; font-size: 14px; }
+.wk-nav[data-collapsed] { width: 56px; }
+.wk-nav-scroll { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.wk-nav-section { padding: 12px 12px 4px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+html.werkora .wk-nav-link { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 6px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text); text-align: left; font-size: 14px; }
+.wk-nav[data-collapsed] .wk-nav-link { justify-content: center; padding: 6px 0; }
+html.werkora .wk-nav-link:hover:not(:disabled) { background: var(--bg-3); border-color: transparent; }
+html.werkora .wk-nav-link[data-active] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent-strong); }
+.wk-nav-ico { display: grid; place-items: center; flex: none; }
+.wk-nav-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.wk-nav-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-nav-sub { font-size: 12px; color: var(--muted); font-weight: 400; }
+html.werkora .wk-nav-collapse { color: var(--muted); margin-top: 4px; }
+@media (max-width: 760px) { .wk-nav:not([data-collapsed]) { width: 200px; } }
+
+/* Strona „Wszystkie projekty” – nad edytorem, jak strona listy w Wycenach. */
+.wk-projects { position: absolute; inset: 0; z-index: 10; overflow: auto; background: var(--bg); padding: 16px 20px; font-size: 14px; }
+.wk-projects-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.wk-projects-head h1 { margin: 0; font-size: 28px; font-weight: 700; color: var(--heading); }
+.wk-projects-empty { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 24px; max-width: 640px; }
+.wk-projects-empty p { margin: 0 0 6px; }
+.wk-projects-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.wk-project { position: relative; }
+html.werkora .wk-project-open { display: grid; grid-template-columns: 36px 1fr; grid-template-rows: auto auto; column-gap: 12px; row-gap: 2px; align-items: center; width: 100%; padding: 14px 40px 14px 14px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; min-height: 76px; }
+html.werkora .wk-project-open:hover:not(:disabled) { border-color: var(--accent); background: var(--surface); }
+.wk-project[data-current] .wk-project-open { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent-strong); }
+.wk-project-ico { grid-row: 1 / 3; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; background: var(--accent-strong); color: #fff; }
+.wk-project-name { font-weight: 600; color: var(--heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-project-meta { font-size: 12px; color: var(--muted); }
+.wk-project-badge { position: absolute; right: 40px; top: 10px; font-size: 11px; color: var(--accent-ink); background: var(--accent-soft); border-radius: 999px; padding: 1px 8px; }
+html.werkora .wk-project-del { position: absolute; top: 8px; right: 8px; width: 28px; min-height: 28px; padding: 0; border-color: transparent; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; }
+html.werkora .wk-project-del:hover:not(:disabled) { color: var(--danger); border-color: var(--line); }
+.wk-projects-note { margin-top: 18px; font-size: 13px; }

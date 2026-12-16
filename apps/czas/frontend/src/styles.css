@@ -13,14 +13,10 @@ body {
   color: var(--app-heading);
 }
 
-/* Grafitowy pasek górny z bursztynowym logo. */
+/* Pasek górny: wspólny nagłówek Werkora (src/werkora/WerkoraHeader.tsx) – sam rysuje tło i kolor modułu. */
 .app-header {
-  background: var(--app-header-bg);
-  color: var(--app-header-fg);
+  background: transparent;
   border-bottom: none;
-}
-.app-header .mantine-ActionIcon-root:hover {
-  background: rgba(255, 255, 255, 0.12);
 }
 
 /* Menu: grupy z podpisami; aktywna pozycja wyróżniona bursztynowym paskiem, nie tylko kolorem. */

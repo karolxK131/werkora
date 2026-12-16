@@ -25,7 +25,7 @@ export const MODULE_COLORS_ON_DARK: Record<WerkoraModule['code'], string> = {
   PROJECTS: '#86EFAC',
 }
 
-function ModuleIcon({ code }: { code: WerkoraModule['code'] }) {
+export function ModuleIcon({ code }: { code: WerkoraModule['code'] }) {
   const common = {
     width: 18,
     height: 18,

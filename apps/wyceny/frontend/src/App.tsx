@@ -1,39 +1,27 @@
 import {
-  ActionIcon,
   AppShell,
   Paper,
   Burger,
-  Divider,
   Group,
   NavLink,
   ScrollArea,
   Select,
   Stack,
   Text,
-  ThemeIcon,
-  Tooltip,
   UnstyledButton,
   useComputedColorScheme,
   useMantineColorScheme,
 } from '@mantine/core'
 import { useState } from 'react'
-import { useDisclosure, useLocalStorage, useMediaQuery } from '@mantine/hooks'
+import { useDisclosure, useMediaQuery } from '@mantine/hooks'
 import {
-  IconBolt,
-  IconBooks,
   IconBox,
   IconBuildingWarehouse,
   IconClock,
   IconFileInvoice,
   IconFileTypePdf,
   IconLayoutDashboard,
-  IconLayoutSidebarLeftCollapse,
-  IconLayoutSidebarLeftExpand,
-  IconLogout,
-  IconMoon,
-  IconSettings,
   IconStack2,
-  IconSun,
   IconTemplate,
   IconUsers,
 } from '@tabler/icons-react'
@@ -52,10 +40,11 @@ import Materials from './pages/Materials'
 import Offers from './pages/Offers'
 import ProjectEditor from './pages/ProjectEditor'
 import Projects from './pages/Projects'
-import Settings, { Account } from './pages/Settings'
+import Settings, { Account, useSettingsSections } from './pages/Settings'
 import Suppliers from './pages/Suppliers'
 import Templates from './pages/Templates'
-import { ModuleSwitcher, type WerkoraModule } from './werkora/ModuleSwitcher'
+import { type WerkoraModule } from './werkora/ModuleSwitcher'
+import { roleName, WERKORA_HEADER_HEIGHT, WerkoraHeader } from './werkora/WerkoraHeader'
 
 const MAIN_NAV: NavItem[] = [
   { to: '/', label: 'Panel główny', icon: IconLayoutDashboard },
@@ -72,8 +61,6 @@ const LIBRARY: NavItem[] = [
   { to: '/dostawcy', label: 'Dostawcy', icon: IconBuildingWarehouse, costsOnly: true },
   { to: '/szablony', label: 'Szablony projektów', icon: IconTemplate },
 ]
-
-const SETTINGS_NAV: NavItem = { to: '/ustawienia', label: 'Ustawienia', icon: IconSettings }
 
 /** Werkora: konto, firma i moduły do przełącznika u góry ekranu (GET /api/platform/me). */
 export function usePlatform(enabled = true) {
@@ -198,108 +185,134 @@ export function useIsAdmin() {
 }
 
 type NavItem = { to: string; label: string; icon: typeof IconBox; costsOnly?: boolean; costsLabel?: string }
+type NavSection = { title?: string; items: NavItem[] }
+
+/** Menu w grupach z podpisami – ten sam układ co w Czasie pracy (wspólny wygląd modułów Werkora). */
+const NAV: NavSection[] = [
+  { items: MAIN_NAV.slice(0, 1) },
+  { title: 'Wyceny', items: MAIN_NAV.slice(1) },
+  { title: 'Biblioteka', items: LIBRARY },
+]
+// Ustawienia nie są w menu – otwiera je zębatka w prawym górnym rogu (jak w innych modułach Werkora).
 
 const isActive = (pathname: string, to: string) => (to === '/' ? pathname === '/' : pathname.startsWith(to))
 
-function SideNav({ collapsed, onToggle, onNavigate }: { collapsed: boolean; onToggle: () => void; onNavigate: () => void }) {
+function SideNav({ onNavigate }: { onNavigate: () => void }) {
   const nav = useNavigate()
   const loc = useLocation()
   const costs = useCanSeeCosts()
-  const visible = (items: NavItem[]) => items.filter((n) => costs || !n.costsOnly)
   const label = (n: NavItem) => (!costs && n.costsLabel ? n.costsLabel : n.label)
-  const libraryActive = LIBRARY.some((n) => isActive(loc.pathname, n.to))
-  const [libOpen, setLibOpen] = useLocalStorage({ key: 'wyceny-nav-library', defaultValue: true })
-
-  const link = (n: NavItem, child = false) => {
-    const item = (
-      <NavLink
-        key={n.to}
-        className="nav-link"
-        label={collapsed ? undefined : label(n)}
-        aria-label={label(n)}
-        leftSection={<n.icon size={child && !collapsed ? 17 : 20} stroke={1.7} />}
-        active={isActive(loc.pathname, n.to)}
-        pl={child && !collapsed ? 'lg' : undefined}
-        onClick={() => {
-          nav(n.to)
-          onNavigate()
-        }}
-      />
-    )
-    return collapsed ? (
-      <Tooltip key={n.to} label={label(n)} position="right" withArrow>
-        <div>{item}</div>
-      </Tooltip>
-    ) : (
-      item
-    )
-  }
-
   return (
-    <>
-      <AppShell.Section>
-        <Group gap={8} px={collapsed ? 0 : 'xs'} py="sm" justify={collapsed ? 'center' : 'flex-start'} wrap="nowrap">
-          <ThemeIcon size={32} radius="md" color="amber.6" variant="filled" aria-hidden>
-            <IconBolt size={20} />
-          </ThemeIcon>
-          {!collapsed && (
-            <Text fw={700} className="app-brand" size="md" style={{ whiteSpace: 'nowrap' }}>
-              Wyceny Elektryczne
-            </Text>
-          )}
-        </Group>
-      </AppShell.Section>
-      <AppShell.Section grow component={ScrollArea} mt="xs" type="never">
-        <Stack gap={2}>
-          {visible(MAIN_NAV).map((n) => link(n))}
-          {collapsed ? (
-            <>
-              <Divider my={6} color="rgba(255,255,255,0.08)" />
-              {visible(LIBRARY).map((n) => link(n, true))}
-            </>
-          ) : (
-            <NavLink
-              className="nav-link"
-              label="Biblioteka"
-              leftSection={<IconBooks size={20} stroke={1.7} />}
-              opened={libOpen || libraryActive}
-              onChange={(o) => setLibOpen(o)}
-              childrenOffset={0}
-              active={libraryActive && !(libOpen || libraryActive)}
-            >
-              <Stack gap={2} mt={2}>
-                {visible(LIBRARY).map((n) => link(n, true))}
-              </Stack>
-            </NavLink>
-          )}
-        </Stack>
-      </AppShell.Section>
-      <AppShell.Section>
-        <Stack gap={2} pb="xs">
-          {link(SETTINGS_NAV)}
-          <Tooltip label={collapsed ? 'Rozwiń menu' : 'Zwiń menu'} position="right" withArrow>
-            <UnstyledButton
-              className="nav-collapse-btn nav-link"
-              visibleFrom="sm"
-              onClick={onToggle}
-              aria-label={collapsed ? 'Rozwiń menu' : 'Zwiń menu'}
-              p={8}
-              style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: collapsed ? 'center' : 'flex-start' }}
-            >
-              {collapsed ? <IconLayoutSidebarLeftExpand size={20} stroke={1.7} /> : <IconLayoutSidebarLeftCollapse size={20} stroke={1.7} />}
-              {!collapsed && <Text size="sm">Zwiń menu</Text>}
-            </UnstyledButton>
-          </Tooltip>
-        </Stack>
-      </AppShell.Section>
-    </>
+    <AppShell.Section grow component={ScrollArea}>
+      {NAV.map((sec) => (
+        <div key={sec.title ?? 'start'}>
+          {sec.title && <div className="app-nav-section">{sec.title}</div>}
+          {sec.items
+            .filter((n) => costs || !n.costsOnly)
+            .map((n) => {
+              const active = isActive(loc.pathname, n.to)
+              return (
+                <NavLink
+                  key={n.to}
+                  className="app-nav-link"
+                  href={n.to}
+                  label={label(n)}
+                  leftSection={<n.icon size={18} aria-hidden />}
+                  active={active}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={(e) => {
+                    e.preventDefault()
+                    nav(n.to)
+                    onNavigate()
+                  }}
+                />
+              )
+            })}
+        </div>
+      ))}
+    </AppShell.Section>
+  )
+}
+
+/** Wspólne ustawienia Werkora pod /ustawienia/:sekcja – ta sama strona z każdego modułu (zębatka w nagłówku). */
+function SettingsShell({ modules }: { modules: WerkoraModule[] }) {
+  const [opened, { toggle, close }] = useDisclosure()
+  const nav = useNavigate()
+  const loc = useLocation()
+  const me = useMe()
+  const qc = useQueryClient()
+  const { setColorScheme } = useMantineColorScheme()
+  const scheme = useComputedColorScheme('light')
+  const mobile = useMediaQuery('(max-width: 48em)')
+  const sections = useSettingsSections(modules)
+  const id = loc.pathname.split('/')[2]
+  const current = sections.find((x) => x.id === id)
+  if (!current) return <Navigate to={`/ustawienia/${sections[0]!.id}`} replace />
+  const groups = [...new Set(sections.map((x) => x.group))]
+  return (
+    <AppShell
+      header={{ height: WERKORA_HEADER_HEIGHT }}
+      navbar={{ width: 248, breakpoint: 'sm', collapsed: { mobile: !opened } }}
+      padding="md"
+      classNames={{ header: 'app-header', main: 'app-main' }}
+    >
+      <AppShell.Header>
+        <WerkoraHeader
+          module={null}
+          modules={modules}
+          userName={me.data?.name}
+          userRole={roleName(me.data?.tenant_role)}
+          dark={scheme === 'dark'}
+          onToggleDark={() => setColorScheme(scheme === 'dark' ? 'light' : 'dark')}
+          compact={!!mobile}
+          homeHref="/ustawienia"
+          settingsHref="/ustawienia"
+          settingsActive
+          start={<Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" />}
+          onLogout={async () => {
+            await logout()
+            qc.clear()
+            nav('/login')
+          }}
+        />
+      </AppShell.Header>
+      <AppShell.Navbar p="xs" component="nav" aria-label="Ustawienia" className="settings-nav">
+        <AppShell.Section grow component={ScrollArea}>
+          {groups.map((g) => (
+            <div key={g}>
+              <div className="app-nav-section">{g}</div>
+              {sections
+                .filter((x) => x.group === g)
+                .map((x) => (
+                  <NavLink
+                    key={x.id}
+                    className="app-nav-link"
+                    href={`/ustawienia/${x.id}`}
+                    label={x.label}
+                    active={x.id === current.id}
+                    aria-current={x.id === current.id ? 'page' : undefined}
+                    onClick={(e) => {
+                      e.preventDefault()
+                      nav(`/ustawienia/${x.id}`)
+                      close()
+                    }}
+                  />
+                ))}
+            </div>
+          ))}
+        </AppShell.Section>
+      </AppShell.Navbar>
+      <AppShell.Main>
+        <Settings section={current} />
+      </AppShell.Main>
+    </AppShell>
   )
 }
 
 function Shell() {
   const [opened, { toggle, close }] = useDisclosure()
-  const [collapsed, setCollapsed] = useLocalStorage({ key: 'wyceny-nav-collapsed', defaultValue: false })
   const nav = useNavigate()
+  const loc = useLocation()
   const me = useMe()
   // dopiero po wymuszonej zmianie hasła / konfiguracji 2FA – wcześniej serwer odpowiada 403
   const platform = usePlatform(!!me.data?.tenant_id && !me.data.must_change_password && !me.data.mfa_setup_required)
@@ -308,61 +321,53 @@ function Shell() {
   const scheme = useComputedColorScheme('light')
   const costs = useCanSeeCosts()
   const mobile = useMediaQuery('(max-width: 48em)')
-  const mini = collapsed && !mobile
 
   if (me.data?.must_change_password) return <ForcePasswordChange email={me.data.email} />
   if (me.data?.mfa_setup_required) return <ForceMfaSetup />
   if (me.data && !me.data.tenant_id) return <NoTenant />
   const modules = platform.data?.modules
+  if (loc.pathname === '/ustawienia' || loc.pathname.startsWith('/ustawienia/')) {
+    // bez odpowiedzi platformy (stara instalacja samych Wycen) – ustawienia samych Wycen
+    const fallback = platform.isError ? [{ code: 'ESTIMATE' as const, name: 'Wyceny', path: '/', color: '#B45309', role: me.data?.tenant_role }] : null
+    const mods = modules ?? fallback
+    return mods ? <SettingsShell modules={mods} /> : null
+  }
   if (modules && !modules.some((m) => m.code === 'ESTIMATE')) return <NoEstimateAccess modules={modules} />
 
   return (
     <AppShell
-      layout="alt"
-      header={{ height: 56 }}
-      navbar={{ width: mini ? 68 : 248, breakpoint: 'sm', collapsed: { mobile: !opened } }}
+      header={{ height: WERKORA_HEADER_HEIGHT }}
+      navbar={{ width: 248, breakpoint: 'sm', collapsed: { mobile: !opened } }}
       padding="md"
-      classNames={{ header: 'app-header', navbar: 'app-navbar', main: 'app-main' }}
+      classNames={{ header: 'app-header', main: 'app-main' }}
     >
-      <AppShell.Header style={{ borderBottom: '3px solid #B45309' }}>
-        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
-          <Group gap="xs" wrap="nowrap">
-            <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" />
-            <Group gap={6} hiddenFrom="sm" wrap="nowrap">
-              <IconBolt size={20} color="var(--mantine-color-amber-6)" />
-              <Text fw={700}>Wyceny</Text>
-            </Group>
-            {/* Werkora: przełącznik modułów (tylko gdy użytkownik ma więcej niż jeden moduł) */}
-            <ModuleSwitcher modules={platform.data?.modules ?? []} current="ESTIMATE" compact={!!mobile} onDark={scheme === 'dark'} />
-          </Group>
-          <Group gap="xs" wrap="nowrap">
-            {me.data && <TenantSwitcher me={me.data} />}
-            <Text size="sm" c="dimmed" className="hide-mobile">
-              {me.data?.name}
-            </Text>
-            <Tooltip label={scheme === 'dark' ? 'Motyw jasny' : 'Motyw ciemny (do pracy wieczorem)'}>
-              <ActionIcon variant="default" onClick={() => setColorScheme(scheme === 'dark' ? 'light' : 'dark')} aria-label="Motyw">
-                {scheme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
-              </ActionIcon>
-            </Tooltip>
-            <Tooltip label="Wyloguj">
-              <ActionIcon
-                variant="default"
-                aria-label="Wyloguj"
-                onClick={async () => {
-                  await logout()
-                  qc.clear()
-                  nav('/login')
-                }}
-              >
-                <IconLogout size={18} />
-              </ActionIcon>
-            </Tooltip>
-          </Group>
-        </Group>
+      <AppShell.Header>
+        <WerkoraHeader
+          module="ESTIMATE"
+          modules={modules ?? []}
+          userName={me.data?.name}
+          userRole={roleName(me.data?.tenant_role)}
+          dark={scheme === 'dark'}
+          onToggleDark={() => setColorScheme(scheme === 'dark' ? 'light' : 'dark')}
+          compact={!!mobile}
+          homeHref="/"
+          settingsHref="/ustawienia/wyceny"
+          onSettings={() => {
+            nav('/ustawienia/wyceny')
+            close()
+          }}
+          settingsActive={loc.pathname.startsWith('/ustawienia')}
+          start={<Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" />}
+          extra={me.data && !mobile ? <TenantSwitcher me={me.data} /> : undefined}
+          onLogout={async () => {
+            await logout()
+            qc.clear()
+            nav('/login')
+          }}
+        />
       </AppShell.Header>
-      <AppShell.Navbar px={mini ? 8 : 'sm'}>
-        <SideNav collapsed={mini} onToggle={() => setCollapsed((c) => !c)} onNavigate={close} />
+      <AppShell.Navbar p="xs" component="nav" aria-label="Menu główne">
+        <SideNav onNavigate={close} />
       </AppShell.Navbar>
       <AppShell.Main>
         <Routes>
@@ -376,7 +381,6 @@ function Shell() {
           <Route path="/dostawcy" element={me.data && !costs ? <Navigate to="/" /> : <Suppliers />} />
           <Route path="/klienci" element={<Clients />} />
           <Route path="/szablony" element={<Templates />} />
-          <Route path="/ustawienia" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </AppShell.Main>
