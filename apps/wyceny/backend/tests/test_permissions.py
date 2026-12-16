@@ -116,9 +116,11 @@ def firm(client):
             uid_ = db.scalar(select(User.id).where(User.email == email))
             db.add(MemberModuleRole(tenant_id=tid, user_id=uid_, module="PROJECTS", role="designer"))
         db.commit()
+    from tests.test_werkora_plans import make_plan
+
     ids["plan"] = str(uuid.uuid4())
     r = client.put(f"/api/platform/plans/{ids['plan']}", headers={**ho, "Content-Type": "application/x-planer"},
-                   params={"name": "Plan D", "base_revision": 0}, content=b"PK\x03\x04plan")
+                   params={"name": "Plan D", "base_revision": 0}, content=make_plan(b"plan"))
     assert r.status_code == 200, r.text
     return {"heads": heads, "ids": ids}
 

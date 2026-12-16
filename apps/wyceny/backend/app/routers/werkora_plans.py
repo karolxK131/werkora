@@ -9,11 +9,14 @@ modułu Projektowanie, nie Wycen; dostęp ma każdy z rolą w module PROJECTS.
 
 from __future__ import annotations
 
+import io
+import json
 import uuid
+import zipfile
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -30,6 +33,30 @@ NO_PROJECTS = "Nie masz dostępu do modułu Projektowanie"
 NO_PROJECTS_EDIT = "Rola „podgląd” w Projektowaniu nie pozwala zapisywać planów"
 WRITE_ROLES = ("owner", "admin", "designer")
 ZIP_MAGIC = b"PK\x03\x04"
+PLANER_FORMAT = "planer-instalacji"
+MAX_PLANS_PER_TENANT = 1000
+MAX_UNPACKED_MB = 400  # ochrona przed „bombą” ZIP: suma rozmiarów po rozpakowaniu
+
+
+def validate_planer(data: bytes) -> None:
+    """Sprawdza, że to plik .planer (ZIP z manifest.json i project.json), a nie dowolne archiwum."""
+    bad = HTTPException(422, "To nie jest plik projektu Projektowania")
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            infos = z.infolist()
+            if sum(i.file_size for i in infos) > MAX_UNPACKED_MB * 1024 * 1024:
+                raise HTTPException(422, "Plan jest za duży po rozpakowaniu")
+            names = {i.filename for i in infos}
+            if "manifest.json" not in names or "project.json" not in names:
+                raise bad
+            manifest = json.loads(z.read("manifest.json"))
+            project = json.loads(z.read("project.json"))
+    except HTTPException:
+        raise
+    except (zipfile.BadZipFile, ValueError, KeyError, RuntimeError, OSError):
+        raise bad from None
+    if not isinstance(manifest, dict) or manifest.get("format") != PLANER_FORMAT or not isinstance(project, dict):
+        raise bad
 
 
 def projects_user(user: User = Depends(current_user), db: Session = Depends(get_db)) -> User:
@@ -87,6 +114,7 @@ async def save_plan(uid: uuid.UUID, request: Request, name: str = Query(min_leng
         raise HTTPException(422, "To nie jest plik projektu Projektowania")
     if len(data) > settings.max_request_mb * 1024 * 1024:
         raise HTTPException(413, "Plan jest za duży")
+    validate_planer(data)
     if estimate_project_id is not None and db.get(Project, estimate_project_id) is None:
         raise HTTPException(422, "Nie znaleziono zlecenia w Wycenach")
     f = _get(db, uid, lock=True)
@@ -94,6 +122,8 @@ async def save_plan(uid: uuid.UUID, request: Request, name: str = Query(min_leng
         return _conflict(f)
     if f is None and base_revision != 0:
         raise HTTPException(404, "Planu nie ma już na serwerze – zapisz go jako nowy")
+    if f is None and (db.scalar(select(func.count()).select_from(PlanFile)) or 0) >= MAX_PLANS_PER_TENANT:
+        raise HTTPException(422, f"Osiągnięto limit {MAX_PLANS_PER_TENANT} planów w firmie – usuń niepotrzebne")
     old_key = f.storage_key if f else None
     revision = (f.revision + 1) if f else 1
     key = f"{user.tenant_id}/plans/{uid}/{revision}.planer"

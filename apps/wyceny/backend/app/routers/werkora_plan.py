@@ -3,7 +3,8 @@
 Projektowanie (Planer) działa w przeglądarce; na prośbę użytkownika wysyła zestawienie materiałów planu
 do wybranego zlecenia. Powstaje nowa sekcja „Projektowanie: <plan>”, a w niej pozycje: materiał z biblioteki
 firmy o tej samej nazwie (z ceną i dostawcą jak przy ręcznym dodaniu) albo pozycja ręczna bez ceny do
-uzupełnienia. Ponowne wysłanie dodaje kolejną sekcję – nic nie jest nadpisywane.
+uzupełnienia. Ponowne wysłanie dodaje kolejną sekcję – nic nie jest nadpisywane. Nazwa z planu jest dopasowywana
+do biblioteki dokładnie albo (gdy jednoznacznie) po początku nazwy.
 """
 
 from __future__ import annotations
@@ -42,6 +43,24 @@ class PlanImport(BaseModel):
     lines: list[PlanLine] = Field(min_length=1, max_length=500)
 
 
+def find_material(db: Session, name: str) -> Material | None:
+    """Materiał z biblioteki dla nazwy z planu: dokładna nazwa, kod/nr katalogowy, a w ostateczności jedyny
+    materiał, którego nazwa zaczyna się od nazwy z planu (np. „Gniazdo … z uziemieniem” → „… Karo biały”).
+    Niejednoznaczne dopasowanie (kilka wariantów) zostaje pozycją ręczną – lepiej bez ceny niż z cudzą."""
+    n = name.strip().lower()
+    live = Material.archived.is_(False)
+    for cond in (func.lower(Material.name) == n, func.lower(Material.code) == n, func.lower(Material.catalog_no) == n):
+        m = db.scalar(select(Material).where(cond, live).order_by(Material.id).limit(1))
+        if m is not None:
+            return m
+    if len(n) < 6:
+        return None
+    esc = n.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    found = db.scalars(select(Material).where(func.lower(Material.name).like(f"{esc}%", escape="\\"), live)
+                       .order_by(Material.id).limit(2)).all()
+    return found[0] if len(found) == 1 else None
+
+
 @router.post("/projects/{pid}/plan-import")
 def import_plan(pid: int, body: PlanImport, user: User = Depends(editor), db: Session = Depends(get_db)):
     p = load_project(db, pid)
@@ -52,8 +71,7 @@ def import_plan(pid: int, body: PlanImport, user: User = Depends(editor), db: Se
         if line.quantity is None or line.quantity == 0:
             skipped += 1  # brak skali na planie albo zero – do uzupełnienia ręcznie w Projektowaniu
             continue
-        mat = db.scalar(select(Material).where(func.lower(Material.name) == line.name.strip().lower(),
-                                               Material.archived.is_(False)).order_by(Material.id).limit(1))
+        mat = find_material(db, line.name)
         if mat is not None:
             item = item_from_material(db, mat, p, line.quantity)
             matched += 1

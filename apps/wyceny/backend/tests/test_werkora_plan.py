@@ -1,6 +1,6 @@
 """Werkora (faza 4b): materiały z Projektowania jako pozycje wyceny; godziny z Czasu poza wspólną bazą."""
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.models import Material
 from tests.conftest import make_user
@@ -34,6 +34,19 @@ def test_plan_materials_become_items(client, auth, db):
     # ponowne wysłanie dodaje drugą sekcję
     again = client.post(f"/api/projects/{pid}/plan-import", headers=auth, json=body).json()
     assert again["section_id"] != out["section_id"]
+
+
+def test_plan_name_matches_library_by_unique_prefix(db):
+    from app.routers.werkora_plan import find_material
+
+    mat = db.scalar(select(Material).where(Material.archived.is_(False), func.length(Material.name) > 14).order_by(Material.id).limit(1))
+    prefix = mat.name[:12]
+    found = find_material(db, prefix)
+    n = db.scalar(select(func.count()).select_from(Material).where(func.lower(Material.name).like(prefix.lower() + "%"),
+                                                                    Material.archived.is_(False)))
+    # jednoznaczny początek nazwy → ten materiał; kilka wariantów → brak dopasowania (pozycja ręczna)
+    assert (found is not None and found.id == mat.id) if n == 1 else found is None
+    assert find_material(db, "Zupełnie nieistniejący materiał") is None
 
 
 def test_plan_import_needs_edit_rights_and_lines(client, auth):
