@@ -1,6 +1,7 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..core.db import get_db
@@ -20,6 +21,7 @@ from .schemas import (
     TimesheetOut,
     VersionIn,
     WeekIn,
+    ZeroWeekIn,
 )
 
 me = APIRouter(prefix="/api/v1/me/timesheets", tags=["karty czasu"])
@@ -57,8 +59,12 @@ def save_week(week_start: date, body: WeekIn, user: User = Depends(require("auth
               db: Session = Depends(get_db)):
     service.check_week(week_start)
     e = service.own_employee(db, user)
-    service.save_own(db, user, e, week_start, body.version, body.days, body.employee_comment)
-    db.commit()
+    try:
+        service.save_own(db, user, e, week_start, body.version, body.days, body.employee_comment)
+        db.commit()
+    except IntegrityError:  # równoległy pierwszy zapis tego samego tygodnia (dwie karty przeglądarki)
+        db.rollback()
+        raise HTTPException(409, "Karta została zmieniona w innym miejscu – odśwież widok") from None
     return _own_detail(db, user, week_start)
 
 
@@ -99,16 +105,30 @@ def _detail(db: Session, user: User, ts) -> dict:
 
 
 @router.get("", response_model=list[TimesheetListItem])
-def list_timesheets(status: str | None = StatusQ, week_start: date | None = None, employee_id: int | None = None,
+def list_timesheets(response: Response, status: str | None = StatusQ, week_start: date | None = None,
+                    employee_id: int | None = None, limit: int = Query(default=200, ge=1, le=500),
+                    offset: int = Query(default=0, ge=0),
                     user: User = Depends(require("authenticated")), db: Session = Depends(get_db)):
-    """Karty w zakresie użytkownika (pracownik – własne, kierownik – zespół, kadry – firma)."""
-    return service.list_timesheets(db, user, status, week_start, employee_id)
+    """Karty w zakresie użytkownika (pracownik – własne, kierownik – zespół, kadry – firma).
+    Stronicowanie: `limit`/`offset`; łączna liczba w nagłówku `X-Total-Count`."""
+    items, total = service.list_timesheets(db, user, status, week_start, employee_id, limit, offset)
+    response.headers["X-Total-Count"] = str(total)
+    return items
 
 
 @router.get("/missing", response_model=list[MissingItem])
 def missing(week_start: date, user: User = Depends(require("timesheet.approve")), db: Session = Depends(get_db)):
     service.check_week(week_start)
     return service.missing(db, user, week_start)
+
+
+@router.post("/zero", response_model=TimesheetOut, status_code=201)
+def zero_week(body: ZeroWeekIn, user: User = Depends(require("timesheet.approve")), db: Session = Depends(get_db)):
+    """Karta „bez pracy” za pracownika, który nie dostarczył karty (odblokowuje zamknięcie miesiąca)."""
+    service.check_week(body.week_start)
+    ts = service.mark_zero(db, user, body.employee_id, body.week_start, body.reason.strip())
+    db.commit()
+    return _detail(db, user, ts)
 
 
 @router.post("/bulk-approve", response_model=BulkResult)

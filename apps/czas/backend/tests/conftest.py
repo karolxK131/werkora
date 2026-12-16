@@ -67,6 +67,13 @@ def database():
     yield
 
 
+@pytest.fixture(autouse=True)
+def no_horizon_limit(monkeypatch):
+    """Testy używają stałych dat w przyszłości – limit „kilka tygodni naprzód” włączają tylko testy limitu."""
+    from app.worktime import service
+    monkeypatch.setattr(service, "MAX_WEEKS_AHEAD", 5000)
+
+
 @pytest.fixture
 def client():
     with TestClient(app) as c:

@@ -23,7 +23,7 @@ class ProjectIn(BaseModel):
     @model_validator(mode="after")
     def _dates(self):
         if self.start_date and self.end_date and self.end_date < self.start_date:
-            raise ValueError("Data zakończenia przed rozpoczęciem")
+            raise ValueError("Data zakończenia projektu nie może być wcześniejsza niż data rozpoczęcia")
         self.number = (self.number or "").strip() or None
         return self
 
@@ -69,12 +69,13 @@ class ProjectOut(BaseModel):
     can_manage: bool
     estimate_project_id: int | None = None
     estimate: EstimateJob | None = None
+    estimate_missing: bool = False
 
 
 class MemberOut(BaseModel):
     employee_id: int
     name: str
-    minutes: int
+    minutes: int | None  # None = godziny innych osób są ukryte przed zwykłym pracownikiem
 
 
 class ProjectDetail(ProjectOut):

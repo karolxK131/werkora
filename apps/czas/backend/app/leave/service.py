@@ -25,6 +25,7 @@ from .seed import ensure_leave_types
 
 ACTIVE = ("submitted", "approved")
 MAX_DAYS = 366
+MAX_YEARS_AHEAD = 2  # wniosek nie może sięgać dalej niż ~2 lata w przyszłość (literówka w roku)
 
 
 # ---------------- słownik ----------------
@@ -58,6 +59,8 @@ def plan_days(db: Session, employee: Employee, date_from: date, date_to: date, t
         raise HTTPException(422, "Data końcowa przed początkową")
     if (date_to - date_from).days >= MAX_DAYS:
         raise HTTPException(422, "Wniosek może obejmować najwyżej rok")
+    if date_to > today() + timedelta(days=365 * MAX_YEARS_AHEAD):
+        raise HTTPException(422, f"Wniosek nie może sięgać dalej niż {MAX_YEARS_AHEAD} lata w przyszłość")
     out: list[tuple[date, int]] = []
     monday = date_from - timedelta(days=date_from.weekday())
     while monday <= date_to:

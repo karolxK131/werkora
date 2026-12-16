@@ -58,6 +58,8 @@ def my_preview(body: RequestIn, user: User = Depends(require("authenticated")), 
     """Rozpisanie na dni i wpływ na saldo – bez zapisu."""
     e = own_employee(db, user)
     t = service.get_type(db, user.company_id, body.leave_type_id)
+    if t.staff_only:
+        raise HTTPException(403, f"„{t.name}” wpisują kadry")
     out = service.preview(db, e, t, body.date_from, body.date_to, body.partial_minutes)
     db.commit()
     return out
@@ -107,6 +109,8 @@ def staff_preview(body: StaffRequestIn, user: User = Depends(require("leave.reco
                   db: Session = Depends(get_db)):
     e = get_employee(db, user, body.employee_id)
     t = service.get_type(db, user.company_id, body.leave_type_id)
+    if t.staff_only:
+        raise HTTPException(403, f"„{t.name}” wpisują kadry")
     out = service.preview(db, e, t, body.date_from, body.date_to, body.partial_minutes)
     db.commit()
     return out

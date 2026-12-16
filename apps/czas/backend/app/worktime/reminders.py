@@ -129,10 +129,27 @@ def _documents(db: Session, user: User) -> list[dict]:
     return out
 
 
+def _inactive_accounts(db: Session, user: User) -> list[dict]:
+    """Konto wyłączone (np. odebrany dostęp), a pracownik nadal w kartotece jako aktywny (R2 14) – szef kończy
+    współpracę świadomie, program tylko o tym przypomina."""
+    day = today()
+    rows = db.scalars(select(Employee).join(User, User.employee_id == Employee.id).where(
+        Employee.company_id == user.company_id, Employee.archived_at.is_(None), User.active.is_(False),
+        Employee.cooperation_start <= day,
+        (Employee.cooperation_end.is_(None)) | (Employee.cooperation_end >= day))).all()
+    if not rows:
+        return []
+    names = ", ".join(e.full_name for e in rows[:3]) + ("…" if len(rows) > 3 else "")
+    return [{"kind": "inactive_accounts", "level": "warning", "link": f"/pracownicy/{rows[0].id}",
+             "message": f"Konto nieaktywne, a współpraca trwa: {names}. Zakończ współpracę, jeśli osoba odeszła."}]
+
+
 def reminders(db: Session, user: User) -> list[dict]:
     out = _own(db, user) + _tasks(db, user) + _documents(db, user)
     if allowed(user.role, "timesheet.approve"):
         out += _approver(db, user)
+    if allowed(user.role, "employee.manage"):
+        out += _inactive_accounts(db, user)
     if allowed(user.role, "period.lock"):
         out += _period(db, user)
     if allowed(user.role, "records.confirm"):
