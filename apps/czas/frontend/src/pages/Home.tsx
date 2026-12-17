@@ -3,11 +3,11 @@ import { IconAlertOctagon, IconAlertTriangle, IconInfoCircle } from '@tabler/ico
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, ROLE_LABELS } from '../api'
+import { api, countSubmittedTimesheets, ROLE_LABELS } from '../api'
 import Dashboard from '../components/Dashboard'
 import type { LeaveRequest } from '../leave'
 import { monthLabel, type RecordItem, type Reminder } from '../records'
-import { iso, mondayOf, type Timesheet, type TimesheetListItem, TS_STATUS, fmtMin, weekLabel } from '../timesheet'
+import { iso, mondayOf, type Timesheet, TS_STATUS, fmtMin, weekLabel } from '../timesheet'
 import { can, useMe } from '../useMe'
 import { TONE } from '../theme'
 
@@ -24,8 +24,8 @@ export default function Home() {
   })
   const approver = can(me, 'timesheet.approve')
   const pending = useQuery({
-    queryKey: ['timesheets', 'submitted'],
-    queryFn: () => api<TimesheetListItem[]>('/timesheets?status=submitted'),
+    queryKey: ['timesheets', 'submitted-count'],
+    queryFn: countSubmittedTimesheets,
     enabled: approver,
   })
   const leaveApprover = can(me, 'leave.approve')
@@ -105,7 +105,7 @@ export default function Home() {
       )}
       {approver && !board && (
         <Card withBorder>
-          <Text fw={600}>Karty do zatwierdzenia: {pending.data?.length ?? '…'}</Text>
+          <Text fw={600}>Karty do zatwierdzenia: {pending.data ?? '…'}</Text>
           <Group mt="sm">
             <Button variant="light" component={Link} to="/zatwierdzanie">
               Przejdź do zatwierdzania

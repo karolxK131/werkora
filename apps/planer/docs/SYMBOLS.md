@@ -1,6 +1,6 @@
 # SYMBOLS – konwencja oznaczeń
 
-Stan: 2026-12-06, biblioteka elektryczna v1 (50 symboli). **Do weryfikacji przez praktykującego elektryka (Karol).**
+Stan: 2026-12-06, biblioteka elektryczna v1 (60 symboli podstawowych; razem z PN-EN 60617 – 92 symbole – 152). **Do weryfikacji przez praktykującego elektryka (Karol).**
 
 ## Podstawa
 - Symbole graficzne na planach instalacyjnych wg **PN-EN 60617-11** (IEC 60617, część 11: „Schematy i plany instalacyjne”) oraz typowa praktyka polskich projektów wykonawczych.
@@ -21,7 +21,7 @@ Stan: 2026-12-06, biblioteka elektryczna v1 (50 symboli). **Do weryfikacji przez
 | Numeracja | wzorce: G{n} gniazda, Ł{n} łączniki, L{n} oświetlenie, RG{n} rozdzielnice, C{n} czujniki, U{n} urządzenia, T{n} teletechnika |
 
 ## Kategorie
-Gniazda (9), Łączniki (9), Oświetlenie (9), Rozdzielnice i zasilanie (5), Punkty zasilania urządzeń (10), Czujniki i sterowanie (7), Wentylatory (3), Teletechnika (8). Pełna lista: zakładka „Biblioteka” lub `src/symbols/electrical.ts`.
+Gniazda (9), Łączniki (9), Oświetlenie (9), Rozdzielnice i zasilanie (5), Punkty zasilania urządzeń (10), Czujniki i sterowanie (7), Wentylatory (3), Teletechnika (8) – razem 60. Uzupełnienie PN-EN 60617: przewody (16), aparaty (17), sprzęt instalacyjny (9), oświetlenie (10), odbiorniki (6), pomiary (10), elementy (12), maszyny (12) – razem 92. Pełna lista: zakładka „Biblioteka” lub `src/symbols/electrical.ts`.
 
 ## Rozbudowa
 Nowa branża = nowy plik definicji (`SymbolDef[]` + kategorie) zarejestrowany przez `registerSymbols()`. Edytor, legenda, zestawienia i eksport PDF działają bez zmian, bo korzystają z tej samej definicji geometrii.

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import csv
+import difflib
 import io
+import re
 from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
@@ -30,7 +32,7 @@ from ..models import (
     User,
 )
 from ..services.catalog import current_prices, supplier_comparison
-from ..util import check_ref, get_or_404, to_dict
+from ..util import check_ref, escape_like, get_or_404, to_dict
 
 router = APIRouter(prefix="/api", tags=["materiały"])
 
@@ -89,9 +91,9 @@ def list_materials(q: str = "", category_id: int | None = None, archived: bool =
     stmt = select(Material).options(selectinload(Material.category), selectinload(Material.manufacturer))
     stmt = stmt.where(Material.archived.is_(archived))
     if q:
-        like = f"%{q}%"
-        stmt = stmt.where(or_(Material.name.ilike(like), Material.code.ilike(like),
-                              Material.catalog_no.ilike(like), Material.ean.ilike(like)))
+        like = f"%{escape_like(q)}%"  # „%” i „_” w wyszukiwarce są zwykłymi znakami
+        stmt = stmt.where(or_(Material.name.ilike(like, escape="\\"), Material.code.ilike(like, escape="\\"),
+                              Material.catalog_no.ilike(like, escape="\\"), Material.ean.ilike(like, escape="\\")))
     if category_id:
         sub = [category_id] + list(db.scalars(select(MaterialCategory.id)
                                               .where(MaterialCategory.parent_id == category_id)))
@@ -203,7 +205,12 @@ def add_price(db: Session, m: Material, s: Supplier, currency: str, list_price, 
         if list_price is None:
             raise HTTPException(422, "Podaj cenę zakupu albo cenę katalogową")
         purchase_price = (Decimal(list_price) * (1 - s.discount_pct / 100)).quantize(Decimal("0.0001"))
+    for v in (list_price, purchase_price, sell_price):  # NaN/Infinity psują sumy w projektach i panelu
+        if v is not None and (not Decimal(v).is_finite() or Decimal(v) < 0 or Decimal(v) > L.PRICE_MAX):
+            raise HTTPException(422, f"Niepoprawna cena: {v}")
     last = next((p for p in current_prices(db, m.id, currency) if p.supplier_id == s.id), None)
+    if sell_price is None and last is not None:
+        sell_price = last.sell_price  # nowa cena zakupu nie kasuje ustawionej wcześniej ceny sprzedaży
     if last and last.purchase_price == Decimal(purchase_price) and last.sell_price == sell_price \
             and last.list_price == list_price:
         return None  # bez zmian – nie dublujemy historii
@@ -226,7 +233,11 @@ def create_price(mid: int, body: PriceIn, user: User = Depends(editor), db: Sess
               purchase_price=str(p.purchase_price))
     db.commit()
     db.refresh(m)
-    return material_out(m, db, True)
+    out = material_out(m, db, True)
+    if p is not None and p.purchase_price == 0:
+        out["warnings"] = ["Cena zakupu wynosi 0 – koszt pozycji z tym materiałem będzie zerowy, a ostrzeżenie "
+                           "o braku ceny zniknie. Upewnij się, że to zamierzone."]
+    return out
 
 
 # ---------- import / eksport ----------
@@ -240,9 +251,12 @@ def _dec(v) -> Decimal | None:
     if v is None or str(v).strip() == "":
         return None
     try:
-        return Decimal(str(v).replace(" ", "").replace(",", "."))
+        d = Decimal(str(v).replace(" ", "").replace(",", "."))
     except InvalidOperation:
         raise ValueError(f"niepoprawna liczba '{v}'")
+    if not d.is_finite():  # „NaN”, „Infinity” – Decimal je przyjmuje, ale potem psują ceny i sumy
+        raise ValueError(f"niepoprawna liczba '{v}'")
+    return d
 
 
 class ImportTooLarge(Exception):
@@ -266,7 +280,21 @@ def _check_xlsx_archive(content: bytes) -> None:
         raise ImportTooLarge("Plik XLSX po rozpakowaniu jest za duży.")
 
 
-def _rows_from_upload(name: str, content: bytes, max_rows: int | None = None) -> list[dict]:
+def _decode_csv(content: bytes) -> tuple[str, str | None]:
+    """UTF-8 (z BOM lub bez); gdy to nie UTF-8 – Windows-1250 (Excel w Polsce) z ostrzeżeniem. Nigdy po cichu
+    nie zamieniamy nieczytelnych bajtów na „�”."""
+    try:
+        return content.decode("utf-8-sig"), None
+    except UnicodeDecodeError:
+        pass
+    try:
+        return content.decode("cp1250"), ("Plik nie jest w UTF-8 – odczytano go jako Windows-1250 (polskie znaki). "
+                                          "Sprawdź podgląd; najlepiej zapisz plik jako CSV UTF-8.")
+    except UnicodeDecodeError as e:
+        raise ValueError("nieznane kodowanie pliku – zapisz go jako CSV UTF-8") from e
+
+
+def _rows_from_upload(name: str, content: bytes, max_rows: int | None = None, warnings: list[str] | None = None) -> list[dict]:
     max_rows = max_rows or cfg.import_max_rows
     rows: list[dict] = []
 
@@ -280,13 +308,24 @@ def _rows_from_upload(name: str, content: bytes, max_rows: int | None = None) ->
         wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
         ws = wb.active
         it = ws.iter_rows(values_only=True)
-        header = [str(h or "").strip().lower() for h in next(it)]
+        first = next(it, None)
+        if first is None:
+            raise ValueError("plik jest pusty (brak wiersza nagłówka)")
+        header = [str(h or "").strip().lower() for h in first]
         for r in it:
             if any(c is not None and str(c).strip() for c in r):
                 add(dict(zip(header, r)))
         return rows
-    text = content.decode("utf-8-sig", errors="replace")
-    dialect = csv.Sniffer().sniff(text.splitlines()[0], delimiters=";,\t")
+    text, warn = _decode_csv(content)
+    if warn and warnings is not None:
+        warnings.append(warn)
+    lines = text.splitlines()
+    if not lines or not lines[0].strip():
+        raise ValueError("plik jest pusty (brak wiersza nagłówka)")
+    try:
+        dialect = csv.Sniffer().sniff(lines[0], delimiters=";,\t")
+    except csv.Error as e:
+        raise ValueError("nie rozpoznano separatora kolumn – użyj średnika, przecinka lub tabulatora") from e
     rdr = csv.DictReader(io.StringIO(text), dialect=dialect)
     for r in rdr:
         add({(k or "").strip().lower(): csv_unescape(v) for k, v in r.items()})
@@ -310,21 +349,27 @@ def _category(db: Session, path: str) -> int | None:
 
 
 @router.post("/materials/import")
-async def import_materials(file: UploadFile = File(...), dry_run: bool = False, user: User = Depends(editor),
-                           db: Session = Depends(get_db)):
-    """Import materiałów i cennika z CSV/XLSX. Kolumny: patrz /api/materials/import-template."""
+async def import_materials(file: UploadFile = File(...), dry_run: bool = False, confirm_new_suppliers: bool = False,
+                           user: User = Depends(editor), db: Session = Depends(get_db)):
+    """Import materiałów i cennika z CSV/XLSX. Kolumny: patrz /api/materials/import-template.
+
+    Nieznani dostawcy (np. literówka w nazwie) NIE są zakładani po cichu: podgląd (dry_run) i wynik zawierają
+    ``new_suppliers`` (z podobnymi istniejącymi nazwami), a zapis wymaga ``confirm_new_suppliers=true``."""
     limit = cfg.import_max_mb * 1024 * 1024
     content = await file.read(limit + 1)
     if len(content) > limit:
         raise HTTPException(413, f"Plik jest za duży (limit {cfg.import_max_mb} MB).")
+    warnings: list[str] = []
     try:
-        rows = _rows_from_upload(file.filename or "", content)
+        rows = _rows_from_upload(file.filename or "", content, warnings=warnings)
     except ImportTooLarge as e:
         raise HTTPException(413, str(e))
     except Exception as e:  # noqa: BLE001
         raise HTTPException(422, f"Nie udało się odczytać pliku: {e}")
     created = updated = prices = 0
     errors: list[str] = []
+    new_suppliers: dict[str, dict] = {}
+    known = {x.name: x for x in db.scalars(select(Supplier))}
     for n, r in enumerate(rows, start=2):
         try:
             code = str(r.get("kod") or "").strip()
@@ -350,10 +395,15 @@ async def import_materials(file: UploadFile = File(...), dry_run: bool = False, 
             for col, attr in (("nr_katalogowy", "catalog_no"), ("ean", "ean"), ("opis", "description")):
                 if r.get(col) not in (None, ""):
                     setattr(m, attr, str(r[col]).strip())
-            if _dec(r.get("vat")) is not None:
-                m.vat_rate = _dec(r.get("vat"))
-            if _dec(r.get("moduly")) is not None:
-                m.modules = _dec(r.get("moduly"))
+            vat, mods = _dec(r.get("vat")), _dec(r.get("moduly"))
+            if vat is not None:
+                if not 0 <= vat <= 100:
+                    raise ValueError(f"VAT musi być w zakresie 0–100% (jest {vat})")
+                m.vat_rate = vat
+            if mods is not None:
+                if not 0 < mods <= 1000:
+                    raise ValueError(f"liczba modułów musi być większa od 0 i nie większa niż 1000 (jest {mods})")
+                m.modules = mods
             if attrs:
                 m.attributes = {**(m.attributes or {}), **attrs}
             db.flush()
@@ -363,31 +413,64 @@ async def import_materials(file: UploadFile = File(...), dry_run: bool = False, 
                 cur = str(r.get("waluta") or "").strip().upper()
                 if not sname or not cur:
                     raise ValueError("cena wymaga kolumn 'dostawca' i 'waluta'")
-                s = db.scalar(select(Supplier).where(Supplier.name == sname))
+                if not re.fullmatch(r"[A-Z]{3}", cur):
+                    raise ValueError(f"niepoprawna waluta '{cur}' (kod 3-literowy, np. PLN)")
+                try:
+                    M.require_currency(cur)
+                except HTTPException as e:
+                    raise ValueError(str(e.detail)) from e
+                for label, v in (("cena katalogowa", lp), ("cena zakupu", pp), ("cena sprzedaży", sp)):
+                    if v is not None and not 0 <= v <= L.PRICE_MAX:
+                        raise ValueError(f"{label} poza zakresem (0–{L.PRICE_MAX})")
+                s = known.get(sname)
                 if s is None:
+                    # nieznany dostawca – tylko po potwierdzeniu (literówka nie może po cichu założyć nowego)
+                    similar = difflib.get_close_matches(sname, list(known), n=3, cutoff=0.6)
+                    new_suppliers.setdefault(sname, {"name": sname, "currency": cur, "similar": similar, "rows": 0})
+                    new_suppliers[sname]["rows"] += 1
+                    if not confirm_new_suppliers:
+                        continue  # bez potwierdzenia nie zapisujemy ceny od nowego dostawcy
                     s = Supplier(name=sname, currency=cur)
                     db.add(s)
                     db.flush()
+                    known[sname] = s
                 if add_price(db, m, s, cur, lp, pp, sp, "import", file.filename or ""):
                     prices += 1
         except (ValueError, HTTPException) as e:
             msg = e.detail if isinstance(e, HTTPException) else str(e)
             errors.append(f"Wiersz {n}: {msg}")
-    if dry_run or errors:
+    new_list = list(new_suppliers.values())
+    needs_confirm = bool(new_list) and not confirm_new_suppliers
+    if new_list:
+        warnings.append("W pliku są dostawcy, których nie ma w bazie: " + ", ".join(x["name"] for x in new_list) +
+                        ". Sprawdź, czy to nie literówki – nowych dostawców zakładamy dopiero po potwierdzeniu.")
+    if dry_run or errors or needs_confirm:
         db.rollback()
         return {"created": created, "updated": updated, "prices": prices, "errors": errors,
-                "applied": False}
+                "applied": False, "new_suppliers": new_list, "needs_confirmation": needs_confirm and not errors,
+                "warnings": warnings}
     audit(db, user, "import", "material", None, file=file.filename, created=created, updated=updated,
-          prices=prices)
+          prices=prices, new_suppliers=[x["name"] for x in new_list])
     db.commit()
-    return {"created": created, "updated": updated, "prices": prices, "errors": [], "applied": True}
+    return {"created": created, "updated": updated, "prices": prices, "errors": [], "applied": True,
+            "new_suppliers": new_list, "needs_confirmation": False, "warnings": warnings}
+
+
+def _category_path(cid: int | None, cats: dict[int, MaterialCategory]) -> str:
+    """„Nadrzędna/Podrzędna” – tak samo jak oczekuje import (inaczej ponowny import tworzy nowe kategorie główne)."""
+    parts: list[str] = []
+    while cid is not None and cid in cats and len(parts) < 10:
+        parts.append(cats[cid].name)
+        cid = cats[cid].parent_id
+    return "/".join(reversed(parts))
 
 
 def _export_rows(db: Session) -> list[list]:
     out = []
+    cats = {c.id: c for c in db.scalars(select(MaterialCategory))}
     mats = db.scalars(select(Material).where(Material.archived.is_(False)).order_by(Material.code)).all()
     for m in mats:
-        base = [m.code, m.name, m.category.name if m.category else "", m.unit,
+        base = [m.code, m.name, _category_path(m.category_id, cats), m.unit,
                 m.manufacturer.name if m.manufacturer else "", m.catalog_no, m.ean, str(m.vat_rate),
                 str(m.modules) if m.modules is not None else "", m.attributes.get("typ", ""),
                 m.attributes.get("zyly", ""), m.attributes.get("przekroj", ""),

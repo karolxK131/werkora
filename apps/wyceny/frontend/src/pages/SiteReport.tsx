@@ -17,18 +17,41 @@ import {
 import { useDebouncedValue } from '@mantine/hooks'
 import { IconCheck, IconClock, IconPackage, IconPlus, IconSend, IconTrash } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, fmtDate, fmtNum, notifyError } from '../api'
 
 /** Raport z budowy – ekran dla pracownika na telefonie lub tablecie: budowa, zużyty materiał, godziny pracy. */
 
-type Site = { id: number; number: string; name: string; address: string; client_name: string; status: string }
+type Site = { id: number; number: string; name: string; address: string; client_name?: string; status: string }
 type Form = { sites: Site[]; trades: string[]; workers: { id: number; name: string }[]; me: { id: number; name: string } }
 type MatLine = { key: number; material_id: string | null; label: string; name: string; unit: string; quantity: number | string }
 type WorkLine = { key: number; worker: string; trade: string | null; hours: number | string }
 
 let seq = 1
-const today = () => new Date().toISOString().slice(0, 10)
+// lokalna data (nie UTC) – po północy w Polsce toISOString dawało jeszcze „wczoraj”
+const today = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const MIN_DAYS_BACK = 366
+const minDay = () => {
+  const d = new Date()
+  d.setDate(d.getDate() - MIN_DAYS_BACK)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const MAX_QTY = 100000
+const DRAFT_KEY = 'werkora_site_report_draft'
+const newRequestId = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`
+type Draft = { site: string | null; day: string; note: string; mats: MatLine[]; work: WorkLine[] | null; requestId: string }
+function loadDraft(): Draft | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY)
+    return raw ? (JSON.parse(raw) as Draft) : null
+  } catch {
+    return null
+  }
+}
 const emptyMat = (): MatLine => ({ key: seq++, material_id: null, label: '', name: '', unit: 'szt', quantity: '' })
 
 function MaterialPicker({ line, onChange }: { line: MatLine; onChange: (l: MatLine) => void }) {
@@ -66,13 +89,31 @@ export default function SiteReport() {
   const qc = useQueryClient()
   const form = useQuery<Form>({ queryKey: ['site-report-form'], queryFn: () => api('/site-reports/form') })
   const mine = useQuery<any[]>({ queryKey: ['site-reports-mine'], queryFn: () => api('/site-reports/mine') })
-  const [site, setSite] = useState<string | null>(null)
-  const [day, setDay] = useState(today())
-  const [note, setNote] = useState('')
-  const [mats, setMats] = useState<MatLine[]>([])
-  const [work, setWork] = useState<WorkLine[] | null>(null)
+  // szkic w localStorage (2.3): przeładowanie strony na budowie nie kasuje wpisanych danych
+  const [draft] = useState(loadDraft)
+  const [site, setSite] = useState<string | null>(draft?.site ?? null)
+  const [day, setDay] = useState(draft?.day || today())
+  const [note, setNote] = useState(draft?.note ?? '')
+  const [mats, setMats] = useState<MatLine[]>(draft?.mats ?? [])
+  const [work, setWork] = useState<WorkLine[] | null>(draft?.work ?? null)
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState<string | null>(null)
+  const [warn, setWarn] = useState<string | null>(null)
+  // klucz idempotencji (2.1): ten sam do skutku wysyłki, więc ponowienie po zgubionej odpowiedzi nie tworzy duplikatu
+  const requestId = useRef(draft?.requestId || newRequestId())
+  const inFlight = useRef(false)
+  useEffect(() => {
+    if (draft) seq = Math.max(seq, ...[...(draft.mats ?? []), ...(draft.work ?? [])].map((x) => x.key + 1), 1)
+  }, [])
+  useEffect(() => {
+    try {
+      const empty = !note && mats.length === 0 && !work && !site
+      if (empty) localStorage.removeItem(DRAFT_KEY)
+      else localStorage.setItem(DRAFT_KEY, JSON.stringify({ site, day, note, mats, work, requestId: requestId.current }))
+    } catch {
+      /* pamięć pełna albo tryb prywatny */
+    }
+  }, [site, day, note, mats, work])
 
   const f = form.data
   // na start jeden wiersz godzin z zalogowaną osobą – najczęstszy przypadek
@@ -85,13 +126,30 @@ export default function SiteReport() {
   const validWork = lines.filter((w) => Number(w.hours) > 0 && w.worker.trim())
   const hours = validWork.reduce((s, w) => s + Number(w.hours), 0)
 
+  // walidacja bez cichego poprawiania wartości (2.7): użytkownik widzi, co jest nie tak
+  const perWorker = new Map<string, number>()
+  for (const w of validWork) perWorker.set(w.worker.trim().toLowerCase(), (perWorker.get(w.worker.trim().toLowerCase()) ?? 0) + Number(w.hours))
+  const problems: string[] = []
+  if (!day) problems.push('Podaj dzień pracy.')
+  else if (day > today()) problems.push('Dzień pracy nie może być z przyszłości.')
+  else if (day < minDay()) problems.push('Dzień pracy jest zbyt odległy – raport może dotyczyć najwyżej ostatniego roku.')
+  if (lines.some((w) => Number(w.hours) > 24)) problems.push('Godziny jednej osoby nie mogą przekraczać 24 na dobę.')
+  if (lines.some((w) => w.hours !== '' && Number(w.hours) < 0)) problems.push('Godziny nie mogą być ujemne.')
+  if ([...perWorker.values()].some((h) => h > 24)) problems.push('Ta sama osoba ma w raporcie łącznie ponad 24 godziny.')
+  if (validWork.some((w) => Number(w.hours) < 0.1)) problems.push('Najmniejsza liczba godzin to 0,1.')
+  if (mats.some((m) => Number(m.quantity) > MAX_QTY)) problems.push(`Ilość materiału nie może przekraczać ${MAX_QTY.toLocaleString('pl-PL')}.`)
+  if (mats.some((m) => m.quantity !== '' && Number(m.quantity) < 0)) problems.push('Ilość materiału nie może być ujemna.')
+  const newStatus = chosen?.status === 'new'
+
   async function send() {
-    if (!f || !site) return
+    if (!f || !site || inFlight.current || problems.length > 0) return
+    inFlight.current = true
     setBusy(true)
     try {
       const byName = new Map(f.workers.map((w) => [w.name, w.id]))
-      await api('/site-reports', {
+      const res = await api('/site-reports', {
         body: {
+          client_request_id: requestId.current,
           project_id: Number(site),
           report_date: day,
           note,
@@ -105,6 +163,13 @@ export default function SiteReport() {
         },
       })
       setSent(`${chosen?.name ?? 'Budowa'} – ${fmtDate(day)}`)
+      setWarn(res?.warning ?? null)
+      requestId.current = newRequestId()
+      try {
+        localStorage.removeItem(DRAFT_KEY)
+      } catch {
+        /* ignorujemy */
+      }
       setMats([])
       setWork(null)
       setNote('')
@@ -114,6 +179,7 @@ export default function SiteReport() {
     } catch (e) {
       notifyError(e)
     } finally {
+      inFlight.current = false
       setBusy(false)
     }
   }
@@ -124,6 +190,11 @@ export default function SiteReport() {
       {sent && (
         <Alert color="green" icon={<IconCheck size={18} />} withCloseButton onClose={() => setSent(null)} title="Raport wysłany">
           {sent}. Szef widzi go w sekcji Projekty.
+        </Alert>
+      )}
+      {warn && (
+        <Alert color="orange" withCloseButton onClose={() => setWarn(null)} title="Uwaga">
+          {warn}
         </Alert>
       )}
 
@@ -145,7 +216,12 @@ export default function SiteReport() {
               {chosen.client_name ? ` · ${chosen.client_name}` : ''}
             </Text>
           )}
-          <TextInput label="Dzień pracy" type="date" size="md" value={day} max={today()} onChange={(e) => setDay(e.currentTarget.value)} />
+          {newStatus && (
+            <Alert color="orange" p="xs">
+              To zlecenie jest jeszcze wyceną (nie zostało przyjęte do realizacji). Raport zostanie zapisany, ale upewnij się, że to właściwa budowa.
+            </Alert>
+          )}
+          <TextInput label="Dzień pracy" type="date" size="md" value={day} min={minDay()} max={today()} onChange={(e) => setDay(e.currentTarget.value)} error={!day ? 'Podaj dzień pracy' : undefined} />
         </Stack>
       </Card>
 
@@ -174,7 +250,9 @@ export default function SiteReport() {
                   <NumberInput
                     label="Ilość"
                     size="md"
-                    min={0}
+                    clampBehavior="none"
+                    allowNegative={false}
+                    error={Number(m.quantity) > MAX_QTY ? `Maksymalnie ${MAX_QTY.toLocaleString('pl-PL')}` : undefined}
                     decimalScale={3}
                     decimalSeparator=","
                     inputMode="decimal"
@@ -228,8 +306,9 @@ export default function SiteReport() {
                   <NumberInput
                     label="Godziny"
                     size="md"
-                    min={0}
-                    max={24}
+                    clampBehavior="none"
+                    allowNegative={false}
+                    error={Number(w.hours) > 24 ? 'Maks. 24 h' : undefined}
                     step={0.5}
                     decimalScale={2}
                     decimalSeparator=","
@@ -267,11 +346,18 @@ export default function SiteReport() {
         <Textarea label="Uwagi (co zrobiono, problemy)" size="md" autosize minRows={2} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
       </Card>
 
+      {problems.length > 0 && (
+        <Alert color="red" p="xs">
+          {problems.map((p) => (
+            <div key={p}>{p}</div>
+          ))}
+        </Alert>
+      )}
       <Button
         size="lg"
         leftSection={<IconSend size={20} />}
         loading={busy}
-        disabled={!site || (validMats.length === 0 && validWork.length === 0)}
+        disabled={!site || (validMats.length === 0 && validWork.length === 0) || problems.length > 0}
         onClick={send}
         className="site-send"
       >

@@ -1,5 +1,5 @@
 import { TextInput } from '@mantine/core'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 /** Pole edytowane w miejscu: zapis po Enter lub opuszczeniu pola (autozapis). */
 export function EditableText({
@@ -30,6 +30,10 @@ export function EditableText({
     return String(v)
   }
   const [v, setV] = useState(norm(value))
+  const latest = useRef(value)
+  useEffect(() => {
+    latest.current = value
+  })
   useEffect(() => setV(norm(value)), [value])
 
   function commit() {
@@ -39,7 +43,10 @@ export function EditableText({
       setV(norm(value))
       return
     }
-    onSave(out)
+    // po zapisie (także nieudanym/odrzuconym przez serwer) pole pokazuje wartość z serwera, nie odrzuconą wpisaną
+    Promise.resolve(onSave(out))
+      .catch(() => undefined)
+      .finally(() => setV(norm(latest.current)))
   }
 
   return (

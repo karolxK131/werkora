@@ -121,6 +121,16 @@ def test_platform_answer_is_cached_briefly(client, werkora):
     assert werkora["calls"] == 1
 
 
+def test_revoked_access_stops_writes_immediately_despite_cache(client, werkora):
+    """1.4: odczyt może korzystać z krótkiego cache, ale zapis zawsze pyta platformę na świeżo."""
+    as_platform(client)
+    assert client.get("/api/v1/me").status_code == 200
+    werkora["reply"] = (200, body(modules=("ESTIMATE",)))  # odebrano moduł Czas pracy
+    r = client.post("/api/v1/auth/change-password", headers={"X-CSRF-Token": "csrf-1"},
+                    json={"current_password": "x" * 12, "new_password": "Nowe-Haslo-2026!"})
+    assert r.status_code == 403 and r.json()["detail"] == platform.NO_ACCESS
+
+
 def test_own_session_still_works_with_platform_enabled(client, werkora, owner):
     client.cookies.clear()
     assert client.get("/api/v1/me", headers=owner).status_code == 200

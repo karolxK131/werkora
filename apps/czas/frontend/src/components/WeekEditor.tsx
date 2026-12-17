@@ -1,7 +1,7 @@
 import { ActionIcon, Badge, Button, Card, Group, NumberInput, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core'
-import { TimeInput } from '@mantine/dates'
 import { IconCopy, IconPlus, IconTrash } from '@tabler/icons-react'
 import AllocationEditor from './AllocationEditor'
+import ClockInput from './ClockInput'
 import {
   type CalendarDay,
   DAY_TYPE_LABELS,
@@ -149,7 +149,7 @@ export default function WeekEditor({
 
             {r && !showRead && (
               <Stack gap={6}>
-                <Select size="sm" data={TYPE_OPTIONS} value={r.day_type} allowDeselect={false}
+                <Select size="sm" data={TYPE_OPTIONS.filter((o) => o.value !== 'holiday' || c.holiday || r.day_type === 'holiday')} value={r.day_type} allowDeselect={false}
                         aria-label={`Rodzaj dnia ${dayLabel(c.work_date)}`}
                         onChange={(v) => {
                           const t = (v || 'work') as DayType
@@ -158,10 +158,10 @@ export default function WeekEditor({
                         }} />
                 {isWork && (
                   <Group gap="xs" grow wrap="nowrap">
-                    <TimeInput size="sm" label="Od" value={r.start_time ?? ''}
-                               onChange={(e) => set(c.work_date, { ...r, start_time: e.currentTarget.value || null })} />
-                    <TimeInput size="sm" label="Do" value={r.end_time ?? ''}
-                               onChange={(e) => set(c.work_date, { ...r, end_time: e.currentTarget.value || null })} />
+                    <ClockInput label="Od" value={r.start_time}
+                                onChange={(v) => set(c.work_date, { ...r, start_time: v })} />
+                    <ClockInput label="Do" value={r.end_time}
+                                onChange={(v) => set(c.work_date, { ...r, end_time: v })} />
                     <NumberInput size="sm" label="Przerwa (min)" min={0} max={720} step={5} value={r.break_minutes}
                                  onChange={(v) => set(c.work_date, { ...r, break_minutes: Number(v) || 0 })} />
                   </Group>

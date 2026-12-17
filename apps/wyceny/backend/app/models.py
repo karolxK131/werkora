@@ -85,7 +85,7 @@ class TenantMixin:
 # ---------------- firmy (etap 3) ----------------
 
 # member (Werkora, krok 2): członek firmy bez dostępu do Wycen – np. monter korzystający tylko z Czasu pracy
-TENANT_ROLES = ("owner", "admin", "estimator", "employee", "member")
+TENANT_ROLES = ("owner", "admin", "estimator", "employee", "member", "monter")
 
 
 class Tenant(Base, TimestampMixin):
@@ -103,9 +103,9 @@ class Tenant(Base, TimestampMixin):
 
 
 class TenantMember(Base, TimestampMixin):
-    """Członkostwo konta w firmie z rolą (owner / admin / estimator / employee / member).
+    """Członkostwo konta w firmie z rolą (owner / admin / estimator / employee / member / monter).
 
-    Rola jest jednocześnie rolą w firmie (owner/admin) i rolą w module Wyceny (estimator/employee); member
+    Rola jest jednocześnie rolą w firmie (owner/admin) i rolą w module Wyceny (estimator/employee/monter); member
     nie ma dostępu do Wycen. Role w pozostałych modułach Werkora: MemberModuleRole."""
 
     __tablename__ = "tenant_members"
@@ -116,7 +116,7 @@ class TenantMember(Base, TimestampMixin):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     tenant: Mapped[Tenant] = relationship()
     __table_args__ = (UniqueConstraint("tenant_id", "user_id", name="uq_tenant_members_tenant_user"),
-                      CheckConstraint("role IN ('owner', 'admin', 'estimator', 'employee', 'member')",
+                      CheckConstraint("role IN ('owner', 'admin', 'estimator', 'employee', 'member', 'monter')",
                                       name="ck_tenant_members_role"))
 
 
@@ -545,6 +545,10 @@ class Project(TenantMixin, Base, TimestampMixin):
     total_hours: Mapped[Decimal] = mapped_column(QTY, default=Decimal("0"))
     deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    # wersjonowanie optymistyczne (równoległa edycja w dwóch kartach) – zwiększane przy każdym zapisie
+    rev: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    # status, z którego projekt wrócił do wyceny („Wróć do wyceny”) – do liczników panelu
+    reopened_from: Mapped[str | None] = mapped_column(String(20), nullable=True)
     __table_args__ = (
         CheckConstraint("vat_rate >= 0 AND vat_rate <= 100", name="ck_projects_vat_rate"),
         CheckConstraint("lump_sum_net >= 0", name="ck_projects_lump_sum_net"),
@@ -568,6 +572,8 @@ class ProjectSection(TenantMixin, Base):
     sort: Mapped[int] = mapped_column(Integer, default=0)
     difficulty_level: Mapped[str | None] = mapped_column(String(50), nullable=True)
     conditions: Mapped[list] = mapped_column(JSONType, default=list)
+    # Werkora (D-W8): uid planu z Projektowania, z którego powstała sekcja („Do Wycen”); ponowna wysyłka go zastępuje
+    source_plan_uid: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True, index=True)
 
     project: Mapped[Project] = relationship(back_populates="sections")
     items: Mapped[list[EstimateItem]] = relationship(
@@ -767,6 +773,8 @@ class SiteReport(TenantMixin, Base):
     labor_cost: Mapped[Decimal] = mapped_column(MONEY, default=Decimal("0"))
     labor_hours: Mapped[Decimal] = mapped_column(QTY, default=Decimal("0"))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
+    # klucz idempotencji z klienta: ponowna wysyłka tego samego raportu nie tworzy duplikatu
+    client_request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     project: Mapped[Project] = relationship()
     author: Mapped[User | None] = relationship()
@@ -774,6 +782,7 @@ class SiteReport(TenantMixin, Base):
         back_populates="report", cascade="all, delete-orphan", order_by="SiteReportMaterial.id")
     labor: Mapped[list[SiteReportLabor]] = relationship(
         back_populates="report", cascade="all, delete-orphan", order_by="SiteReportLabor.id")
+    __table_args__ = (UniqueConstraint("tenant_id", "author_id", "client_request_id", name="uq_site_reports_request"),)
 
 
 class SiteReportMaterial(TenantMixin, Base):

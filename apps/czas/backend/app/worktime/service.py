@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, time, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..core.audit import audit
@@ -22,6 +22,7 @@ from .models import TimeAllocation, Timesheet, TimesheetDay, TimesheetRevision
 from .schemas import DayIn
 
 EDITABLE_BY_EMPLOYEE = ("draft", "rejected")
+MAX_WEEKS_AHEAD = 4
 ABSENCE_TYPES = ("leave", "sick", "absence_excused", "absence_unexcused")  # tylko z wniosków (etap 5)
 
 
@@ -130,6 +131,9 @@ class WeekInfo:
         sched = self._sched_by_day[uop_days[-1]] if uop_days else None
         task_based = uop is not None and uop.working_time_system == "zadaniowy"
         self.daily_norm = 24 * 60 if task_based else (sched.daily_norm_min if sched else 480)
+        # etat < 1 (umowa o pracę): ostrzeżenie, gdy godziny w tygodniu przekraczają wymiar etatu
+        self.weekly_limit = (round(40 * 60 * float(uop.fte)) if uop is not None and not task_based
+                             and float(uop.fte) < 1 else None)
 
     def employed(self, d: date) -> bool:
         return self.terms.get(d) is not None
@@ -172,7 +176,7 @@ def evaluate(db: Session, employee: Employee, info: WeekInfo, days: list) -> tup
     prev, _ = _neighbour_days(db, employee, info.week_start)
     ctx = rules.WeekContext(week_start=info.week_start, night_start=info.night_start, daily_norm_min=info.daily_norm,
                             labour_code=info.labour_code, holidays=info.holidays,
-                            previous_day=_as_input(prev) if prev else None)
+                            previous_day=_as_input(prev) if prev else None, weekly_limit_min=info.weekly_limit)
     warnings, overtime = rules.week_warnings([_as_input(d) for d in days], ctx)
     return [w.as_dict() for w in warnings], overtime
 
@@ -187,20 +191,24 @@ def _validate(db: Session, employee: Employee, info: WeekInfo, days_in: list[Day
     rows = []
     for d in days_in:
         if d.work_date not in info.days:
-            raise HTTPException(422, f"{d.work_date}: dzień spoza tygodnia karty")
+            raise HTTPException(422, f"{d.work_date:%d.%m}: dzień spoza tygodnia karty")
         if d.work_date in seen:
-            raise HTTPException(422, f"{d.work_date}: dzień podany dwa razy")
+            raise HTTPException(422, f"{d.work_date:%d.%m}: dzień podany dwa razy")
         seen.add(d.work_date)
         if not info.employed(d.work_date):
-            raise HTTPException(422, f"{d.work_date}: dzień poza okresem współpracy")
+            raise HTTPException(422, f"{d.work_date:%d.%m}: dzień poza okresem współpracy")
         if d.day_type in ABSENCE_TYPES:
-            raise HTTPException(422, f"{d.work_date}: urlop i nieobecność wpisuje się wnioskiem (zakładka Urlopy)")
+            raise HTTPException(422, f"{d.work_date:%d.%m}: urlop i nieobecność wpisuje się wnioskiem "
+                                     "(zakładka Urlopy)")
+        if d.day_type == "holiday" and d.work_date not in info.holidays:
+            raise HTTPException(422, f"{d.work_date:%d.%m}: to nie jest dzień ustawowo wolny od pracy – "
+                                     "wybierz „Wolne” albo „Inne”")
         worked = night = 0
         if d.day_type in rules.WORK_TYPES:
             try:
                 r = rules.compute_day(d.work_date, d.start_time, d.end_time, d.break_minutes, info.night_start)
             except rules.RuleError as exc:
-                raise HTTPException(422, f"{d.work_date}: {exc}") from None
+                raise HTTPException(422, f"{d.work_date:%d.%m}: {exc}") from None
             worked, night = r.worked_minutes, r.night_minutes
         _check_allocations(d, worked, bookable)
         rows.append({**d.model_dump(), "worked_minutes": worked, "night_minutes": night})
@@ -219,15 +227,15 @@ def _check_allocations(d: DayIn, worked: int, bookable: dict) -> None:
     keys = set()
     for a in d.allocations:
         if a.category == "project" and a.project_id not in bookable:
-            raise HTTPException(422, f"{d.work_date}: projekt niedostępny – nie jesteś jego członkiem "
+            raise HTTPException(422, f"{d.work_date:%d.%m}: projekt niedostępny – nie jesteś jego członkiem "
                                      "albo projekt jest zamknięty")
         key = (a.category, a.project_id)
         if key in keys:
-            raise HTTPException(422, f"{d.work_date}: ten sam projekt podany dwa razy")
+            raise HTTPException(422, f"{d.work_date:%d.%m}: ten sam projekt podany dwa razy")
         keys.add(key)
     total = sum(a.minutes for a in d.allocations)
     if total > worked:
-        raise HTTPException(422, f"{d.work_date}: podział na projekty ({total // 60}:{total % 60:02d} h) "
+        raise HTTPException(422, f"{d.work_date:%d.%m}: podział na projekty ({total // 60}:{total % 60:02d} h) "
                                  f"przekracza czas pracy ({worked // 60}:{worked % 60:02d} h)")
 
 
@@ -243,6 +251,11 @@ def _day_key(d) -> tuple:
 def _frozen(db: Session, employee: Employee, info: WeekInfo, ts: Timesheet | None, days_in: list[DayIn]) -> set[date]:
     """Dni tylko do odczytu: z wniosków urlopowych i z zablokowanych miesięcy. Zmiana dnia w zablokowanym
     miesiącu (dodanie, usunięcie, inne godziny) = 423."""
+    for day in ts.days if ts else []:
+        b = next((x for x in days_in if x.work_date == day.work_date), None)
+        if day.leave_request_id and b is not None and b.day_type in rules.WORK_TYPES:
+            raise HTTPException(422, f"{day.work_date:%d.%m}: dzień objęty zatwierdzonym wnioskiem urlopowym – "
+                                     "nie można w nim wpisać godzin (najpierw anuluj wniosek)")
     month_locked = periods.locked_dates(db, employee.company_id, info.days)
     if month_locked:
         existing = {d.work_date: d for d in ts.days} if ts else {}
@@ -310,8 +323,17 @@ def _apply_days(db: Session, employee: Employee, info: WeekInfo, ts: Timesheet, 
 # ---------------- pracownik ----------------
 
 
+def check_horizon(week_start: date) -> None:
+    """Karty nie wpisuje się daleko w przyszłość (literówka w roku = karta w 2030)."""
+    limit = today() + timedelta(days=7 * MAX_WEEKS_AHEAD)
+    if week_start > limit:
+        raise HTTPException(422, f"Nie można wpisywać godzin tak daleko w przyszłość "
+                                 f"(najwyżej {MAX_WEEKS_AHEAD} tygodnie naprzód)")
+
+
 def save_own(db: Session, user: User, employee: Employee, week_start: date, version: int, days_in: list[DayIn],
              comment: str | None) -> Timesheet:
+    check_horizon(week_start)
     ts = find(db, employee, week_start)
     _check_version(ts, version)
     if ts is not None and ts.status not in EDITABLE_BY_EMPLOYEE:
@@ -349,7 +371,8 @@ def submit(db: Session, user: User, employee: Employee, week_start: date, versio
     filled = {d.work_date for d in ts.days}
     missing = [d for d in info.days if info.scheduled(d) and d not in filled]
     if missing:
-        raise HTTPException(422, "Uzupełnij dni robocze: " + ", ".join(d.strftime("%d.%m") for d in missing))
+        raise HTTPException(422, "Uzupełnij dni robocze: " + ", ".join(d.strftime("%d.%m") for d in missing)
+                            + " (dla dni bez pracy wybierz „Wolne”)")
     settings = db.get(CompanySettings, employee.company_id)
     if (settings is None or settings.require_full_allocation) and project_service.bookable_for(
             db, employee.id, employee.company_id):
@@ -403,6 +426,8 @@ def prefill(db: Session, employee: Employee, week_start: date, source: str) -> l
 
 def history_own(db: Session, employee: Employee, date_from: date | None, date_to: date | None) -> list[Timesheet]:
     stmt = select(Timesheet).where(Timesheet.company_id == employee.company_id, Timesheet.employee_id == employee.id)
+    # puste wersje robocze (samo otwarcie tygodnia) nie zaśmiecają historii
+    stmt = stmt.where(or_(Timesheet.status != "draft", Timesheet.days.any()))
     if date_from:
         stmt = stmt.where(Timesheet.week_start >= date_from)
     if date_to:
@@ -470,6 +495,29 @@ def correct(db: Session, user: User, ts: Timesheet, version: int, days_in: list[
     return ts
 
 
+def mark_zero(db: Session, user: User, employee_id: int, week_start: date, reason: str) -> Timesheet:
+    """Karta „bez pracy” wpisana przez przełożonego za pracownika, który jej nie dostarczył (U3) – bez niej
+    miesiąca nie dałoby się zablokować. Tylko dla tygodnia, w którym nie ma żadnej karty."""
+    e = db.get(Employee, employee_id)
+    if e is None or e.company_id != user.company_id or not _visible(db, user, e.id, week_start):
+        raise HTTPException(404, "Nie znaleziono pracownika")
+    if e.id == user.employee_id and user.role != OWNER:
+        raise HTTPException(403, "Nie możesz zatwierdzać własnej karty")
+    if week_start + timedelta(days=6) >= today():
+        raise HTTPException(422, "Kartę bez pracy można wpisać dopiero po zakończeniu tygodnia")
+    if find(db, e, week_start) is not None:
+        raise HTTPException(409, "Ten tydzień ma już kartę")
+    periods.check_open(db, e.company_id, week_days(week_start), "Wpisanie karty")
+    ts = Timesheet(company_id=e.company_id, employee_id=e.id, week_start=week_start, status="approved", version=1,
+                   total_minutes=0, approved_at=now(), approved_by=user.id)
+    db.add(ts)
+    db.flush()
+    _revise(db, ts, user, "approve", None, f"karta bez pracy wpisana przez przełożonego: {reason}")
+    audit(db, user, "zero_timesheet", "timesheet", ts.id, employee_id=e.id, week=week_start.isoformat(),
+          reason=reason)
+    return ts
+
+
 def bulk_approve(db: Session, user: User, ids: list[int]) -> dict:
     """Zbiorczo tylko karty wysłane i bez ostrzeżeń – pozostałe wymagają obejrzenia."""
     approved, skipped = [], []
@@ -490,20 +538,27 @@ def bulk_approve(db: Session, user: User, ids: list[int]) -> dict:
 
 
 def list_timesheets(db: Session, user: User, status: str | None, week_start: date | None,
-                    employee_id: int | None) -> list[dict]:
+                    employee_id: int | None, limit: int = 200, offset: int = 0) -> tuple[list[dict], int]:
+    """Lista kart ze stronicowaniem; zwraca (strona, łączna liczba) – bez cichego ucinania."""
     stmt = select(Timesheet, Employee).join(Employee, Employee.id == Timesheet.employee_id).where(
         Timesheet.company_id == user.company_id)
     scope = _scope_for_week(db, user, week_start or today())
     if scope is not None:
         stmt = stmt.where(Timesheet.employee_id.in_(scope or {-1}))
+    if user.employee_id and user.role != OWNER and allowed(user.role, "timesheet.approve"):
+        # własne karty przełożonego (poza szefem) nie trafiają do jego kolejki zatwierdzania (B22)
+        stmt = stmt.where(Timesheet.employee_id != user.employee_id)
     if status:
         stmt = stmt.where(Timesheet.status == status)
     if week_start:
         stmt = stmt.where(Timesheet.week_start == week_start)
     if employee_id:
         stmt = stmt.where(Timesheet.employee_id == employee_id)
-    rows = db.execute(stmt.order_by(Timesheet.week_start.desc(), Employee.last_name).limit(300)).all()
-    return [list_item(ts, e) for ts, e in rows]
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    # zaległe (najstarsze) karty najpierw przy kolejce „wysłane”, w pozostałych widokach najnowsze
+    order = Timesheet.week_start.asc() if status == "submitted" else Timesheet.week_start.desc()
+    rows = db.execute(stmt.order_by(order, Employee.last_name, Timesheet.id).limit(limit).offset(offset)).all()
+    return [list_item(ts, e) for ts, e in rows], total
 
 
 def list_item(ts: Timesheet, e: Employee) -> dict:

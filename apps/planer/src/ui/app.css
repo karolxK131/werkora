@@ -221,7 +221,7 @@ button.icon.off { opacity: .55; }
 .dialog.dialog-wide { width: 560px; max-height: 76vh; overflow: auto; }
 .dialog p { margin: 0; }
 .check { display: flex; gap: 8px; align-items: center; }
-.banner { position: absolute; z-index: 15; top: 10px; left: 50%; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--accent); border-left-width: 4px; border-radius: 8px; padding: 8px 12px; display: flex; gap: 10px; align-items: center; box-shadow: var(--shadow); max-width: 90%; }
+.banner { position: absolute; z-index: 2; /* pod nagłówkiem (z-index 3), w którym otwierają się okna dialogowe */ top: 10px; left: 50%; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--accent); border-left-width: 4px; border-radius: 8px; padding: 8px 12px; display: flex; gap: 10px; align-items: center; box-shadow: var(--shadow); max-width: 90%; }
 .reports h4 { margin: 14px 10px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--heading); font-weight: 600; }
 .rtable { width: calc(100% - 16px); margin: 0 8px; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
 .rtable th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--line-strong); padding: 4px; }
@@ -279,15 +279,17 @@ kbd { font-family: inherit; font-size: 11px; color: var(--muted); }
 /* ---------- palec / rysik: większe cele dotyku (≥ 40 px) ---------- */
 @media (pointer: coarse) {
   :root { font-size: 14px; }
-  button, select, input { min-height: 40px; }
+  button, select, input { min-height: 44px; }
+  .app-header button, .app-header select { min-width: 44px; }
+  button.toggle, button.primary.big, a.button, select, textarea { min-height: 44px; }
   input[type='checkbox'] { width: 22px; height: 22px; min-height: 0; }
   .tool-btn, .icon-btn { width: 44px; min-width: 44px; height: 44px; }
   .tab { padding: 12px 4px 11px; font-size: 13px; }
   .lib-item { padding: 8px 8px; min-height: 44px; }
   .lib-cat-title { padding: 12px 10px 6px; }
-  .lib-fav { opacity: 1; width: 40px; height: 40px; }
+  .lib-fav { opacity: 1; width: 44px; height: 44px; }
   .fav-btn { width: 46px; height: 44px; }
-  .fav-remove { display: grid; width: 20px; height: 20px; }
+  .fav-remove { display: grid; width: 24px; height: 24px; min-height: 0; min-width: 0; }
   .context-menu button { min-height: 44px; padding: 8px 12px; }
   .layer-row { grid-template-columns: 44px 44px 1fr auto; }
   .thumb { padding: 8px; }

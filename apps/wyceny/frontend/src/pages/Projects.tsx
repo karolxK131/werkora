@@ -41,6 +41,10 @@ export function NewProjectModal({ opened, onClose }: { opened: boolean; onClose:
   const scale = tpl && f.area_m2 && tpl.area_m2 ? Number(f.area_m2) / Number(tpl.area_m2) : null
 
   async function create() {
+    if (busy) return
+    if (!f.name.trim()) return notifyError(new Error('Podaj nazwę projektu'))
+    if (f.start === 'template' && !f.template_id) return notifyError(new Error('Wybierz szablon'))
+    if (f.start === 'project' && !f.source_project_id) return notifyError(new Error('Wybierz wycenę źródłową'))
     setBusy(true)
     try {
       const body: any = { ...f, template_id: f.template_id ? Number(f.template_id) : null }
@@ -93,7 +97,7 @@ export function NewProjectModal({ opened, onClose }: { opened: boolean; onClose:
             onChange={(v) => set('object_type', v || '')}
             searchable
           />
-          <NumberInput label="Powierzchnia [m²]" min={0} value={f.area_m2 ?? ''} onChange={(v) => set('area_m2', v)} />
+          <NumberInput label="Powierzchnia [m²]" min={0} decimalSeparator="," allowNegative={false} value={f.area_m2 ?? ''} onChange={(v) => set('area_m2', v)} />
         <TextInput
           label="Rodzaj instalacji / zakres"
           placeholder="np. instalacja elektryczna + LAN + CCTV"
@@ -252,7 +256,7 @@ export default function Projects() {
                 {th('name', 'Nazwa')}
                 {th('client_name', 'Klient', 'hide-mobile')}
                 {th('status', 'Status')}
-                {th('total_net', 'Netto', 'num')}
+                {costs ? th('total_net', 'Netto', 'num') : th('total_gross', 'Brutto', 'num')}
                 {costs && th('total_margin', 'Marża', 'num hide-mobile')}
                 {th('updated_at', 'Zmieniono', 'hide-mobile')}
               </Table.Tr>
@@ -280,7 +284,7 @@ export default function Projects() {
                       {STATUS[p.status]?.label}
                     </Badge>
                   </Table.Td>
-                  <Table.Td className="num">{fmtMoney(p.total_net, p.currency)}</Table.Td>
+                  <Table.Td className="num">{fmtMoney(costs ? p.total_net : p.total_gross, p.currency)}</Table.Td>
                   {costs && <Table.Td className="num hide-mobile">{fmtMoney(p.total_margin)}</Table.Td>}
                   <Table.Td className="hide-mobile">{fmtDate(p.updated_at)}</Table.Td>
                 </Table.Tr>

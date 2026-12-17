@@ -41,12 +41,20 @@ def test_remove_member_cuts_access_immediately_and_keeps_account(client, firm):
     uid = uid_of("usuwany-e@example.com")
     assert client.delete(f"/api/auth/users/{uid}", headers=firm["owner"]).status_code == 200
     assert client.get("/api/projects", headers=h).status_code == 401
-    assert uid_of("usuwany-e@example.com") == uid  # konto zostaje
+    assert uid_of("usuwany-e@example.com") is None  # 1.7: konto bez firmy dezaktywowane, e-mail zwolniony
+    with SessionLocal() as db:
+        u = db.get(User, uid)
+        assert not u.active and u.email.endswith("@usuniete.invalid")
+    assert client.post("/api/auth/login", data={"username": "usuwany-e@example.com", "password": "Moje-Haslo-2026"}
+                       ).status_code == 401
     emails = {u["email"] for u in client.get("/api/auth/users", headers=firm["owner"]).json()}
     assert "usuwany-e@example.com" not in emails
     from app.tenancy import use_tenant
     with SessionLocal() as db, use_tenant(db, firm["id"]):
         assert db.scalar(select(AuditLog).where(AuditLog.action == "remove_member", AuditLog.entity_id == uid))
+    again = client.post("/api/auth/users", headers=firm["owner"], json={
+        "email": "usuwany-e@example.com", "name": "Wraca", "role": "estimator", "password": "Start-Haslo-1"})
+    assert again.status_code == 200, again.text
 
 
 def test_owner_cannot_be_removed_or_deactivated_and_nobody_removes_self(client, firm):
@@ -115,3 +123,28 @@ def test_operator_reset_and_unlock(client, firm, capsys):
     assert client.get("/api/auth/me", headers=h).status_code == 401  # sesje zakończone
     r = client.post("/api/auth/login", data={"username": "operator-reset@example.com", "password": pw})
     assert r.status_code == 200 and r.json()["user"]["must_change_password"] is True
+
+
+def test_admin_cannot_set_owner_password(client, firm):
+    """Test Werkory 15.12: administrator nie może ustawić hasła właścicielowi (przejęcie konta szefa)."""
+    make_user(client, firm["owner"], "admin-haslo-e@example.com", "admin")
+    ha = login(client, "admin-haslo-e@example.com")
+    owner_id = uid_of("wlasciciel-e@example.com")
+    r = client.put(f"/api/auth/users/{owner_id}", headers=ha,
+                   json={"email": "wlasciciel-e@example.com", "name": "Właściciel E", "role": "admin",
+                         "password": "Przejete-Konto-2026!"})
+    assert r.status_code == 403
+    assert client.post("/api/auth/login", data={"username": "wlasciciel-e@example.com",
+                                                "password": "Przejete-Konto-2026!"}).status_code == 401
+
+
+@pytest.mark.parametrize("bad", ["niepoprawny-email", "<script>@x.pl", "spacja @firma.pl", "a@@b.pl", "biuro@iskra"])
+def test_user_email_format_is_validated(client, firm, bad):
+    r = client.post("/api/auth/users", headers=firm["owner"], json={
+        "email": bad, "name": "Zły", "role": "viewer", "password": "Start-Haslo-1"})
+    assert r.status_code == 422
+
+
+def test_company_email_format_is_validated(client, firm):
+    r = client.put("/api/settings/company", headers=firm["owner"], json={"name": "F", "email": "biuro@@iskra"})
+    assert r.status_code == 422

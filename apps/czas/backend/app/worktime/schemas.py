@@ -45,7 +45,7 @@ class DayIn(BaseModel):
     def _hours(self):
         if self.day_type in WORK_TYPES:
             if self.start_time is None or self.end_time is None:
-                raise ValueError(f"{self.work_date}: podaj godzinę rozpoczęcia i zakończenia")
+                raise ValueError(f"{self.work_date:%d.%m}: podaj godzinę rozpoczęcia i zakończenia")
         else:
             self.start_time = self.end_time = None
             self.break_minutes = 0
@@ -81,6 +81,12 @@ class RejectIn(BaseModel):
 
 class BulkApproveIn(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=200)
+
+
+class ZeroWeekIn(BaseModel):
+    employee_id: int
+    week_start: date
+    reason: str = Field(min_length=3, max_length=300)
 
 
 class PrefillIn(BaseModel):

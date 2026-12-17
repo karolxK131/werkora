@@ -3,7 +3,7 @@ import { IconBolt } from '@tabler/icons-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { clearSession, isLoggedIn, logout } from '../api'
+import { acceptSessionChange, clearSession, isLoggedIn, logout } from '../api'
 import { MfaLoginStep } from '../components/Mfa'
 
 /** Werkora: po zalogowaniu wraca do modułu, z którego przyszedł użytkownik (?next=/czas/… albo /plan/…).
@@ -18,6 +18,15 @@ export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [notice] = useState(() => {
+    try {
+      const m = sessionStorage.getItem('werkora_login_msg')
+      sessionStorage.removeItem('werkora_login_msg')
+      return m ?? ''
+    } catch {
+      return ''
+    }
+  })
   const [loading, setLoading] = useState(false)
   const [mfaStep, setMfaStep] = useState(false)
   const nav = useNavigate()
@@ -60,6 +69,7 @@ export default function Login() {
       }
       // sesja: cookie HttpOnly ustawione przez serwer
       qc.clear()
+      acceptSessionChange()
       done()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -80,6 +90,7 @@ export default function Login() {
             <MfaLoginStep
               onDone={() => {
                 qc.clear()
+                acceptSessionChange()
                 done()
               }}
               onCancel={async () => {
@@ -102,6 +113,11 @@ export default function Login() {
             </Stack>
             <TextInput label="E-mail" value={email} onChange={(e) => setEmail(e.currentTarget.value)} required autoFocus />
             <PasswordInput label="Hasło" value={password} onChange={(e) => setPassword(e.currentTarget.value)} required />
+            {notice && !error && (
+              <Text c="orange" size="sm">
+                {notice}
+              </Text>
+            )}
             {error && (
               <Text c="red" size="sm">
                 {error}

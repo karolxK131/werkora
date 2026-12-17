@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import re
 from collections import OrderedDict
 from decimal import Decimal
 
@@ -16,6 +17,28 @@ HEAD = Font(bold=True, color="FFFFFF")
 FILL = PatternFill("solid", fgColor="1F4E79")
 SEC = PatternFill("solid", fgColor="E8EEF4")
 NUM = "#,##0.00"
+METHOD_PL = {"detailed": "kalkulacja szczegółowa", "simplified": "kalkulacja uproszczona",
+             "lump_sum": "wycena ryczałtowa", "unit_price": "według cen jednostkowych",
+             "individual": "wycena indywidualna"}
+UNIT_PL = {"T": "transport", "D": "koszt dodatkowy"}  # pozycje „inne” mają w j.m. kod składnika kosztów
+
+
+_NUM = re.compile(r"\d+(?:\.\d+)?(?:E-\d+)?")
+
+
+def _clean_expl(text: str) -> str:
+    """Opis obliczeń z silnika: liczby bez notacji naukowej i zbędnych zer ('0E-8' → '0', '25.5000' → '25,5')."""
+    def one(m):
+        d = Decimal(m.group(0)).normalize()
+        return format(d if d != 0 else Decimal(0), "f").replace(".", ",")
+
+    return _NUM.sub(one, text)
+
+
+def _pct(v) -> str:
+    """Stawka z silnika ('23.0000') jako czytelny tekst ('23')."""
+    d = Decimal(str(v)).normalize()
+    return format(d, "f")
 
 
 def _n(v) -> float:
@@ -45,7 +68,7 @@ def build_estimate_xlsx(data: dict, calc: dict) -> bytes:
     xlsx_append(ws, [f"Kosztorys: {p['number']} – {p['name']}"])
     ws["A1"].font = Font(bold=True, size=13)
     xlsx_append(ws, [f"Klient: {(p.get('client') or {}).get('name', '')}", "", f"Waluta: {cur}",
-               f"Metoda: {p.get('method')}"])
+               f"Metoda: {METHOD_PL.get(p.get('method'), p.get('method'))}"])
     xlsx_append(ws, [])
     cols = ["Lp.", "Pozycja", "Ilość", "J.m.", "Materiały (M)", "Robocizna (R)", "Sprzęt (S)", "Transport (T)",
             "Dodatkowe (D)", "Koszt bezpośredni", "Roboczogodziny", "Cena jedn. netto", "Wartość netto",
@@ -89,11 +112,16 @@ def build_estimate_xlsx(data: dict, calc: dict) -> bytes:
     for x in calc["surcharges"]:
         xlsx_append(s2, [f"{x['name']} ({'koszt' if x['kind'] == 'cost' else 'zysk/marża'})",
                    f"{'+'.join(x['base'])} = {x['base_amount']}", _n(x["pct"]), _n(x["amount"])])
+    # Pozycje z ręczną ceną nie wchodzą do podstaw narzutów – ich cena może różnić się od kosztu; bez tej linii
+    # koszty + narzuty nie sumowałyby się do ceny netto
+    if Decimal(calc.get("fixed_adjustment") or 0) != 0:
+        xlsx_append(s2, ["Pozycje z ręczną ceną (cena minus koszt, bez narzutów)", "", None,
+                         _n(calc["fixed_adjustment"])])
     xlsx_append(s2, ["Różnica z zaokrągleń cen jednostkowych", "", None, _n(calc["rounding_diff"])])
     if Decimal(calc["lump_sum_adjustment"]) != 0:
         xlsx_append(s2, ["Korekta do ceny ryczałtowej", "", None, _n(calc["lump_sum_adjustment"])])
     xlsx_append(s2, ["Cena netto", "", None, _n(calc["net"])])
-    xlsx_append(s2, [f"VAT {calc['vat_rate']}%", "", None, _n(calc["vat"])])
+    xlsx_append(s2, [f"VAT {_pct(calc['vat_rate'])}%", "", None, _n(calc["vat"])])
     xlsx_append(s2, ["Cena brutto", "", None, _n(calc["gross"])])
     xlsx_append(s2, [])
     xlsx_append(s2, ["Koszt całkowity (bezpośredni + narzuty kosztowe)", "", None, _n(calc["cost_total"])])
@@ -101,7 +129,7 @@ def build_estimate_xlsx(data: dict, calc: dict) -> bytes:
     xlsx_append(s2, ["Roboczogodziny", "", None, _n(calc["labor_hours"])])
     xlsx_append(s2, ["Czas realizacji [dni robocze]", "", None, _n(calc["duration_days"])])
     if p.get("area_m2") and Decimal(p["area_m2"]) > 0:
-        xlsx_append(s2, ["Cena netto na m²", "", None, _n(Decimal(calc["net"]) / Decimal(p["area_m2"]))])
+        xlsx_append(s2, ["Cena netto na m²", "", None, round(_n(Decimal(calc["net"]) / Decimal(p["area_m2"])), 2)])
     for row in s2.iter_rows(min_row=2, min_col=4, max_col=4):
         for c in row:
             c.number_format = NUM
@@ -142,8 +170,8 @@ def build_estimate_xlsx(data: dict, calc: dict) -> bytes:
         for it in s["items"]:
             for l in it["lines"]:
                 xlsx_append(s4, [s["name"], it["name"], kinds.get(l["kind"], l["kind"]), l["name"], _n(l["quantity"]),
-                           l["unit"], _n(l["unit_cost"]), _n(l["cost"]), _n(l["hours"]), _n(l["factor"]),
-                           l["explanation"]])
+                           UNIT_PL.get(l["unit"], l["unit"]) if l["kind"] == "other" else l["unit"], _n(l["unit_cost"]), _n(l["cost"]), _n(l["hours"]), _n(l["factor"]),
+                           _clean_expl(l["explanation"])])
     _widths(s4, [26, 36, 11, 36, 10, 6, 12, 12, 9, 12, 70])
 
     buf = io.BytesIO()

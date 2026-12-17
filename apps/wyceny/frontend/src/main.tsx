@@ -12,7 +12,13 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App'
+import { ApiError } from './api'
 import { cssVariablesResolver, theme } from './theme'
+
+// Błędy API są już pokazane użytkownikowi (powiadomienie) – nie zostawiamy ich jako nieobsłużonych wyjątków strony
+window.addEventListener('unhandledrejection', (e) => {
+  if (e.reason instanceof ApiError) e.preventDefault()
+})
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } },

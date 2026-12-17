@@ -140,3 +140,54 @@ Karol: trzy moduły mają mieć wspólną bazę i korzystać z danych nawzajem; 
   Konflikt: pytanie „Nadpisz serwer / Otwórz z serwera”. Bez sieci zapis zostaje w autozapisie z flagą
   „do wysłania” i wysyła się sam po powrocie sieci albo przy starcie. Uwaga przy scalaniu z raportami z budowy:
   obie gałęzie dodają migrację po b8c2d3e4f5a6 – drugi scalany ustawia `down_revision` na głowę pierwszego.
+
+## D-W6 (2026-12-16) Rola „Monter” w Wycenach; pracownik bez kwot ofert
+
+Karol: monter na budowie ma w Wycenach tylko wysłać raport z budowy i zobaczyć swoje raporty.
+
+- Nowa rola firmy/modułu ESTIMATE `monter` (`tenant_members.role`, migracja `c7d8e9f0a1b2`; w API `/api/auth/users`
+  wartość `monter`). Obok „Pracownik” (podgląd bez kosztów), „Kosztorysant” i „Administrator”.
+- Monter widzi i może: formularz `/raport` (zlecenie: numer, nazwa, adres – bez klienta i kwot), wysłanie raportu,
+  listę własnych raportów, wyszukiwanie materiału po nazwie (bez cen) oraz konto/sesje. Wszystko inne – 403 przed
+  kodem trasy (lista `MONTER_ROUTES` w `permissions.py`, „domyślnie odmowa”, jak EMPLOYEE_ROUTES). Menu Wycen:
+  tylko „Raport z budowy”; po zalogowaniu trafia na `/raport`; nie ma ustawień firmy.
+- Ustawienia → „Dostęp do modułów”: osoba z rolą tylko w innym module (np. Czas pracy) ma w kolumnie Wyceny
+  przycisk „Nadaj: Monter” (jedno kliknięcie, `PUT /api/auth/users/{id}`).
+- Poprawka 1.2 dla „Pracownika”: `/api/offers` i `/api/dashboard` nie zwracają już kwot (net, gross, wartość
+  ofert i zaakceptowanych, wartość miesięczna, cena projektów w „ostatnich”); pozostaje to, co rola widzi dziś w
+  obrębie projektu (ilości i ceny sprzedaży pozycji, U-4). Panel Pracownika pokazuje liczniki i statusy.
+
+## D-W7 (2026-12-16) Godziny i koszt pracy zlecenia z kart Czasu pracy
+
+Karol: jedno źródło prawdy o czasie pracy przy zleceniu to zatwierdzone karty Czasu pracy (R2 1, R2 2).
+
+- Realizacja (plan-vs-actual), koszt zlecenia (site-costs, summary) i protokół PDF biorą godziny i koszt pracy z
+  Czasu pracy (`werkora_time.job_labor`, widoki `czas.werkora_job_hours` i `werkora_job_labor_cost`, D-W5), liczone
+  stawkami pracowników z Czasu. Koszt jest w PLN i tylko z zamkniętych miesięcy; gdy są zatwierdzone godziny, a
+  miesiąc nie jest zamknięty – godziny widać, a przy koszcie komunikat „Koszt pracy pojawi się po zamknięciu miesiąca”.
+  Dla zlecenia w innej walucie niż PLN koszt z Czasu nie jest dodawany do kosztu zlecenia (komunikat).
+- Raporty z budowy dają materiał i opis prac. Godziny z raportów to tylko informacja „zgłoszone w raportach”
+  (`reported_hours`); stawka rodzaju pracy zapisana przy raporcie nie wchodzi do kosztu zlecenia.
+- Brak zatwierdzonych kart albo Czas pracy niedostępny (`available=false`): komunikat „Brak zatwierdzonych kart
+  czasu pracy dla tego zlecenia” zamiast 0 bez wyjaśnienia. Godziny z kart wysłanych, ale niezatwierdzonych, są
+  osobną informacją (`pending_hours`) i nie liczą się do kosztu.
+- Protokół PDF: godziny pracowników z zatwierdzonych kart za cały okres zlecenia (karty nie są filtrowane datami
+  protokołu), bez stawek; brak kart – wyjaśnienie w sekcji „Czas pracy”.
+
+## D-W8 (2026-12-16) Ponowne „Do Wycen” zastępuje sekcję z tego planu
+
+Karol: ponowne wysłanie tego samego planu do tego samego zlecenia ma aktualizować, a nie dublować (B-05, R2 10, R2 4).
+
+- Sekcja zlecenia pamięta plan: `project_sections.source_plan_uid` (migracja `d2e3f4a5b6c7`) = uid projektu .planer
+  (ten sam, pod którym plan jest zapisany w „Plany firmy”). Projektowanie wysyła go jako `plan_uid` w
+  `POST /api/projects/{pid}/plan-import`.
+- Ponowna wysyłka tego samego planu do tego samego zlecenia: pozycje tej sekcji są zastępowane nowymi, nazwa
+  sekcji aktualizowana („Projektowanie: <plan>”); ręcznie dodane i inne sekcje zostają. Inny plan, inne zlecenie
+  albo brak `plan_uid` (stary klient) – nowa sekcja, jak dotąd. Zlecenie zablokowane (wysłana oferta) odrzuca
+  zapis (409) i sekcja zostaje bez zmian. Zastąpione zostają także ceny i składniki pozycji (nowe pozycje są bez
+  ręcznych zmian).
+- Planer przed wysłaniem pyta `GET /api/plan-links?plan_uid=…` i ostrzega: „Zastąpi sekcję X w zleceniu Y; ręczne
+  zmiany w tej sekcji zostaną utracone.” (przycisk „Zastąp sekcję”).
+- Powiązanie plan ↔ zlecenie: `plan_files.estimate_project_id` ustawia się przy wysyłce (plan już na serwerze) albo
+  przy następnym zapisie planu (Planer zapamiętuje zlecenie i przekazuje je w zapisie). W zleceniu Wycen sekcja
+  z planu ma znacznik „z planu”.

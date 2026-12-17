@@ -1,10 +1,10 @@
 // Werkora (faza 5): zapis bieżącego projektu na serwer, kolejka offline i otwieranie planu z serwera.
 import { getEditorStore } from '../store/editor'
 import { currentPlanerBytes, openProjectBytes } from '../io/projectFile'
-import { readAutosave, writeAutosave } from '../io/autosave'
-import { unpackPlaner } from '../io/planerFormat'
+import { deleteOutbox, listOutbox, putOutbox, writeAutosave } from '../io/autosave'
 import { askChoice } from '../ui/ChoiceDialog'
-import { downloadPlan, entryFor, readSync, updateEntry, uploadPlan } from './serverPlans'
+import { loginUrl } from './access'
+import { downloadPlan, readSync, updateEntry, uploadPlan } from './serverPlans'
 
 const st = () => getEditorStore().getState()
 
@@ -31,22 +31,51 @@ export async function saveToServer(): Promise<boolean> {
   }
   if (out.kind === 'saved') {
     entry = updateEntry(s.project.id, { name, revision: out.revision, pending: false })
+    await deleteOutbox(s.project.id).catch(() => undefined)
     getEditorStore().setState({ dirty: false })
     s.setStatus(`Zapisano na serwerze firmy (wersja ${entry.revision})`)
     return true
   }
   if (out.kind === 'offline') {
-    updateEntry(s.project.id, { name, pending: true })
+    const e = updateEntry(s.project.id, { name, pending: true })
+    // treść czeka w osobnej kolejce (po jednym rekordzie na plan) – „Nowy”/otwarcie innego planu jej nie kasuje
+    await putOutbox({ projectId: s.project.id, uid: e.uid, name, savedAt: new Date().toISOString(), data: bytes })
     getEditorStore().setState({ dirty: false })
     s.setStatus('Brak połączenia – zapisano na tym urządzeniu, wyślę na serwer po powrocie sieci')
     return true
   }
-  if (out.kind === 'error') s.setStatus(`Nie zapisano na serwerze: ${out.message}`)
+  if (out.kind === 'error') {
+    s.setStatus(`Nie zapisano na serwerze: ${out.message}`)
+    if (out.sessionExpired) {
+      // plan zostaje w pamięci i w autozapisie – pokazujemy czytelne okno zamiast uciętego napisu w pasku stanu
+      const c = await askChoice({
+        title: 'Sesja wygasła – plan nie został zapisany na serwerze',
+        text: 'Twoja praca jest bezpieczna: zostaje w tej karcie i w autozapisie na tym urządzeniu. Zaloguj się ponownie (w nowej karcie), a potem wróć tutaj i zapisz plan jeszcze raz (Ctrl+S).',
+        options: [{ id: 'login', label: 'Zaloguj ponownie', primary: true }],
+      })
+      if (c === 'login') window.open(loginUrl(), '_blank', 'noopener')
+    }
+  }
   return false
 }
 
 /** Otwiera plan z serwera i zapamiętuje jego rewizję (podstawa kolejnego zapisu). */
 export async function openFromServer(uid: string): Promise<void> {
+  // zaległy zapis offline tego planu: nie gubimy go po cichu – użytkownik wybiera
+  const queued = (await listOutbox()).find((r) => r.uid === uid && readSync()[r.projectId]?.pending)
+  if (queued) {
+    const c = await askChoice({
+      title: 'Zaległy zapis tego planu',
+      text: `Plan „${queued.name}” ma zmiany zapisane na tym urządzeniu, które nie trafiły jeszcze na serwer. Otworzyć je (zapis zapyta o konflikt) czy wersję z serwera (zmiany lokalne zostaną odrzucone)?`,
+      options: [{ id: 'server', label: 'Wersja z serwera' }, { id: 'local', label: 'Zmiany z urządzenia', primary: true }],
+    })
+    if (!c) return
+    if (c === 'local') {
+      await openProjectBytes('zaległy zapis', queued.data, { dirty: true })
+      return
+    }
+    await deleteOutbox(queued.projectId).catch(() => undefined)
+  }
   const { bytes, revision } = await downloadPlan(uid)
   await openProjectBytes('z serwera', bytes)
   const p = st().project
@@ -56,8 +85,8 @@ export async function openFromServer(uid: string): Promise<void> {
   st().setStatus(`Otwarto z serwera: ${p.name} (wersja ${revision})`)
 }
 
-/** Wysyła zaległe zapisy (po powrocie sieci / przy starcie). Wysyła tylko projekt z autozapisu – ten
- *  sam, który był ostatnio edytowany; konflikt zostawia w kolejce do ręcznego zapisu (Ctrl+S zapyta). */
+/** Wysyła zaległe zapisy (po powrocie sieci / przy starcie) – wszystkie plany z kolejki, niezależnie od tego,
+ *  który projekt jest teraz otwarty. Konflikt zostawia w kolejce do ręcznego zapisu (Ctrl+S zapyta). */
 let flushing: Promise<void> | null = null
 export function flushPending(): Promise<void> {
   // jeden przebieg naraz (zdarzenie online potrafi przyjść kilka razy) – inaczej drugi wysłałby starą rewizję
@@ -68,19 +97,22 @@ export function flushPending(): Promise<void> {
 }
 
 async function flushOnce(): Promise<void> {
-  const state = readSync()
-  if (!Object.values(state).some((e) => e.pending)) return
-  const rec = await readAutosave()
-  if (!rec) return
-  const { project } = await unpackPlaner(rec.data)
-  const entry = state[project.id]
-  if (!entry?.pending) return
-  const out = await uploadPlan(entryFor(project.id, project.name, state), rec.data, entry.revision)
-  if (out.kind === 'saved') {
-    updateEntry(project.id, { name: project.name, revision: out.revision, pending: false })
-    st().setStatus(`Wysłano na serwer zaległy zapis: ${project.name}`)
-  } else if (out.kind === 'conflict') {
-    st().setStatus(`Plan „${project.name}” zmieniono na serwerze – zapisz ponownie (Ctrl+S), aby zdecydować`)
+  const records = await listOutbox()
+  for (const rec of records) {
+    const state = readSync()
+    const entry = state[rec.projectId]
+    if (!entry?.pending) {
+      await deleteOutbox(rec.projectId).catch(() => undefined) // zapis już wysłany (np. z drugiej karty)
+      continue
+    }
+    const out = await uploadPlan({ ...entry, name: rec.name }, rec.data, entry.revision)
+    if (out.kind === 'saved') {
+      updateEntry(rec.projectId, { name: rec.name, revision: out.revision, pending: false })
+      await deleteOutbox(rec.projectId).catch(() => undefined)
+      st().setStatus(`Wysłano na serwer zaległy zapis: ${rec.name}`)
+    } else if (out.kind === 'conflict') {
+      st().setStatus(`Plan „${rec.name}” zmieniono na serwerze – otwórz go z Planów firmy, aby zdecydować (zaległy zapis czeka)`)
+    }
   }
 }
 

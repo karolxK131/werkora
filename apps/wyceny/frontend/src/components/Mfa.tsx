@@ -332,7 +332,7 @@ export function MfaPanel() {
 export function TenantSecurity() {
   const qc = useQueryClient()
   const q = useQuery({ queryKey: ['tenant-security'], queryFn: () => api('/tenant/security') })
-  const ROLE: Record<string, string> = { owner: 'Właściciel', admin: 'Administrator', estimator: 'Kosztorysant', employee: 'Pracownik' }
+  const ROLE: Record<string, string> = { owner: 'Właściciel', admin: 'Administrator', estimator: 'Kosztorysant', employee: 'Pracownik', monter: 'Monter' }
   if (!q.data) return null
   return (
     <Stack>

@@ -67,9 +67,20 @@ def check_open(db: Session, company_id: int, dates, what: str = "Zmiana") -> Non
     """423, gdy którykolwiek dzień należy do zablokowanego miesiąca."""
     hit = locked_dates(db, company_id, dates)
     if hit:
-        months = sorted({month_key(_first(d)) for d in hit})
-        raise HTTPException(423, f"{what} niemożliwa – miesiąc zablokowany ({', '.join(months)}). "
-                                 "Odblokować może administrator lub szef, podając powód.")
+        months = [f"{m:02d}.{y}" for y, m in sorted({(d.year, d.month) for d in hit})]
+        raise HTTPException(423, f"{what} – miesiąc jest zablokowany ({', '.join(months)}), więc nie można tego "
+                                 "zrobić. Odblokować może administrator lub szef, podając powód.")
+
+
+def check_open_from(db: Session, company_id: int, start: date, what: str = "Zmiana") -> None:
+    """423, gdy zmiana obowiązująca od `start` dotyka zablokowanego miesiąca (stawki, warunki zatrudnienia)."""
+    months = sorted(db.scalars(select(PeriodLock.period_month).where(
+        PeriodLock.company_id == company_id, PeriodLock.unlocked_at.is_(None))))
+    hit = [m for m in months if R.month_end(m) >= start]
+    if hit:
+        raise HTTPException(423, f"{what} – obowiązywałaby w zablokowanym miesiącu "
+                                 f"({', '.join(f'{m.month:02d}.{m.year}' for m in hit)}). "
+                                 "Odblokować miesiąc może administrator lub szef, podając powód.")
 
 
 def week_fully_locked(db: Session, company_id: int, week_start: date) -> bool:

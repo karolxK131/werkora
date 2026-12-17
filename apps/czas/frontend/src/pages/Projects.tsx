@@ -44,9 +44,10 @@ export type Project = {
   budget_percent: number | null
   members_count: number
   can_manage: boolean
-  members?: { employee_id: number; name: string; minutes: number }[]
+  members?: { employee_id: number; name: string; minutes: number | null }[]
   estimate_project_id?: number | null
   estimate?: EstimateJob | null
+  estimate_missing?: boolean
 }
 
 /** Werkora (wspólna baza): zlecenie z Wycen. */
@@ -159,6 +160,12 @@ export function ProjectDetail() {
         </div>
         <Badge color={PROJECT_STATUS[p.status].color}>{PROJECT_STATUS[p.status].label}</Badge>
       </Group>
+      {p.estimate_missing && (
+        <Alert color={TONE.warning} title="Zlecenie z Wycen zostało usunięte">
+          To zlecenie jest w koszu albo zostało usunięte w Wycenach, a projekt nadal przyjmuje godziny. Przywróć zlecenie
+          w Wycenach albo zamknij ten projekt.
+        </Alert>
+      )}
       <Card withBorder>
         <Stack gap="xs">
           <Budget p={p} />
@@ -177,7 +184,7 @@ export function ProjectDetail() {
             <Group key={m.employee_id} justify="space-between">
               <Text size="sm">{m.name}</Text>
               <Group gap="xs">
-                <Text size="sm">{fmtMin(m.minutes)}</Text>
+                {m.minutes !== null && <Text size="sm">{fmtMin(m.minutes)}</Text>}
                 {p.can_manage && (
                   <Button size="compact-xs" variant="subtle" color={TONE.danger} onClick={() => member('DELETE', m.employee_id)}>Usuń</Button>
                 )}
@@ -267,9 +274,12 @@ function ProjectModal({ project, onClose, onSaved }: { project?: Project; onClos
           <TextInput type="date" label="Początek" {...t('start_date')} />
           <TextInput type="date" label="Koniec" {...t('end_date')} />
         </Group>
-        <NumberInput label="Budżet godzin" min={0} step={10} value={f.budget_h} onChange={(v) => setF({ ...f, budget_h: v === '' ? '' : Number(v) })} />
+        <NumberInput label="Budżet godzin" min={0} step={10} allowNegative={false} clampBehavior="strict" value={f.budget_h} onChange={(v) => setF({ ...f, budget_h: v === '' ? '' : Number(v) })} />
         <Textarea label="Uwagi" autosize minRows={1} {...t('notes')} />
-        <Button loading={busy} disabled={!f.name.trim()} onClick={save}>Zapisz</Button>
+        {f.start_date && f.end_date && f.end_date < f.start_date && (
+          <Text size="sm" c={TONE.danger}>Data zakończenia nie może być wcześniejsza niż data rozpoczęcia.</Text>
+        )}
+        <Button loading={busy} disabled={!f.name.trim() || (!!f.start_date && !!f.end_date && f.end_date < f.start_date)} onClick={save}>Zapisz</Button>
       </Stack>
     </Modal>
   )

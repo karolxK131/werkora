@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
@@ -49,7 +49,8 @@ def _num(v):
 
 
 @router.get("/{month}/export")
-def export(month: str, user: User = Depends(require("cost.view")), db: Session = Depends(get_db)):
+def export(month: str, format: str = Query(default="xlsx", pattern="^(xlsx|csv)$"),
+           user: User = Depends(require("cost.view")), db: Session = Depends(get_db)):
     m = parse_month(month)
     rep = service.report(db, user, m)
     db.commit()
@@ -73,14 +74,26 @@ def export(month: str, user: User = Depends(require("cost.view")), db: Session =
         return [[g["name"], round(g["minutes"] / 60, 2)] + [_num(g["by_currency"].get(c)) for c in currencies]
                 + [_num(g["amount_pln"]), _num(g["employer_cost_pln"])] for g in groups]
 
-    head = ["Nazwa", "Godziny"] + [f"Koszt {c}" for c in currencies] + ["Koszt PLN", "Szac. koszt pracodawcy PLN"]
+    head = (["Nazwa", "Godziny"] + [f"Koszt {c}" for c in currencies]
+            + ["Razem PLN (po kursie)", "Szac. koszt pracodawcy PLN"])
     _sheet(wb, "Pracownicy", head, group_rows(rep["by_employee"]))
     _sheet(wb, "Projekty", head, group_rows(rep["by_project"]))
-    _sheet(wb, "Szczegóły", ["Pracownik", "Projekt / pozycja", "Godziny", "Stawka", "Waluta", "Kwota", "Kurs",
-                             "Data kursu", "Tabela", "Źródło", "Kwota PLN"],
-           [[r["employee_name"], r["project_name"] or r["category_label"], round(r["minutes"] / 60, 2),
-             _num(r["unit_rate"]), r["currency"], _num(r["amount"]), _num(r["rate"]), str(r["rate_date"] or ""),
-             r["table_no"] or "", r["rate_source"] or "", _num(r["amount_pln"])] for r in rep["rows"]])
+    detail_head = ["Pracownik", "Projekt / pozycja", "Godziny", "Stawka", "Waluta", "Kwota", "Kurs",
+                   "Data kursu", "Tabela", "Źródło", "Kwota PLN"]
+    detail = [[r["employee_name"], r["project_name"] or r["category_label"], round(r["minutes"] / 60, 2),
+               _num(r["unit_rate"]), r["currency"], _num(r["amount"]), _num(r["rate"]), str(r["rate_date"] or ""),
+               r["table_no"] or "", r["rate_source"] or "", _num(r["amount_pln"])] for r in rep["rows"]]
+    if format == "csv":  # CSV: arkusz „Szczegóły” (separator „;”, UTF-8 z BOM – Excel czyta polskie znaki)
+        import csv
+
+        out = io.StringIO()
+        w = csv.writer(out, delimiter=";")
+        w.writerow(detail_head)
+        for row in detail:
+            w.writerow(["'" + c if isinstance(c, str) and c[:1] in "=+-@" else c for c in row])
+        return Response(("\ufeff" + out.getvalue()).encode("utf-8"), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="koszty_{rep["month"]}.csv"'})
+    _sheet(wb, "Szczegóły", detail_head, detail)
     buf = io.BytesIO()
     wb.save(buf)
     return Response(buf.getvalue(), media_type=XLSX,

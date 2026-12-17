@@ -217,3 +217,5 @@ class EstimateResult:
     duration_days: Decimal
     workers_for_deadline: int | None
     warnings: list[str]
+    # pozycje z ręczną ceną: cena sprzedaży minus ich koszt bezpośredni (niewchodzący do podstaw narzutów)
+    fixed_adjustment: Decimal = Decimal("0")

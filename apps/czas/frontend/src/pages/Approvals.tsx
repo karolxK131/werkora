@@ -1,4 +1,4 @@
-import { Alert, Anchor, Badge, Button, Card, Checkbox, Group, Loader, SegmentedControl, Stack, Text, Title } from '@mantine/core'
+import { Alert, Anchor, Badge, Button, Card, Checkbox, Group, Loader, SegmentedControl, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconChevronLeft, IconChevronRight, IconChecks } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -6,6 +6,8 @@ import { Link } from 'react-router-dom'
 import { api, notifyError, notifyOk } from '../api'
 import { addDays, fmtMin, iso, mondayOf, type TimesheetListItem, TS_STATUS, weekLabel } from '../timesheet'
 import { TONE } from '../theme'
+
+const PAGE = 200
 
 type Missing = { employee_id: number; employee_name: string; status: string | null }
 
@@ -16,9 +18,16 @@ export default function Approvals() {
   const [week, setWeek] = useState(() => addDays(mondayOf(iso(new Date())), -7))
   const [picked, setPicked] = useState<number[]>([])
   const [busy, setBusy] = useState(false)
+  const [limit, setLimit] = useState(PAGE)
   const pending = useQuery({
-    queryKey: ['timesheets', 'submitted'],
-    queryFn: () => api<TimesheetListItem[]>('/timesheets?status=submitted'),
+    queryKey: ['timesheets', 'submitted', limit],
+    queryFn: async () => {
+      let total = 0
+      const items = await api<TimesheetListItem[]>(`/timesheets?status=submitted&limit=${limit}`, {
+        onHeaders: (h) => (total = Number(h.get('X-Total-Count') ?? 0)),
+      })
+      return { items, total: total || items.length }
+    },
   })
   const missing = useQuery({
     queryKey: ['timesheets', 'missing', week],
@@ -26,7 +35,26 @@ export default function Approvals() {
     enabled: tab === 'missing',
   })
 
-  const clean = (pending.data ?? []).filter((t) => t.warnings_count === 0)
+  const items = pending.data?.items ?? []
+  const total = pending.data?.total ?? 0
+  const [zero, setZero] = useState<Missing | null>(null)
+  const [reason, setReason] = useState('')
+  const saveZero = async () => {
+    if (!zero) return
+    setBusy(true)
+    try {
+      await api('/timesheets/zero', { body: { employee_id: zero.employee_id, week_start: week, reason: reason.trim() } })
+      notifyOk('Zapisano kartę bez pracy')
+      setZero(null)
+      setReason('')
+      qc.invalidateQueries({ queryKey: ['timesheets'] })
+    } catch (e) {
+      notifyError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const clean = items.filter((t) => t.warnings_count === 0)
   const bulk = async () => {
     setBusy(true)
     try {
@@ -48,14 +76,14 @@ export default function Approvals() {
     <Stack maw={820}>
       <Title order={2}>Zatwierdzanie kart</Title>
       <SegmentedControl value={tab} onChange={setTab} data={[
-        { value: 'pending', label: `Do zatwierdzenia${pending.data ? ` (${pending.data.length})` : ''}` },
+        { value: 'pending', label: `Do zatwierdzenia${pending.data ? ` (${total})` : ''}` },
         { value: 'missing', label: 'Brakujące karty' },
       ]} />
 
       {tab === 'pending' && (
         <>
           {pending.isLoading && <Loader />}
-          {pending.data?.length === 0 && <Text c="dimmed">Brak kart czekających na zatwierdzenie.</Text>}
+          {pending.data && total === 0 && <Text c="dimmed">Brak kart czekających na zatwierdzenie.</Text>}
           {clean.length > 0 && (
             <Group justify="space-between">
               <Checkbox label="Zaznacz karty bez ostrzeżeń"
@@ -67,7 +95,7 @@ export default function Approvals() {
               </Button>
             </Group>
           )}
-          {pending.data?.map((t) => (
+          {items.map((t) => (
             <Card key={t.id} withBorder padding="sm">
               <Group justify="space-between" wrap="nowrap">
                 <Group gap="sm" wrap="nowrap">
@@ -95,7 +123,18 @@ export default function Approvals() {
               </Group>
             </Card>
           ))}
-          {pending.data && pending.data.length > clean.length && (
+          {items.length < total && (
+            <Group justify="center">
+              <Text size="sm" c="dimmed">
+                Pokazano {items.length} z {total} kart (najstarsze tygodnie najpierw).
+              </Text>
+              <Button size="compact-sm" variant="light" loading={pending.isFetching}
+                      onClick={() => setLimit(limit + PAGE)}>
+                Pokaż więcej
+              </Button>
+            </Group>
+          )}
+          {pending.data && items.length > clean.length && (
             <Text size="xs" c="dimmed">
               Karty z ostrzeżeniami (nadgodziny, odpoczynek, praca w niedzielę/święto) zatwierdza się pojedynczo, po
               obejrzeniu.
@@ -122,11 +161,36 @@ export default function Approvals() {
               <Anchor component={Link} to={`/pracownicy/${m.employee_id}`}>
                 {m.employee_name}
               </Anchor>
-              <Badge variant="light" color={m.status ? TS_STATUS[m.status].color : TONE.neutral}>
-                {m.status ? TS_STATUS[m.status].label : 'brak karty'}
-              </Badge>
+              <Group gap="xs">
+                <Badge variant="light" color={m.status ? TS_STATUS[m.status].color : TONE.neutral}>
+                  {m.status ? TS_STATUS[m.status].label : 'brak karty'}
+                </Badge>
+                {!m.status && week < mondayOf(iso(new Date())) && (
+                  <Button size="compact-xs" variant="default" onClick={() => setZero(m)}>
+                    Bez pracy
+                  </Button>
+                )}
+              </Group>
             </Group>
           ))}
+          {zero && (
+            <Card withBorder padding="sm">
+              <Text size="sm" mb="xs">
+                Wpisujesz kartę „bez pracy” dla: <b>{zero.employee_name}</b> ({weekLabel(week)}). Karta trafi do zatwierdzonych
+                (z adnotacją w historii) i przestanie blokować zamknięcie miesiąca.
+              </Text>
+              <TextInput label="Powód" placeholder="np. urlop bezpłatny, brak zleceń" value={reason}
+                         onChange={(e) => setReason(e.currentTarget.value)} maxLength={300} />
+              <Group mt="xs" gap="xs">
+                <Button size="compact-sm" disabled={reason.trim().length < 3} loading={busy} onClick={saveZero}>
+                  Zapisz kartę bez pracy
+                </Button>
+                <Button size="compact-sm" variant="default" onClick={() => setZero(null)}>
+                  Anuluj
+                </Button>
+              </Group>
+            </Card>
+          )}
         </>
       )}
     </Stack>

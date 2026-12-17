@@ -192,7 +192,12 @@ def test_import_export_materials(client, auth):
     csv_data = ("kod;nazwa;kategoria;jednostka;dostawca;waluta;cena_zakupu;zyly;przekroj\n"
                 "IMP-1;Przewód importowany 3x1,5;Przewody i kable/Import;m;Hurtownia CSV;PLN;2,15;3;1.5\n"
                 "IMP-2;Bez ceny;Osprzęt instalacyjny;szt;;;;;\n").encode("utf-8")
+    # nieznany dostawca (np. literówka) nie jest zakładany po cichu – najpierw potwierdzenie
     r = client.post("/api/materials/import", headers=auth,
+                    files={"file": ("cennik.csv", csv_data, "text/csv")})
+    assert r.status_code == 200 and not r.json()["applied"] and r.json()["needs_confirmation"], r.text
+    assert [x["name"] for x in r.json()["new_suppliers"]] == ["Hurtownia CSV"]
+    r = client.post("/api/materials/import", headers=auth, params={"confirm_new_suppliers": "true"},
                     files={"file": ("cennik.csv", csv_data, "text/csv")})
     assert r.status_code == 200 and r.json()["applied"], r.text
     assert r.json()["created"] == 2 and r.json()["prices"] == 1

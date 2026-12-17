@@ -1,7 +1,7 @@
 from datetime import date, time
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..core.audit import audit
@@ -90,6 +90,36 @@ def _check_manager(db: Session, user: User, manager_user_id: int | None) -> None
             raise HTTPException(422, "Nieznany kierownik")
 
 
+def _check_unique_name(db: Session, model, user: User, name: str, label: str, exclude_id: int | None = None) -> None:
+    """Nazwa unikalna w firmie bez względu na wielkość liter (np. „Brygada A” i „brygada a”)."""
+    q = select(model.id).where(model.company_id == user.company_id, func.lower(model.name) == name.lower(),
+                               model.archived_at.is_(None))
+    if exclude_id is not None:
+        q = q.where(model.id != exclude_id)
+    if db.scalar(q.limit(1)):
+        raise HTTPException(409, f"{label} „{name}” już istnieje")
+
+
+def _archive(db: Session, user: User, model, obj_id: int, entity: str, used_column) -> None:
+    """Usunięcie pozycji słownika = archiwizacja; niemożliwe, gdy jest użyta w bieżących warunkach pracowników."""
+    from datetime import date as _date
+
+    from ..employees.models import EmploymentTerms
+
+    obj = _own(db, model, obj_id, user)
+    used = db.scalar(select(func.count()).select_from(EmploymentTerms).where(
+        EmploymentTerms.company_id == user.company_id, used_column == obj.id,
+        (EmploymentTerms.valid_to.is_(None)) | (EmploymentTerms.valid_to >= _date.today())))
+    if used:
+        raise HTTPException(409, f"Pozycja „{obj.name}” jest używana w warunkach pracowników ({used}) – "
+                                 "najpierw zmień ich warunki")
+    from ..core.columns import now
+    audit(db, user, "archive", entity, obj.id, name=obj.name)
+    obj.archived_at = now()
+    obj.name = f"{obj.name[:170]} (archiwum {obj.id})"  # zwalnia nazwę (unikalność w firmie)
+    db.commit()
+
+
 @router.get("/teams", response_model=list[TeamOut])
 def list_teams(user: User = Depends(require("authenticated")), db: Session = Depends(get_db)):
     return db.scalars(select(Team).where(Team.company_id == user.company_id, Team.archived_at.is_(None))
@@ -99,6 +129,7 @@ def list_teams(user: User = Depends(require("authenticated")), db: Session = Dep
 @router.post("/teams", response_model=TeamOut, status_code=201)
 def create_team(body: TeamIn, user: User = Depends(require("employee.manage")), db: Session = Depends(get_db)):
     _check_manager(db, user, body.manager_user_id)
+    _check_unique_name(db, Team, user, body.name, "Zespół")
     t = Team(company_id=user.company_id, **body.model_dump())
     db.add(t)
     db.flush()
@@ -112,6 +143,7 @@ def update_team(team_id: int, body: TeamIn, user: User = Depends(require("employ
                 db: Session = Depends(get_db)):
     t = _own(db, Team, team_id, user)
     _check_manager(db, user, body.manager_user_id)
+    _check_unique_name(db, Team, user, body.name, "Zespół", t.id)
     audit(db, user, "update", "team", t.id, before={"name": t.name, "manager_user_id": t.manager_user_id},
           after=body.model_dump())
     t.name, t.manager_user_id = body.name, body.manager_user_id
@@ -127,6 +159,7 @@ def list_positions(user: User = Depends(require("authenticated")), db: Session =
 
 @router.post("/positions", response_model=PositionOut, status_code=201)
 def create_position(body: NamedIn, user: User = Depends(require("employee.manage")), db: Session = Depends(get_db)):
+    _check_unique_name(db, Position, user, body.name, "Stanowisko")
     p = Position(company_id=user.company_id, name=body.name)
     db.add(p)
     db.flush()
@@ -139,6 +172,7 @@ def create_position(body: NamedIn, user: User = Depends(require("employee.manage
 def update_position(position_id: int, body: NamedIn, user: User = Depends(require("employee.manage")),
                     db: Session = Depends(get_db)):
     p = _own(db, Position, position_id, user)
+    _check_unique_name(db, Position, user, body.name, "Stanowisko", p.id)
     audit(db, user, "update", "position", p.id, before=p.name, after=body.name)
     p.name = body.name
     db.commit()
@@ -149,9 +183,24 @@ def _schedule_days(body: ScheduleIn) -> list[WorkScheduleDay]:
     idx = sorted(d.day_index for d in body.days)
     if idx != list(range(7)):
         raise HTTPException(422, "Harmonogram musi opisywać wszystkie 7 dni tygodnia (0 = poniedziałek)")
+    if not any(d.is_working for d in body.days):
+        raise HTTPException(422, "Harmonogram musi mieć co najmniej jeden dzień roboczy")
     for d in body.days:
-        if d.is_working and (d.start_time is None or d.end_time is None):
+        if not d.is_working:
+            continue
+        if d.start_time is None or d.end_time is None:
             raise HTTPException(422, "Dzień roboczy wymaga godzin od–do")
+        if d.start_time == d.end_time:
+            raise HTTPException(422, "Godzina zakończenia pracy jest taka sama jak rozpoczęcia")
+        start, end = d.start_time.hour * 60 + d.start_time.minute, d.end_time.hour * 60 + d.end_time.minute
+        span = end - start if end > start else end + 1440 - start
+        if d.break_min >= span:
+            raise HTTPException(422, "Przerwa jest dłuższa niż czas pracy w dniu")
+        if body.daily_norm_min > span:
+            raise HTTPException(422, f"Norma dobowa ({body.daily_norm_min} min) jest większa niż godziny pracy "
+                                     f"w harmonogramie ({span} min)")
+        if span - d.break_min > 2 * body.daily_norm_min:
+            raise HTTPException(422, "Godziny pracy w harmonogramie są ponad dwukrotnie dłuższe niż norma dobowa")
     return [WorkScheduleDay(**d.model_dump()) if d.is_working else
             WorkScheduleDay(day_index=d.day_index, is_working=False, break_min=0) for d in body.days]
 
@@ -165,6 +214,7 @@ def list_schedules(user: User = Depends(require("authenticated")), db: Session =
 
 @router.post("/schedules", response_model=ScheduleOut, status_code=201)
 def create_schedule(body: ScheduleIn, user: User = Depends(require("employee.manage")), db: Session = Depends(get_db)):
+    _check_unique_name(db, WorkSchedule, user, body.name, "Harmonogram")
     s = WorkSchedule(company_id=user.company_id, name=body.name, daily_norm_min=body.daily_norm_min,
                      days=_schedule_days(body))
     db.add(s)
@@ -178,6 +228,7 @@ def create_schedule(body: ScheduleIn, user: User = Depends(require("employee.man
 def update_schedule(schedule_id: int, body: ScheduleIn, user: User = Depends(require("employee.manage")),
                     db: Session = Depends(get_db)):
     s = _own(db, WorkSchedule, schedule_id, user)
+    _check_unique_name(db, WorkSchedule, user, body.name, "Harmonogram", s.id)
     before = ScheduleOut.model_validate(s).model_dump(mode="json")
     s.name, s.daily_norm_min = body.name, body.daily_norm_min
     s.days.clear()
@@ -186,3 +237,23 @@ def update_schedule(schedule_id: int, body: ScheduleIn, user: User = Depends(req
     audit(db, user, "update", "work_schedule", s.id, before=before)
     db.commit()
     return s
+
+
+@router.delete("/teams/{team_id}", status_code=204)
+def delete_team(team_id: int, user: User = Depends(require("employee.manage")), db: Session = Depends(get_db)):
+    from ..employees.models import EmploymentTerms
+    _archive(db, user, Team, team_id, "team", EmploymentTerms.team_id)
+
+
+@router.delete("/positions/{position_id}", status_code=204)
+def delete_position(position_id: int, user: User = Depends(require("employee.manage")),
+                    db: Session = Depends(get_db)):
+    from ..employees.models import EmploymentTerms
+    _archive(db, user, Position, position_id, "position", EmploymentTerms.position_id)
+
+
+@router.delete("/schedules/{schedule_id}", status_code=204)
+def delete_schedule(schedule_id: int, user: User = Depends(require("employee.manage")),
+                    db: Session = Depends(get_db)):
+    from ..employees.models import EmploymentTerms
+    _archive(db, user, WorkSchedule, schedule_id, "work_schedule", EmploymentTerms.schedule_id)

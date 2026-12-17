@@ -5,7 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -31,7 +31,8 @@ from ..models import (
 )
 from ..services.catalog import item_from_assembly
 from ..services.estimate import calculate_project
-from ..util import get_or_404, jsonable, to_dict
+from .. import validators as V
+from ..util import escape_like, get_or_404, jsonable, to_dict
 from .settings import SURCHARGE_PRESETS
 
 router = APIRouter(prefix="/api", tags=["biblioteki"])
@@ -52,12 +53,25 @@ class LaborNormIn(BaseModel):
     conditions_note: str = ""
     reference: str = ""
 
+    _code = field_validator("code", "name")(V.name)
+
+    @model_validator(mode="after")
+    def _monotonic(self):
+        # trudniejsze warunki nie mogą oznaczać krótszej pracy
+        if self.hours_difficult is not None and self.hours_difficult < self.norm_hours:
+            raise ValueError("Norma „trudna” nie może być mniejsza niż norma podstawowa")
+        if self.hours_very_difficult is not None and self.hours_very_difficult < max(
+                self.norm_hours, self.hours_difficult or 0):
+            raise ValueError("Norma „bardzo trudna” nie może być mniejsza niż „trudna” i podstawowa")
+        return self
+
 
 @router.get("/labor-norms")
 def list_norms(q: str = "", archived: bool = False, _: User = Depends(current_user), db: Session = Depends(get_db)):
     stmt = select(LaborNorm).where(LaborNorm.archived.is_(archived))
     if q:
-        stmt = stmt.where(or_(LaborNorm.name.ilike(f"%{q}%"), LaborNorm.code.ilike(f"%{q}%")))
+        like = f"%{escape_like(q)}%"
+        stmt = stmt.where(or_(LaborNorm.name.ilike(like, escape="\\"), LaborNorm.code.ilike(like, escape="\\")))
     return [to_dict(n) for n in db.scalars(stmt.order_by(LaborNorm.category, LaborNorm.name))]
 
 
@@ -109,7 +123,7 @@ class AsmLaborIn(BaseModel):
 
 
 class AsmEquipmentIn(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=200)
     unit: str = "mg"
     quantity: Decimal = Field(ge=0, le=L.QTY_MAX)
     unit_cost: Decimal = Field(default=Decimal("0"), ge=0, le=L.PRICE_MAX)
@@ -126,6 +140,16 @@ class AssemblyIn(BaseModel):
     materials: list[AsmMaterialIn] = []
     labor: list[AsmLaborIn] = []
     equipment: list[AsmEquipmentIn] = []
+
+    _code = field_validator("code", "name")(V.name)
+
+    @field_validator("equipment")
+    @classmethod
+    def _equipment_named(cls, v):
+        for e in v:
+            if not e.name.strip():
+                raise ValueError("Sprzęt musi mieć nazwę")
+        return v
 
 
 def assembly_out(a: Assembly) -> dict:
@@ -163,10 +187,25 @@ def list_assemblies(q: str = "", category: str = "", archived: bool = False, _: 
         selectinload(Assembly.materials).selectinload(AssemblyMaterial.material),
         selectinload(Assembly.labor).selectinload(_AL.labor_norm), selectinload(Assembly.equipment))
     if q:
-        stmt = stmt.where(or_(Assembly.name.ilike(f"%{q}%"), Assembly.code.ilike(f"%{q}%")))
+        like = f"%{escape_like(q)}%"
+        stmt = stmt.where(or_(Assembly.name.ilike(like, escape="\\"), Assembly.code.ilike(like, escape="\\")))
     if category:
         stmt = stmt.where(Assembly.category == category)
     return [assembly_out(a) for a in db.scalars(stmt.order_by(Assembly.category, Assembly.name))]
+
+
+def _signature(a: Assembly) -> tuple:
+    return (a.code, a.name, a.category, a.unit, a.description, a.tools,
+            tuple((x.material_id, Decimal(x.quantity), Decimal(x.waste_pct)) for x in a.materials),
+            tuple((x.labor_norm_id, Decimal(x.quantity)) for x in a.labor),
+            tuple((x.name, x.unit, Decimal(x.quantity), Decimal(x.unit_cost), x.currency) for x in a.equipment))
+
+
+def _body_signature(b: AssemblyIn) -> tuple:
+    return (b.code, b.name, b.category, b.unit, b.description, b.tools,
+            tuple((x.material_id, Decimal(x.quantity), Decimal(x.waste_pct)) for x in b.materials),
+            tuple((x.labor_norm_id, Decimal(x.quantity)) for x in b.labor),
+            tuple((x.name, x.unit, Decimal(x.quantity), Decimal(x.unit_cost), x.currency) for x in b.equipment))
 
 
 def _fill(db: Session, a: Assembly, body: AssemblyIn) -> None:
@@ -247,8 +286,12 @@ def create_assembly(body: AssemblyIn, user: User = Depends(editor), db: Session 
 def update_assembly(aid: int, body: AssemblyIn, user: User = Depends(editor), db: Session = Depends(get_db)):
     """Zmiana zestawu zwiększa jego wersję. Projekty mają własne kopie i NIE są zmieniane."""
     a = _load(db, aid)
+    if a.archived:
+        raise HTTPException(409, "Zestaw jest zarchiwizowany – przywróć go z archiwum, żeby go edytować")
     if db.scalar(select(Assembly).where(Assembly.code == body.code, Assembly.id != aid)):
         raise HTTPException(409, f"Kod {body.code} jest już używany")
+    if _signature(a) == _body_signature(body):  # zapis bez zmian nie tworzy nowej wersji zestawu
+        return assembly_out(a)
     _snapshot(db, a, None)  # wersja zastępowana – utrwalona przed zmianą (E5-04)
     _fill(db, a, body)
     a.version += 1

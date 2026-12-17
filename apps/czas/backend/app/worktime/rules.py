@@ -37,6 +37,7 @@ DAILY_REST_MIN = 11 * 60
 WEEKLY_REST_MIN = 35 * 60
 NIGHT_LEN = timedelta(hours=8)
 MAX_SPAN = timedelta(hours=24)
+LONG_DAY_MIN = 13 * 60  # doba pracy dłuższa niż 13 h – prawie na pewno pomyłka (odpoczynek 11 h)
 
 
 class RuleError(ValueError):
@@ -45,6 +46,13 @@ class RuleError(ValueError):
 
 def _utc(day: date, t: time, tz: ZoneInfo = TZ) -> datetime:
     return datetime.combine(day, t, tzinfo=tz).astimezone(UTC)
+
+
+def _check_exists(day: date, t: time, tz: ZoneInfo = TZ) -> None:
+    """Godzina z „dziury” zmiany czasu (np. 02:15 w dniu przejścia na czas letni) nie istnieje."""
+    local = datetime.combine(day, t, tzinfo=tz)
+    if local.astimezone(UTC).astimezone(tz).replace(tzinfo=None) != local.replace(tzinfo=None):
+        raise RuleError(f"Godzina {t:%H:%M} nie istnieje w dniu {day:%d.%m.%Y} (zmiana czasu)")
 
 
 def interval(day: date, start: time, end: time, tz: ZoneInfo = TZ) -> tuple[datetime, datetime]:
@@ -85,6 +93,10 @@ def compute_day(day: date, start: time, end: time, break_minutes: int, night_sta
     """Czas pracy dnia (T-01…T-04). Rzuca RuleError przy danych niemożliwych do zapisu."""
     if break_minutes < 0:
         raise RuleError("Przerwa nie może być ujemna")
+    if start == end:  # 08:00–08:00 to nie 24 h pracy, tylko prawdopodobna pomyłka
+        raise RuleError("Godzina zakończenia jest taka sama jak rozpoczęcia – popraw godziny")
+    _check_exists(day, start, tz)
+    _check_exists(day + timedelta(days=1) if end <= start else day, end, tz)
     iv = interval(day, start, end, tz)
     gross = _minutes(*iv)
     if gross <= 0 or iv[1] - iv[0] > MAX_SPAN:
@@ -128,6 +140,7 @@ class WeekContext:
     holidays: dict[date, str] = field(default_factory=dict)
     previous_day: DayInput | None = None          # ostatni dzień pracy przed tygodniem (odpoczynek 11 h)
     tz: ZoneInfo = TZ
+    weekly_limit_min: int | None = None           # etat < 1: tygodniowy wymiar (np. 0,5 etatu = 20 h)
 
 
 def _fmt_h(minutes: int) -> str:
@@ -154,12 +167,20 @@ def week_warnings(days: list[DayInput], ctx: WeekContext) -> tuple[list[Warning]
     for d in work:
         r = compute_day(d.work_date, d.start_time, d.end_time, d.break_minutes, ctx.night_start, ctx.tz)
         ivs.append((d.work_date, interval(d.work_date, d.start_time, d.end_time, ctx.tz), r.worked_minutes))
+        if r.worked_minutes > LONG_DAY_MIN:
+            warnings.append(Warning("long_day", f"Dzień pracy dłuższy niż 13 h ({_fmt_h(r.worked_minutes)}) – "
+                                                "sprawdź godziny", d.work_date))
         if d.work_date in ctx.holidays:
             warnings.append(Warning("holiday_work", f"Praca w święto ({ctx.holidays[d.work_date]})", d.work_date))
         elif d.work_date.isoweekday() == 7:
             warnings.append(Warning("sunday_work", "Praca w niedzielę", d.work_date))
         if ctx.labour_code and r.night_minutes:
             warnings.append(Warning("night_work", f"Praca w porze nocnej: {_fmt_h(r.night_minutes)}", d.work_date))
+
+    total = sum(w for _, _, w in ivs)
+    if ctx.weekly_limit_min is not None and total > ctx.weekly_limit_min:
+        warnings.append(Warning("fte_exceeded", f"Godziny w tygodniu ({_fmt_h(total)}) przekraczają wymiar etatu "
+                                                f"({_fmt_h(ctx.weekly_limit_min)})"))
 
     if not ctx.labour_code:
         return warnings, {}
@@ -195,4 +216,4 @@ def check_overlaps(days: list[DayInput], tz: ZoneInfo = TZ) -> None:
                  for d in days if d.day_type in WORK_TYPES and d.start_time and d.end_time)
     for (a, _), (b, d) in zip(ivs, ivs[1:], strict=False):
         if b[0] < a[1]:
-            raise RuleError(f"Godziny pracy {d.isoformat()} nakładają się na poprzedni dzień")
+            raise RuleError(f"Godziny pracy {d:%d.%m} nakładają się na poprzedni dzień")

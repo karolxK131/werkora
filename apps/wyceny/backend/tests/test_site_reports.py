@@ -65,7 +65,7 @@ def test_worker_sends_report_without_seeing_costs_and_boss_sees_project_cost(cli
     assert client.post(f"/api/projects/{pid}/site-protocol", headers=worker, json={}).status_code == 403
     assert client.delete(f"/api/site-reports/{rid}", headers=worker).status_code == 403
 
-    full = next(x for x in client.get(f"/api/site-reports?project_id={pid}", headers=auth).json() if x["id"] == rid)
+    full = next(x for x in client.get(f"/api/site-reports?project_id={pid}", headers=auth).json()["items"] if x["id"] == rid)
     assert Decimal(full["material_cost"]) == (unit_cost * 10).quantize(Decimal("0.01"))
     assert full["materials"][1]["price_missing"] is True  # spoza biblioteki – bez ceny
     assert full["labor"][0]["worker_name"] == form["me"]["name"] and full["labor"][0]["trade_name"] == trade
@@ -74,7 +74,10 @@ def test_worker_sends_report_without_seeing_costs_and_boss_sees_project_cost(cli
     assert Decimal(full["total_cost"]) == Decimal(full["material_cost"]) + Decimal(full["labor_cost"])
 
     cost = client.get(f"/api/projects/{pid}/site-costs", headers=auth).json()
-    assert cost["reports"] >= 1 and Decimal(cost["total_cost"]) >= Decimal(full["total_cost"])
+    # koszt zlecenia = materiał z raportów + praca z kart Czasu (D-W7); bez kart robocizna z raportów nie liczy się
+    assert cost["reports"] >= 1 and Decimal(cost["material_cost"]) >= Decimal(full["material_cost"])
+    assert cost["labor_cost"] == "0.00" and cost["labor_source"] == "time"
+    assert Decimal(cost["reported_hours"]) >= Decimal("14.5")
     summary = client.get("/api/site-reports/summary", headers=auth).json()
     assert any(s["project_id"] == pid for s in summary)
 
@@ -92,11 +95,11 @@ def test_worker_sends_report_without_seeing_costs_and_boss_sees_project_cost(cli
         p = min((x for x in m.prices), key=lambda x: x.purchase_price)
         db.add(MaterialPrice(material_id=mid, supplier_id=p.supplier_id, currency="PLN", purchase_price=unit_cost * 3))
         db.commit()
-    again = next(x for x in client.get("/api/site-reports", headers=auth).json() if x["id"] == rid)
+    again = next(x for x in client.get("/api/site-reports", headers=auth).json()["items"] if x["id"] == rid)
     assert again["material_cost"] == full["material_cost"]
 
     assert client.delete(f"/api/site-reports/{rid}", headers=auth).status_code == 200
-    assert all(x["id"] != rid for x in client.get("/api/site-reports", headers=auth).json())
+    assert all(x["id"] != rid for x in client.get("/api/site-reports", headers=auth).json()["items"])
 
 
 def test_report_validation(client, auth):
@@ -146,10 +149,141 @@ def test_plan_vs_actual_compares_estimate_with_site_reports(client, auth):
     assert r.status_code == 200, r.text
     pva = client.get(f"/api/projects/{pid}/plan-vs-actual", headers=auth).json()
     assert Decimal(pva["estimate"]["net"]) > 0 and Decimal(pva["estimate"]["material_cost"]) > 0
-    assert Decimal(pva["actual"]["labor_hours"]) >= 7
+    assert pva["actual"]["labor_hours"] == "0.00" and Decimal(pva["actual"]["reported_hours"]) >= 7  # D-W7
+    assert pva["actual"]["labor_message"] == "Brak zatwierdzonych kart czasu pracy dla tego zlecenia"
+    assert any(w["name"] == "Ekipa A" for w in pva["reported_workers"])
     row = next(m for m in pva["materials"] if m["name"] == line["name"] and m["unit"] == line["unit"])
     assert Decimal(row["planned_qty"]) > 0 and Decimal(row["used_qty"]) >= 3 and not row["extra"]
     assert next(m for m in pva["materials"] if m["name"] == "Taśma dodatkowa")["extra"] is True
-    assert any(w["name"] == "Ekipa A" for w in pva["workers"])
+    assert pva["workers"] == []  # godziny pracowników – z kart Czasu pracy
     worker = make_user(client, auth, "monter-raport@example.com", "viewer")
     assert client.get(f"/api/projects/{pid}/plan-vs-actual", headers=worker).status_code == 403
+
+
+# ---------------- poprawki z testu 15.12: idempotencja, granice, stronicowanie ----------------
+
+
+def test_client_request_id_makes_resend_idempotent(client, auth):
+    pid, _ = _site(client, auth)
+    body = {"project_id": pid, "client_request_id": "abc12345-key", "labor": [{"worker_name": "Ekipa Idem", "hours": 3}]}
+    a = client.post("/api/site-reports", headers=auth, json=body)
+    b = client.post("/api/site-reports", headers=auth, json=body)
+    assert a.status_code == b.status_code == 200
+    assert a.json()["id"] == b.json()["id"] and b.json()["duplicate"] is True
+    items = client.get(f"/api/site-reports?project_id={pid}&limit=200", headers=auth).json()["items"]
+    assert sum(1 for x in items if x["id"] == a.json()["id"]) == 1
+    # nagłówek Idempotency-Key działa tak samo
+    h = {**auth, "Idempotency-Key": "header-key-0001"}
+    c = client.post("/api/site-reports", headers=h, json={"project_id": pid, "labor": [{"worker_name": "Ekipa H", "hours": 2}]})
+    d = client.post("/api/site-reports", headers=h, json={"project_id": pid, "labor": [{"worker_name": "Ekipa H", "hours": 2}]})
+    assert c.json()["id"] == d.json()["id"]
+
+
+def test_report_limits_dates_hours_and_quantity(client, auth):
+    pid, _ = _site(client, auth)
+    post = lambda js: client.post("/api/site-reports", headers=auth, json={"project_id": pid, **js})  # noqa: E731
+    old = (date.today() - timedelta(days=800)).isoformat()
+    r = post({"report_date": old, "labor": [{"worker_name": "X", "hours": 1}]})
+    assert r.status_code == 422 and "odległa" in r.json()["detail"]
+    assert post({"materials": [{"name": "Kabel", "quantity": "999999999"}]}).status_code == 422
+    assert post({"labor": [{"worker_name": "X", "hours": "0.001"}]}).status_code == 422
+    r = post({"labor": [{"worker_name": "Dwa Razy", "hours": 16}, {"worker_name": "dwa razy", "hours": 16}]})
+    assert r.status_code == 422 and "24" in r.json()["detail"]
+    ok = post({"report_date": (date.today() - timedelta(days=5)).isoformat(), "labor": [{"worker_name": "Dzień", "hours": 10}]})
+    assert ok.status_code == 200
+
+
+def test_total_hours_per_member_per_day_across_reports(client, auth):
+    pid, form = _site(client, auth)
+    me = form["me"]["id"]
+    day = (date.today() - timedelta(days=30)).isoformat()
+    post = lambda h: client.post("/api/site-reports", headers=auth, json={  # noqa: E731
+        "project_id": pid, "report_date": day, "labor": [{"user_id": me, "hours": h}]})
+    assert post(16).status_code == 200
+    r = post(10)
+    assert r.status_code == 422 and "24 h" in r.json()["detail"]
+    assert post(8).status_code == 200
+
+
+def test_new_project_report_returns_warning_and_form_lists_named_members(client, auth):
+    _, form = _site(client, auth)
+    assert all(w["name"].strip() for w in form["workers"])
+    p = client.post("/api/projects", headers=auth, json={"name": "Wycena bez oferty", "start": "empty"}).json()
+    assert p["status"] == "new"
+    r = client.post("/api/site-reports", headers=auth, json={"project_id": p["id"], "labor": [{"worker_name": "N", "hours": 1}]})
+    assert r.status_code == 200 and "warning" in r.json(), r.text
+
+
+def test_reports_list_is_paginated_with_total(client, auth):
+    pid, _ = _site(client, auth)
+    for i in range(3):
+        client.post("/api/site-reports", headers=auth, json={"project_id": pid, "labor": [{"worker_name": f"P{i}", "hours": 1}]})
+    page = client.get(f"/api/site-reports?project_id={pid}&limit=2&offset=0", headers=auth).json()
+    assert len(page["items"]) == 2 and page["total"] >= 3
+    rest = client.get(f"/api/site-reports?project_id={pid}&limit=2&offset=2", headers=auth).json()
+    assert rest["items"] and rest["items"][0]["id"] not in {x["id"] for x in page["items"]}
+
+
+# ---------------- D-W7: godziny i koszt pracy z kart Czasu pracy ----------------
+
+NO_CARDS = "Brak zatwierdzonych kart czasu pracy dla tego zlecenia"
+
+
+def _fake_labor(approved="54.00", pending="5.00", cost="2111.00", months=("2026-11",)):
+    def fake(db, tenant_id, pids):
+        return {pid: {"available": True, "approved_hours": approved, "pending_hours": pending, "labor_cost": cost,
+                      "employer_cost": cost, "cost_months": list(months), "cost_pending": not months,
+                      "employees": [{"name": "Adam", "approved_hours": "40.00", "pending_hours": "5.00"},
+                                    {"name": "Basia", "approved_hours": "14.00", "pending_hours": "0.00"}],
+                      "projects": [{"id": 1, "name": "Czas"}], "message": None} for pid in pids}
+    return fake
+
+
+def test_labor_from_time_cards_drives_realization_costs_and_protocol(client, auth, monkeypatch):
+    from app.routers import site_reports as sr
+
+    pid, _ = _site(client, auth)
+    r = client.post("/api/site-reports", headers=auth, json={
+        "project_id": pid, "materials": [{"name": "Taśma D-W7", "unit": "szt", "quantity": "2"}],
+        "labor": [{"worker_name": "Zgłoszony", "hours": "6"}]})
+    assert r.status_code == 200, r.text
+    # 1) brak kart (Czas niedostępny / bez zatwierdzonych): komunikat, nie 0 bez wyjaśnienia
+    pva = client.get(f"/api/projects/{pid}/plan-vs-actual", headers=auth).json()
+    assert pva["time"]["available"] is False and pva["time"]["message"] == NO_CARDS
+    assert pva["actual"]["labor_message"] == NO_CARDS and pva["actual"]["labor_cost"] == "0.00"
+    cost = client.get(f"/api/projects/{pid}/site-costs", headers=auth).json()
+    assert cost["labor_message"] == NO_CARDS and Decimal(cost["reported_hours"]) >= 6
+    pdf = client.post(f"/api/projects/{pid}/site-protocol", headers=auth, json={})
+    assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
+    # 2) są zatwierdzone karty (54 h, koszt z zamkniętego miesiąca) i godziny oczekujące (5 h)
+    monkeypatch.setattr(sr, "job_labor", _fake_labor())
+    pva = client.get(f"/api/projects/{pid}/plan-vs-actual", headers=auth).json()
+    a = pva["actual"]
+    assert a["labor_hours"] == "54.00" and a["pending_hours"] == "5.00" and a["labor_cost"] == "2111.00"
+    assert Decimal(a["cost_total"]) == Decimal(a["material_cost"]) + Decimal("2111.00")
+    assert Decimal(a["reported_hours"]) >= 6 and a["labor_message"] is None
+    assert [w["name"] for w in pva["workers"]] == ["Adam", "Basia"]
+    cost = client.get(f"/api/projects/{pid}/site-costs", headers=auth).json()
+    assert cost["labor_hours"] == "54.00" and cost["labor_cost"] == "2111.00" and cost["pending_hours"] == "5.00"
+    assert Decimal(cost["total_cost"]) == Decimal(cost["material_cost"]) + Decimal("2111.00")
+    summary = next(x for x in client.get("/api/site-reports/summary", headers=auth).json() if x["project_id"] == pid)
+    assert summary["labor_cost"] == "2111.00" and summary["labor_hours"] == "54.00"
+    pdf = client.post(f"/api/projects/{pid}/site-protocol", headers=auth, json={})
+    assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
+    # 3) zatwierdzone godziny, ale żaden miesiąc jeszcze nie zamknięty: godziny są, koszt „po zamknięciu”
+    monkeypatch.setattr(sr, "job_labor", _fake_labor(cost="0.00", months=()))
+    cost = client.get(f"/api/projects/{pid}/site-costs", headers=auth).json()
+    assert cost["labor_hours"] == "54.00" and cost["labor_cost"] == "0.00" and cost["labor_cost_pending"] is True
+    assert "zamknięciu miesiąca" in cost["labor_message"]
+
+
+def test_job_labor_without_shared_db_gives_message(client, auth, db):
+    from app.routers.werkora_time import job_labor
+
+    pid = client.post("/api/projects", headers=auth, json={"name": "Bez Czasu", "start": "empty"}).json()["id"]
+    out = job_labor(db, TENANT["id"], [pid])[pid]
+    if db.get_bind().dialect.name != "postgresql":
+        assert out["available"] is False
+    assert out["approved_hours"] == "0.00" and out["message"] == NO_CARDS
+    body = client.get(f"/api/projects/{pid}/time-hours", headers=auth).json()
+    assert body["message"] == NO_CARDS and body["pending_hours"] == "0.00"

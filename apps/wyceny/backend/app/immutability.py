@@ -20,9 +20,11 @@ from sqlalchemy.orm import Session
 
 # statusy „po wysłaniu oferty”: wysłana, oczekuje na decyzję, zaakceptowana, w realizacji, zakończona
 LOCKED_STATUSES = frozenset({"sent", "awaiting", "accepted", "in_execution", "completed"})
+# statusy końcowe, do których wolno przejść z zablokowanego statusu bez „Wróć do wyceny”
+END_STATUSES = frozenset({"rejected", "archived"})
 # pola projektu, które wolno zmieniać także w projekcie zablokowanym (nie zmieniają wyceny)
 PROJECT_FREE_FIELDS = frozenset({"status", "updated_at", "deleted_at", "total_net", "total_gross", "total_cost",
-                                 "total_margin", "total_hours", "variant_group", "variant_name"})
+                                 "total_margin", "total_hours", "variant_group", "variant_name", "reopened_from", "rev"})
 OFFER_ARCHIVE_FIELDS = frozenset({"document_id", "breakdown_document_id", "options", "reconstructed"})
 
 LOCKED_MSG = ("Projekt jest zablokowany, bo oferta została wysłana (status: {status}). Wysłane oferty i "
@@ -83,7 +85,10 @@ def _check_project_status(session: Session, project) -> None:
     if "status" not in _changed(project):
         return
     old, new = _old(project, "status"), project.status
-    if old in LOCKED_STATUSES and new not in LOCKED_STATUSES and not session.info.get("allow_reopen"):
+    # Odrzucenie i archiwizacja to naturalny koniec ścieżki po wysłanej ofercie (nie powrót do edycji wyceny):
+    # nie wymagają „Wróć do wyceny”. Wysłane oferty i zatwierdzone wersje pozostają nietknięte.
+    if (old in LOCKED_STATUSES and new not in LOCKED_STATUSES and new not in END_STATUSES
+            and not session.info.get("allow_reopen")):
         raise LockedError("Projekt po wysłaniu oferty wraca do wyceny tylko przyciskiem „Wróć do wyceny” "
                           "(z podaniem powodu – zapis w historii projektu).")
 

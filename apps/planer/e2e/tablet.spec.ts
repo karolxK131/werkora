@@ -63,9 +63,9 @@ test('układ tabletu: panele wysuwane przyciskami, wybór symbolu chowa bibliote
   await expect(page.getByTestId('right-tabs')).toBeInViewport()
   await page.getByTestId('drawer-scrim').click({ position: { x: 20, y: 200 } })
   await expect(page.getByTestId('drawer-scrim')).toHaveCount(0)
-  // przyciski narzędzi mają co najmniej 40 px (cel dotyku)
+  // przyciski narzędzi mają co najmniej 44 px (cel dotyku)
   const btn = await page.getByTestId('btn-undo').boundingBox()
-  expect(btn!.height).toBeGreaterThanOrEqual(40)
+  expect(btn!.height).toBeGreaterThanOrEqual(44)
   expect(errors).toEqual([])
 })
 

@@ -24,7 +24,10 @@ export function CrudPage({ title, endpoint, fields, empty, intro, canDelete, ext
   const [q, setQ] = useState('')
   const { data = [] } = useQuery({ queryKey: [endpoint.slice(1)], queryFn: () => api(endpoint) })
   const [edit, setEdit] = useState<any | null>(null)
-  const rows = data.filter((r: any) => !q || JSON.stringify(r).toLowerCase().includes(q.toLowerCase()))
+  const [saving, setSaving] = useState(false)
+  // Szukamy tylko w polach pokazanych w formularzu (nie w nazwach kluczy ani technicznych polach rekordu)
+  const needle = q.trim().toLowerCase()
+  const rows = data.filter((r: any) => !needle || fields.some((f) => String(r[f.key] ?? '').toLowerCase().includes(needle)))
 
   // Formularz w jednej kolumnie; pola oznaczone `more` są pod „Więcej”
   const input = (f: Field) => {
@@ -37,6 +40,8 @@ export function CrudPage({ title, endpoint, fields, empty, intro, canDelete, ext
   }
 
   async function save() {
+    if (saving) return // podwójne kliknięcie „Zapisz” nie tworzy duplikatów
+    setSaving(true)
     try {
       const body: any = {}
       fields.forEach((f) => (body[f.key] = f.type === 'number' ? String(edit[f.key] ?? 0) : edit[f.key]))
@@ -47,6 +52,8 @@ export function CrudPage({ title, endpoint, fields, empty, intro, canDelete, ext
       notifyOk('Zapisano')
     } catch (e) {
       notifyError(e)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -68,7 +75,7 @@ export function CrudPage({ title, endpoint, fields, empty, intro, canDelete, ext
       <Card withBorder>
         <TextInput placeholder="Szukaj" mb="sm" value={q} onChange={(e) => setQ(e.currentTarget.value)} />
         <div className="table-scroll">
-          <Table highlightOnHover>
+          <Table highlightOnHover className="crud-table">
             <Table.Thead>
               <Table.Tr>
                 {fields
@@ -110,6 +117,7 @@ export function CrudPage({ title, endpoint, fields, empty, intro, canDelete, ext
                         await api(`${endpoint}/${edit.id}`, { method: 'DELETE' })
                         qc.invalidateQueries({ queryKey: [endpoint.slice(1)] })
                         setEdit(null)
+                        notifyOk('Usunięto')
                       } catch (e) {
                         notifyError(e)
                       }
@@ -120,7 +128,9 @@ export function CrudPage({ title, endpoint, fields, empty, intro, canDelete, ext
                 ) : (
                   <span />
                 )}
-                <Button onClick={save}>Zapisz</Button>
+                <Button onClick={save} loading={saving} disabled={saving}>
+                  Zapisz
+                </Button>
               </Group>
             )}
           </Stack>

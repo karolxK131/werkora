@@ -84,10 +84,15 @@ def test_request_approve_fills_timesheet(client, s):
     assert _bal(client, s)["WYPOCZYNKOWY"]["used_minutes"] == 2400
     t = client.get(f"/api/v1/me/timesheets/{MON}", headers=s["e"]).json()
     assert [d["day_type"] for d in t["days"]] == ["leave"] * 5 and all(d["leave_request_id"] for d in t["days"])
-    # pracownik nie zmieni dni z wniosku zapisem karty, a kartę może wysłać (dni robocze uzupełnione)
+    # pracownik nie wpisze godzin w dniu z wniosku (czytelny komunikat zamiast cichego pominięcia – B13)
     r = client.put(f"/api/v1/me/timesheets/{MON}", headers=s["e"], json={"version": t["version"], "days": [
         {"work_date": MON, "day_type": "work", "start_time": "07:00", "end_time": "15:00"}]})
-    assert r.status_code == 200 and r.json()["days"][0]["day_type"] == "leave" and len(r.json()["days"]) == 5
+    assert r.status_code == 422 and "wniosk" in r.json()["detail"]
+    # zapis bez zmian dni z wniosku (typ „urlop”) przechodzi, a kartę można wysłać (dni robocze uzupełnione)
+    r = client.put(f"/api/v1/me/timesheets/{MON}", headers=s["e"], json={"version": t["version"], "days": [
+        {"work_date": MON, "day_type": "leave"}]})
+    assert r.status_code == 200, r.text
+    assert r.json()["days"][0]["day_type"] == "leave" and len(r.json()["days"]) == 5
     r = client.post(f"/api/v1/me/timesheets/{MON}/submit", headers=s["e"], json={"version": r.json()["version"]})
     assert r.status_code == 200, r.text
 

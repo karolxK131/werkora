@@ -35,11 +35,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { type CSSProperties, Fragment, useCallback, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useCanEdit, useCanSeeCosts, useMe } from '../App'
-import { COST_LABELS, METHODS, STATUS, api, download, fmtMoney, fmtNum, notifyError, notifyOk } from '../api'
+import { COST_LABELS, METHODS, STATUS, ApiError, api, download, fmtMoney, fmtNum, fmtPerM2, notifyError, notifyOk } from '../api'
 import { EditableText } from '../components/Editable'
 import { CalculatorsTab } from './project/CalculatorsTab'
 import { EmployeeProjectView } from './project/EmployeeView'
 import { LOCKED_STATUSES, LockBanner } from './project/LockBanner'
+import { confirmDiscard } from './project/dirty'
 import { DataTab, HistoryTab, OfferTab } from './project/OfferTab'
 import { ExecutionTab } from './project/ExecutionTab'
 import { SettingsTab } from './project/SettingsTab'
@@ -61,17 +62,38 @@ function useBorderBoxHeight(): [number, (el: HTMLElement | null) => void] {
 
 export type Mut = (path: string, opts?: { method?: string; body?: any }) => Promise<any>
 
+/** Odpowiedź częściowa (X-Partial): tylko zmienione sekcje i ich wyniki – dołączamy je do projektu z pamięci podręcznej. */
+export function mergePartial(old: any, r: any): any {
+  if (!r?.partial) return r
+  if (!old || String(old.id) !== String(r.id)) return null // brak bazy do scalenia – trzeba pobrać projekt
+  const secs = new Map<number, any>(r.sections.map((s: any) => [s.id, s]))
+  const res = new Map<string, any>(r.calculation.sections.map((s: any) => [String(s.id), s]))
+  const { partial: _p, ...rest } = r
+  return {
+    ...old,
+    ...rest,
+    sections: old.sections.map((s: any) => secs.get(s.id) ?? s),
+    calculation: { ...r.calculation, sections: old.calculation.sections.map((s: any) => res.get(String(s.id)) ?? s) },
+  }
+}
+
 export function useProjectMutation(id: string): Mut {
   const qc = useQueryClient()
   return async (path, opts = {}) => {
     try {
       const r = await api(path, { method: opts.method || 'POST', body: opts.body ?? {} })
-      if (r && r.calculation) qc.setQueryData(['project', id], r)
+      if (r && r.calculation) {
+        const merged = mergePartial(qc.getQueryData(['project', id]), r)
+        if (merged) qc.setQueryData(['project', id], merged)
+        else qc.invalidateQueries({ queryKey: ['project', id] })
+      }
       qc.invalidateQueries({ queryKey: ['projects'] })
       qc.invalidateQueries({ queryKey: ['dashboard'] })
       return r
     } catch (e) {
       notifyError(e)
+      // Projekt zmieniony w innej karcie / przez inną osobę: pokazujemy aktualny stan, użytkownik ponawia zmianę
+      if (e instanceof ApiError && e.conflict) await qc.invalidateQueries({ queryKey: ['project', id] })
       throw e
     }
   }
@@ -102,6 +124,7 @@ function Summary({ p }: { p: any }) {
         {c.surcharges.map((s: any) => (
           <Fragment key={s.code}>{row(`${s.name} ${fmtNum(s.pct)}% (${s.base.join('+')})`, fmtMoney(s.amount), false, s.kind === 'cost' ? undefined : 'teal')}</Fragment>
         ))}
+        {Number(c.fixed_adjustment) !== 0 && row('Pozycje z ręczną ceną (cena − koszt)', fmtMoney(c.fixed_adjustment))}
         {Number(c.rounding_diff) !== 0 && row('Zaokrąglenia cen jedn.', fmtMoney(c.rounding_diff))}
         {Number(c.lump_sum_adjustment) !== 0 && row('Korekta do ryczałtu', fmtMoney(c.lump_sum_adjustment))}
         <Divider my={4} />
@@ -121,7 +144,7 @@ function Summary({ p }: { p: any }) {
         {row('Roboczogodziny', `${fmtNum(c.labor_hours, 1)} h`)}
         {row(`Czas realizacji (${p.crew_size} os.)`, `${fmtNum(c.duration_days, 1)} dni`)}
         {c.workers_for_deadline != null && row('Pracowników na termin', String(c.workers_for_deadline))}
-        {p.area_m2 && Number(p.area_m2) > 0 && row('Netto / m²', fmtMoney(Number(c.net) / Number(p.area_m2)))}
+        {row('Netto / m²', fmtPerM2(c.net, p.area_m2))}
       </Stack>
       {c.warnings.length > 0 && (
         <Alert color="yellow" mt="sm" p="xs" title={`Ostrzeżenia (${c.warnings.length})`}>
@@ -164,7 +187,20 @@ const KIND_LABEL: Record<string, string> = { material: 'Materiał', labor: 'Robo
 
 function useCatalog() {
   const asm = useQuery({ queryKey: ['assemblies'], queryFn: () => api('/assemblies') })
-  const mats = useQuery({ queryKey: ['materials-all'], queryFn: () => api('/materials?limit=1000') })
+  // cały katalog (partiami po 1000) – lista wyboru nie może po cichu kończyć się na pierwszym tysiącu
+  const mats = useQuery({
+    queryKey: ['materials-all'],
+    queryFn: async () => {
+      const first = await api('/materials?limit=1000&offset=0')
+      let items = first.items
+      while (items.length < first.total) {
+        const next = await api(`/materials?limit=1000&offset=${items.length}`)
+        if (!next.items.length) break
+        items = items.concat(next.items)
+      }
+      return { total: first.total, items }
+    },
+  })
   const norms = useQuery({ queryKey: ['labor-norms'], queryFn: () => api('/labor-norms') })
   return useMemo(() => {
     const options = [
@@ -183,30 +219,44 @@ function QuickAdd({ p, mut, catalog }: { p: any; mut: Mut; catalog: ReturnType<t
   const [manual, setManual] = useState({ name: '', unit: 'szt', unit_cost: '', labor_hours: '' })
   const [mode, setMode] = useState<'catalog' | 'manual'>('catalog')
 
+  const [busy, setBusy] = useState(false)
+
   async function add() {
-    if (!section) return
-    const isFormula = /[+\-*/()]/.test(qty.replace(/^-/, ''))
-    const qbody = isFormula ? { quantity_formula: qty } : { quantity: qty.replace(',', '.') }
-    if (mode === 'catalog') {
-      if (!src) return
-      const [type, id] = src.split(':')
-      await mut(`/projects/${p.id}/items`, { body: { section_id: Number(section), source_type: type, source_id: Number(id), ...qbody } })
-      setSrc(null)
-    } else {
-      await mut(`/projects/${p.id}/items`, {
-        body: {
-          section_id: Number(section),
-          source_type: 'manual',
-          name: manual.name,
-          unit: manual.unit,
-          unit_cost: manual.unit_cost ? manual.unit_cost.replace(',', '.') : null,
-          labor_hours: manual.labor_hours ? manual.labor_hours.replace(',', '.') : null,
-          ...qbody,
-        },
-      })
-      setManual({ name: '', unit: 'szt', unit_cost: '', labor_hours: '' })
+    if (!section || busy) return
+    const q = qty.trim()
+    if (!q) {
+      notifyError(new Error('Podaj ilość (np. 12 lub 2*3,5+4)'))
+      return
     }
-    setQty('1')
+    const isFormula = /[+\-*/()]/.test(q.replace(/^-/, ''))
+    const qbody = isFormula ? { quantity_formula: q } : { quantity: q.replace(/\s/g, '').replace(',', '.') }
+    setBusy(true)
+    try {
+      if (mode === 'catalog') {
+        if (!src) return
+        const [type, id] = src.split(':')
+        await mut(`/projects/${p.id}/items`, { body: { section_id: Number(section), source_type: type, source_id: Number(id), ...qbody } })
+        setSrc(null)
+      } else {
+        await mut(`/projects/${p.id}/items`, {
+          body: {
+            section_id: Number(section),
+            source_type: 'manual',
+            name: manual.name,
+            unit: manual.unit,
+            unit_cost: manual.unit_cost ? manual.unit_cost.replace(/\s/g, '').replace(',', '.') : null,
+            labor_hours: manual.labor_hours ? manual.labor_hours.replace(/\s/g, '').replace(',', '.') : null,
+            ...qbody,
+          },
+        })
+        setManual({ name: '', unit: 'szt', unit_cost: '', labor_hours: '' })
+      }
+      setQty('1')
+    } catch {
+      /* komunikat błędu pokazał już mut */
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -259,11 +309,52 @@ function QuickAdd({ p, mut, catalog }: { p: any; mut: Mut; catalog: ReturnType<t
           onChange={(e) => setQty(e.currentTarget.value)}
           onKeyDown={(e) => e.key === 'Enter' && add()}
         />
-        <Button leftSection={<IconPlus size={16} />} onClick={add} disabled={mode === 'catalog' ? !src : !manual.name}>
+        <Button leftSection={<IconPlus size={16} />} onClick={add} loading={busy} disabled={mode === 'catalog' ? !src : !manual.name}>
           Dodaj
         </Button>
       </Group>
     </Card>
+  )
+}
+
+/** Kopiowanie pozycji do innego projektu (API /copy-items) – bez zmiany otwartego projektu. */
+function CopyItem({ p, item }: { p: any; item: any }) {
+  const projects = useQuery({ queryKey: ['projects', 'copy-targets'], queryFn: () => api('/projects') })
+  const qc = useQueryClient()
+  const [target, setTarget] = useState<string | null>(null)
+  return (
+    <Group gap={4} align="flex-end" wrap="nowrap">
+      <Select
+        size="xs"
+        label="Kopiuj do projektu"
+        w={240}
+        searchable
+        placeholder="wybierz projekt"
+        data={(projects.data || [])
+          .filter((x: any) => x.id !== p.id && x.currency === p.currency && !['sent', 'awaiting', 'accepted', 'in_execution', 'completed'].includes(x.status))
+          .map((x: any) => ({ value: String(x.id), label: `${x.number} – ${x.name}` }))}
+        value={target}
+        onChange={setTarget}
+      />
+      <Button
+        size="xs"
+        variant="light"
+        disabled={!target}
+        onClick={async () => {
+          try {
+            await api(`/projects/${p.id}/copy-items`, { body: { item_ids: [item.id], target_project_id: Number(target) } })
+            notifyOk('Skopiowano pozycję do wybranego projektu')
+            qc.invalidateQueries({ queryKey: ['project', target] })
+            qc.invalidateQueries({ queryKey: ['project', String(p.id)] }) // odpowiedź dotyczyła innego projektu – odśwież stan tego
+            setTarget(null)
+          } catch (e) {
+            notifyError(e)
+          }
+        }}
+      >
+        Kopiuj
+      </Button>
+    </Group>
   )
 }
 
@@ -331,6 +422,18 @@ function ItemDetails({ p, item, res, mut, canEdit, catalog }: any) {
             />
           </div>
         )}
+        {canEdit && p.sections.length > 1 && (
+          <Select
+            size="xs"
+            label="Przenieś do sekcji"
+            w={200}
+            placeholder="wybierz sekcję"
+            data={p.sections.filter((s: any) => s.id !== item.section_id).map((s: any) => ({ value: String(s.id), label: s.name }))}
+            value={null}
+            onChange={(v) => v && mut(`/items/${item.id}`, { method: 'PATCH', body: { section_id: Number(v) } })}
+          />
+        )}
+        {canEdit && <CopyItem p={p} item={item} />}
         <div>
           <Text size="xs" fw={500}>
             Kondygnacja / pomieszczenie
@@ -366,8 +469,12 @@ function ItemDetails({ p, item, res, mut, canEdit, catalog }: any) {
                     <Text size="xs">{KIND_LABEL[c.kind]}</Text>
                   </Table.Td>
                   <Table.Td>
-                    <Text size="xs">
-                      {c.name}{' '}
+                    <Text size="xs" component="div">
+                      {canEdit ? (
+                        <EditableText w={220} value={c.name} onSave={(v) => (v.trim() ? mut(`/components/${c.id}`, { method: 'PATCH', body: { name: v.trim() } }) : notifyError(new Error('Nazwa składnika nie może być pusta')))} />
+                      ) : (
+                        c.name
+                      )}{' '}
                       {c.price_missing && (
                         <Badge size="xs" color="red">
                           brak ceny
@@ -398,7 +505,7 @@ function ItemDetails({ p, item, res, mut, canEdit, catalog }: any) {
                   <Table.Td className="num">
                     <Text size="xs">
                       {line ? fmtNum(line.quantity, 3) : ''} {c.unit}
-                      {c.kind === 'labor' && line ? ` · ${fmtNum(line.hours, 2)} h` : ''}
+                      {c.kind === 'labor' && line && c.unit !== 'h' ? ` · ${fmtNum(line.hours, 2)} h` : ''}
                     </Text>
                   </Table.Td>
                   <Table.Td className="num">
@@ -508,11 +615,16 @@ function EstimateTab({ p, mut, canEdit }: { p: any; mut: Mut; canEdit: boolean }
                 <Group gap="xs">
                   <Text fw={700}>{si + 1}.</Text>
                   {canEdit ? (
-                    <EditableText size="sm" w={280} value={s.name} onSave={(v) => v && mut(`/sections/${s.id}`, { method: 'PUT', body: { name: v, difficulty_level: s.difficulty_level, conditions: s.conditions } })} />
+                    <EditableText size="sm" w={280} value={s.name} onSave={(v) => (v.trim() ? mut(`/sections/${s.id}`, { method: 'PUT', body: { name: v.trim(), difficulty_level: s.difficulty_level, conditions: s.conditions } }) : notifyError(new Error('Nazwa sekcji nie może być pusta')))} />
                   ) : (
                     <Text fw={700}>{s.name}</Text>
                   )}
                   <Badge variant="light">{s.items.length} poz.</Badge>
+                  {s.source_plan_uid && (
+                    <Badge variant="outline" color="green" title="Sekcja powstała z planu w Projektowaniu. Ponowne „Do Wycen” tego planu zastąpi jej pozycje (ręczne zmiany w tej sekcji zostaną utracone).">
+                      z planu
+                    </Badge>
+                  )}
                 </Group>
                 <Group gap="xs">
                   <Text size="sm" c="dimmed" className="hide-mobile">
@@ -567,7 +679,7 @@ function EstimateTab({ p, mut, canEdit }: { p: any; mut: Mut; canEdit: boolean }
                               </Table.Td>
                               <Table.Td miw={220}>
                                 {canEdit ? (
-                                  <EditableText value={it.name} onSave={(v) => v && mut(`/items/${it.id}`, { method: 'PATCH', body: { name: v } })} />
+                                  <EditableText value={it.name} onSave={(v) => (v.trim() ? mut(`/items/${it.id}`, { method: 'PATCH', body: { name: v.trim() } }) : notifyError(new Error('Nazwa pozycji nie może być pusta')))} />
                                 ) : (
                                   <Text size="sm">{it.name}</Text>
                                 )}
@@ -688,6 +800,7 @@ export default function ProjectEditor() {
   const costs = useCanSeeCosts()
   const { data: p, isLoading, error } = useQuery({ queryKey: ['project', id], queryFn: () => api(`/projects/${id}`) })
   const mut = useProjectMutation(id)
+  const projectOffers = useQuery({ queryKey: ['offers', Number(id)], queryFn: () => api(`/offers?project_id=${id}`), enabled: !!p })
   const [tab, setTab] = useState<string | null>('estimate')
   const [dupOpen, setDupOpen] = useState(false)
   const [variantName, setVariantName] = useState('')
@@ -703,8 +816,12 @@ export default function ProjectEditor() {
 
   async function offer(kind: 'detailed' | 'simple') {
     try {
-      await download(`/projects/${p.id}/offers`, { method: 'POST', body: { kind } })
-      notifyOk('Oferta zapisana jako nowa wersja projektu i pobrana')
+      // brak danych firmy / klienta kończy się pustym nagłówkiem oferty – pytamy, zanim dokument trafi do archiwum
+      const company = await api('/settings/company')
+      const missing = [!company.name && 'danych firmy (Ustawienia → Firma)', !p.client && 'klienta (Dane projektu)'].filter(Boolean)
+      if (missing.length && !window.confirm(`Na ofercie zabraknie ${missing.join(' i ')}. Oferta trafi do archiwum i nie da się jej zmienić. Wystawić mimo to?`)) return
+      await download(`/projects/${p.id}/offers`, { method: 'POST', body: { kind, mark_sent: true } })
+      notifyOk('Oferta zapisana jako nowa wersja projektu, pobrana, a zlecenie oznaczone jako wysłane')
       qc.invalidateQueries({ queryKey: ['project', id] })
       qc.invalidateQueries({ queryKey: ['offers', p.id] })
     } catch (e) {
@@ -747,12 +864,17 @@ export default function ProjectEditor() {
                 value: k,
                 label: v.label,
                 // z zablokowanego projektu do statusu „przed wysłaniem” tylko przez „Wróć do wyceny” (z powodem)
-                disabled: !!p.locked && !LOCKED_STATUSES.includes(k),
+                disabled: !!p.locked && !LOCKED_STATUSES.includes(k) && !['rejected', 'archived'].includes(k),
               }))}
               value={p.status}
               disabled={readOnly}
               allowDeselect={false}
-              onChange={(v) => v && mut(`/projects/${p.id}/status`, { body: { status: v } })}
+              onChange={(v) => {
+                if (!v) return
+                // „Wysłany/Oczekuje/Zaakceptowany” bez wystawionej oferty – prawdopodobna pomyłka (oferta nie istnieje)
+                if (['sent', 'awaiting', 'accepted', 'in_execution'].includes(v) && !p.locked && (projectOffers.data || []).length === 0 && !window.confirm(`Dla tego zlecenia nie wystawiono jeszcze oferty. Ustawić status „${STATUS[v].label}” mimo to? Zlecenie zostanie zablokowane do edycji.`)) return
+                mut(`/projects/${p.id}/status`, { body: { status: v } })
+              }}
             />
             {p.deleted_at ? (
               canEdit && (
@@ -805,8 +927,19 @@ export default function ProjectEditor() {
                         leftSection={<IconTrash size={14} />}
                         onClick={async () => {
                           if (!window.confirm('Przenieść projekt do kosza? Można go przywrócić.')) return
-                          await api(`/projects/${p.id}`, { method: 'DELETE' })
+                          try {
+                            await api(`/projects/${p.id}`, { method: 'DELETE' })
+                          } catch (e) {
+                            // projekt z wysłaną/zaakceptowaną ofertą: serwer prosi o osobne potwierdzenie
+                            if (!(e instanceof ApiError && e.needsConfirm) || !window.confirm(`${e.message}\n\nPrzenieść do kosza mimo to?`)) {
+                              if (!(e instanceof ApiError && e.needsConfirm)) notifyError(e)
+                              return
+                            }
+                            await api(`/projects/${p.id}?confirm_sent_offers=true`, { method: 'DELETE' })
+                          }
                           qc.invalidateQueries({ queryKey: ['projects'] })
+                          qc.invalidateQueries({ queryKey: ['offers'] })
+                          qc.invalidateQueries({ queryKey: ['dashboard'] })
                           nav('/projekty')
                         }}
                       >
@@ -835,7 +968,7 @@ export default function ProjectEditor() {
       {p.locked && !p.deleted_at && <LockBanner p={p} canReopen={!readOnly} />}
       <Grid>
         <Grid.Col span={{ base: 12, lg: 9 }}>
-          <Tabs value={tab} onChange={setTab} keepMounted={false}>
+          <Tabs value={tab} onChange={(t) => confirmDiscard() && setTab(t)} keepMounted={false}>
             <Tabs.List mb="sm" style={{ flexWrap: 'wrap' }}>
               <Tabs.Tab value="estimate">Kosztorys</Tabs.Tab>
               <Tabs.Tab value="settings">Narzuty i kalkulacja</Tabs.Tab>

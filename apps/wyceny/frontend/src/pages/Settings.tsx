@@ -26,10 +26,13 @@ function Company({ isAdmin }: { isAdmin: boolean }) {
       .then((r) => (r.ok ? r.blob() : null))
       .then((b) => b && setLogoUrl(URL.createObjectURL(b)))
   }, [data?.has_logo, logoV])
+  const [saving, setSaving] = useState(false)
   if (!f) return null
   const set = (k: string, v: any) => setF({ ...f, [k]: v })
 
   async function save(extra: any = {}) {
+    if (saving) return
+    setSaving(true)
     try {
       const body = { ...f, ...extra }
       for (const k of ['id', 'created_at', 'updated_at', 'has_logo', 'logo_mime']) delete body[k]
@@ -39,6 +42,8 @@ function Company({ isAdmin }: { isAdmin: boolean }) {
       notifyOk('Zapisano ustawienia firmy')
     } catch (e) {
       notifyError(e)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -94,12 +99,12 @@ function Company({ isAdmin }: { isAdmin: boolean }) {
         <SimpleGrid cols={{ base: 1, sm: 3 }}>
           <NumberInput label="Ważność oferty [dni]" min={1} value={f.offer_validity_days} disabled={!isAdmin} onChange={(v) => set('offer_validity_days', Number(v))} />
           <NumberInput label="Przechowywanie ofert po anonimizacji klienta [lata]" description="Potem oferty są usuwane automatycznie (RODO)" min={1} max={30} value={f.offer_retention_years ?? 6} disabled={!isAdmin} onChange={(v) => set('offer_retention_years', Number(v))} />
-          <TextInput label="Prefiks numeru projektu" value={f.project_number_prefix} disabled={!isAdmin} onChange={(e) => set('project_number_prefix', e.currentTarget.value)} />
+          <TextInput label="Prefiks numeru projektu" description="litery, cyfry, „-” lub „_” (bez „/”), do 10 znaków" maxLength={10} value={f.project_number_prefix} disabled={!isAdmin} onChange={(e) => set('project_number_prefix', e.currentTarget.value)} />
         </SimpleGrid>
         <Textarea mt="sm" label="Warunki płatności" autosize value={f.payment_terms} disabled={!isAdmin} onChange={(e) => set('payment_terms', e.currentTarget.value)} />
         <Textarea mt="sm" label="Warunki gwarancji" autosize value={f.warranty_terms} disabled={!isAdmin} onChange={(e) => set('warranty_terms', e.currentTarget.value)} />
         <Textarea mt="sm" label="Wyłączenia z zakresu" autosize value={f.exclusions} disabled={!isAdmin} onChange={(e) => set('exclusions', e.currentTarget.value)} />
-        <TextInput mt="sm" label="Stopka oferty" value={f.offer_footer} disabled={!isAdmin} onChange={(e) => set('offer_footer', e.currentTarget.value)} />
+        <TextInput mt="sm" label="Stopka oferty" description="do 200 znaków – drukowana na każdej stronie oferty" maxLength={200} value={f.offer_footer} disabled={!isAdmin} onChange={(e) => set('offer_footer', e.currentTarget.value)} />
       </Card>
       {costs && <Card withBorder>
         <Text fw={600} mb="sm">
@@ -116,7 +121,9 @@ function Company({ isAdmin }: { isAdmin: boolean }) {
       </Card>}
       {isAdmin && (
         <Group justify="flex-end">
-          <Button onClick={() => save()}>Zapisz ustawienia firmy</Button>
+          <Button onClick={() => save()} loading={saving}>
+            Zapisz ustawienia firmy
+          </Button>
         </Group>
       )}
     </Stack>
@@ -128,6 +135,7 @@ const TENANT_ROLE_LABEL: Record<string, string> = {
   admin: 'Administrator',
   estimator: 'Kosztorysant (edycja)',
   employee: 'Pracownik (podgląd bez kosztów)',
+  monter: 'Monter (tylko raport z budowy)',
   member: 'Bez dostępu do Wycen (inne moduły Werkora)',
 }
 
@@ -136,6 +144,7 @@ const ROLE_OPTIONS = [
   { value: 'admin', label: 'Administrator' },
   { value: 'estimator', label: 'Kosztorysant (edycja)' },
   { value: 'viewer', label: 'Pracownik (podgląd bez kosztów)' },
+  { value: 'monter', label: 'Monter (tylko raport z budowy)' },
   { value: 'none', label: 'Bez dostępu do Wycen (np. monter w Czasie pracy)' },
 ]
 
@@ -176,6 +185,7 @@ export function Users() {
 
   return (
     <Stack>
+      <div className="table-scroll">
       <Table>
         <Table.Thead>
           <Table.Tr>
@@ -187,7 +197,7 @@ export function Users() {
         </Table.Thead>
         <Table.Tbody>
           {data.map((u: any) => (
-            <Table.Tr key={u.id} className={isAdmin ? 'clickable' : ''} onClick={() => isAdmin && setEdit({ ...u, password: '' })}>
+            <Table.Tr key={u.id} className={isAdmin ? 'clickable' : ''} onClick={() => isAdmin && setEdit({ ...u, role: u.tenant_role === 'monter' ? 'monter' : u.role, password: '' })}>
               <Table.Td>
                 {u.name} {u.id === me.data?.id && <Badge size="xs" variant="light">Ty</Badge>}
               </Table.Td>
@@ -198,6 +208,7 @@ export function Users() {
           ))}
         </Table.Tbody>
       </Table>
+      </div>
       <Text size="xs" c="dimmed">
         Pracownik widzi projekty, ilości, ceny sprzedaży i roboczogodziny – bez cen zakupu, kosztów, stawek, narzutów i marż (blokuje to serwer, nie tylko ekran).
       </Text>
@@ -471,7 +482,7 @@ export function useSettingsSections(modules: { code: string; role?: string }[] |
         </Stack>
       ),
     })
-  if (est)
+  if (est && me.data?.tenant_role !== 'monter')  // monter nie ma ustawień firmy ani historii zmian
     out.push({
       id: 'wyceny', group: 'Moduły', label: 'Wyceny',
       render: () => (

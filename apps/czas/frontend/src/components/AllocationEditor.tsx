@@ -1,7 +1,8 @@
-import { ActionIcon, Button, Group, NumberInput, Select, Stack, Text } from '@mantine/core'
+import { ActionIcon, Button, Group, Select, Stack, Text } from '@mantine/core'
 import { IconPlus, IconX } from '@tabler/icons-react'
 import { type Allocation, type BookableProject, fmtMin } from '../timesheet'
 import { TONE } from '../theme'
+import HoursInput from './HoursInput'
 
 const INTERNAL = 'internal'
 const OTHER = 'other'
@@ -41,9 +42,8 @@ export default function AllocationEditor({ value, worked, projects, onChange }: 
           <Select size="xs" style={{ flex: 1 }} allowDeselect={false} aria-label="Projekt" value={keyOf(a)}
                   data={options.filter((o) => o.value === keyOf(a) || !taken.has(o.value))}
                   onChange={(v) => v && set(i, fromKey(v, a.minutes))} />
-          <NumberInput size="xs" w={84} min={0.25} max={24} step={0.5} decimalScale={2} suffix=" h"
-                       aria-label="Godziny" value={a.minutes / 60}
-                       onChange={(v) => set(i, { ...a, minutes: Math.round(Number(v || 0) * 60) })} />
+          <HoursInput w={84} aria-label="Godziny" minutes={a.minutes}
+                      onChange={(m) => set(i, { ...a, minutes: m })} />
           <ActionIcon variant="subtle" color={TONE.neutral} aria-label="Usuń" onClick={() => onChange(value.filter((_, j) => j !== i))}>
             <IconX size={14} />
           </ActionIcon>

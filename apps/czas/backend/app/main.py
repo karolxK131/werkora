@@ -2,6 +2,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -9,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 
 from .core.config import settings as cfg
 from .core.db import engine
+from .core.validation import messages
 from .costs.router import router as costs_router
 from .currency.router import router as currency_router
 from .dashboard.router import router as dashboard_router
@@ -59,7 +61,7 @@ app = FastAPI(title="Kadry i czas pracy – API", version=VERSION, lifespan=life
               openapi_url="/api/openapi.json" if cfg.app_env != "production" else None)
 
 app.add_middleware(CORSMiddleware, allow_origins=list(cfg.cors_origins), allow_credentials=True,
-                   allow_methods=["*"], allow_headers=["*"], expose_headers=["Content-Disposition"])
+                   allow_methods=["*"], allow_headers=["*"], expose_headers=["Content-Disposition", "X-Total-Count"])
 
 
 # Interfejs nie ma skryptów inline ani zasobów z zewnątrz. Mantine wstawia style inline – stąd 'unsafe-inline'
@@ -82,6 +84,14 @@ async def security_headers(request: Request, call_next):
     if cfg.is_production:
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_: Request, exc: RequestValidationError):
+    """422 z czytelnym komunikatem po polsku (szczegóły pól zostają w `errors`)."""
+    errors = [{"loc": list(e.get("loc", ())), "type": e.get("type"), "msg": e.get("msg")}
+              for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": messages(exc.errors()), "errors": errors})
 
 
 @app.exception_handler(IntegrityError)

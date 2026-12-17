@@ -146,6 +146,10 @@ class AccountIn(BaseModel):
     role: str = Field(default="EMPLOYEE", pattern="^(ADMIN|MANAGER|EMPLOYEE|ACCOUNTANT)$")
 
 
+class LinkAccountIn(BaseModel):
+    email: EmailStr
+
+
 class HistoryItem(BaseModel):
     ts: str
     action: str

@@ -19,7 +19,7 @@ export function placeSymbolAt(symbolId: string, x: number, y: number, rotation =
 }
 
 /** Miejsce i obrót wstawianego symbolu: symbole ścienne przyklejają się do ściany, pozostałe – do punktów/siatki. */
-function placement(e: ToolEvent, symbolId: string) {
+export function placement(e: ToolEvent, symbolId: string) {
   const page = st().currentPage!
   if (isWallSymbol(symbolId)) {
     const w = snapToWall(e.page, e.view.zoom, page, e.alt)

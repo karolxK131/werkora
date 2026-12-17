@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from ..core.audit import audit
@@ -30,7 +30,7 @@ def add_pay(employee_id: int, body: PayTermsIn, user: User = Depends(require("pa
 
 
 @router.delete("/{pay_id}", status_code=204)
-def cancel_pay(employee_id: int, pay_id: int, user: User = Depends(require("pay.manage")),
-               db: Session = Depends(get_db)):
-    service.cancel_pay(db, user, get_employee(db, user, employee_id), pay_id)
+def cancel_pay(employee_id: int, pay_id: int, reason: str | None = Query(default=None, max_length=300),
+               user: User = Depends(require("pay.manage")), db: Session = Depends(get_db)):
+    service.cancel_pay(db, user, get_employee(db, user, employee_id), pay_id, reason)
     db.commit()

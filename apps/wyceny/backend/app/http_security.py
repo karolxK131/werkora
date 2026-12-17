@@ -89,7 +89,9 @@ limiter = RateLimiter()
 
 def _identity(request) -> tuple[str, bool]:
     """Klucz limitu: sesja (cookie lub Bearer) – skrót, nie sam token; bez sesji – adres IP."""
-    token = request.cookies.get("wyceny_session") or request.headers.get("authorization", "")
+    # w produkcji cookie ma prefiks __Host- (auth.cookie_names) – bez tego zalogowani liczeni byli po IP z limitem anonimowym
+    token = (request.cookies.get("__Host-wyceny_session") or request.cookies.get("wyceny_session")
+             or request.headers.get("authorization", ""))
     if token:
         return "s:" + hashlib.sha256(token.encode()).hexdigest()[:32], True
     ip = request.client.host if request.client else "?"

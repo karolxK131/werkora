@@ -80,13 +80,18 @@ def project_out(db: Session, user: User, p: Project, minutes: dict[str, int] | N
         jobs = estimates.jobs_by_id(db, user.company_id, [p.estimate_project_id])
     manager = db.get(User, p.manager_user_id) if p.manager_user_id else None
     pct = round(100 * m["total"] / p.budget_minutes) if p.budget_minutes else None
-    return {"id": p.id, "number": p.number, "name": p.name, "client_name": p.client_name, "location": p.location,
+    job = jobs.get(p.estimate_project_id)
+    # klient żyje w Wycenach – przy powiązanym zleceniu czytamy go stamtąd, a nie ze starej kopii (R2 20)
+    client = job["client_name"] if job and job.get("client_name") else p.client_name
+    return {"id": p.id, "number": p.number, "name": p.name, "client_name": client, "location": p.location,
             "start_date": p.start_date, "end_date": p.end_date, "status": p.status,
             "budget_minutes": p.budget_minutes, "manager_user_id": p.manager_user_id,
             "manager_name": manager.name if manager else None, "notes": p.notes,
             "approved_minutes": m["approved"], "total_minutes": m["total"], "budget_percent": pct,
             "members_count": len(p.members), "can_manage": can_manage(user, p),
-            "estimate_project_id": p.estimate_project_id, "estimate": jobs.get(p.estimate_project_id)}
+            "estimate_project_id": p.estimate_project_id, "estimate": job,
+            # zlecenie powiązane, ale zniknęło z Wycen (kosz / usunięte) – interfejs pokazuje ostrzeżenie (R2 19)
+            "estimate_missing": bool(p.estimate_project_id and job is None and estimates.enabled(db))}
 
 
 def detail(db: Session, user: User, p: Project) -> dict:
@@ -99,7 +104,11 @@ def detail(db: Session, user: User, p: Project) -> dict:
                                  & (TimeAllocation.project_id == p.id))
                       .where(ProjectMember.project_id == p.id)
                       .group_by(Employee.id).order_by(Employee.last_name, Employee.first_name)).all()
-    out["members"] = [{"employee_id": i, "name": f"{f} {last}", "minutes": int(m)} for i, f, last, m in rows]
+    # godziny innych osób widzi tylko ten, kto zarządza projektem lub ma wgląd w całą firmę (D5, prywatność)
+    see_all = user.role in ALL_PROJECTS_ROLES or can_manage(user, p)
+    out["members"] = [{"employee_id": i, "name": f"{f} {last}",
+                       "minutes": int(m) if see_all or i == user.employee_id else None}
+                      for i, f, last, m in rows]
     return out
 
 

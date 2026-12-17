@@ -101,6 +101,11 @@ export function createEditorStore(openPdf: PdfOpener): StoreApi<EditorState> {
 
       undo() {
         const s = get()
+        // import pliku jest początkiem projektu – jego cofnięcie zostawiłoby projekt bez stron
+        if (s.history.past[s.history.past.length - 1]?.label.startsWith('Import ')) {
+          set({ status: 'Import pliku nie podlega cofaniu – to początek projektu.' })
+          return
+        }
         const r = undo(s.project, s.history)
         if (!r.entry) return
         set({ project: r.state, history: r.history, dirty: true, selection: s.selection.filter((id) => id in r.state.elements), status: `Cofnięto: ${r.entry.label}` })

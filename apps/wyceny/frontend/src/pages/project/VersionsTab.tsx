@@ -28,6 +28,7 @@ const TOT: Record<string, string> = {
 
 export function VersionsTab({ p, mut, canEdit, locked = false }: { p: any; mut: Mut; canEdit: boolean; locked?: boolean }) {
   const [label, setLabel] = useState('')
+  const [saving, setSaving] = useState(false)
   const [a, setA] = useState<string | null>(p.versions[0] ? String(p.versions[0].id) : null)
   const [b, setB] = useState<string | null>('current')
   const [onlyChanges, setOnlyChanges] = useState(true)
@@ -45,10 +46,20 @@ export function VersionsTab({ p, mut, canEdit, locked = false }: { p: any; mut: 
           <Group align="flex-end">
             <TextInput label="Opis nowej wersji" placeholder="np. po rozmowie z klientem" value={label} onChange={(e) => setLabel(e.currentTarget.value)} style={{ flex: 1 }} />
             <Button
+              loading={saving}
+              disabled={saving}
               onClick={async () => {
-                await mut(`/projects/${p.id}/versions`, { body: { label } })
-                setLabel('')
-                notifyOk('Zapisano wersję')
+                if (saving) return // podwójne kliknięcie nie tworzy dwóch identycznych wersji
+                setSaving(true)
+                try {
+                  await mut(`/projects/${p.id}/versions`, { body: { label } })
+                  setLabel('')
+                  notifyOk('Zapisano wersję')
+                } catch {
+                  /* komunikat pokazał już mut */
+                } finally {
+                  setSaving(false)
+                }
               }}
             >
               Zapisz wersję
@@ -67,7 +78,7 @@ export function VersionsTab({ p, mut, canEdit, locked = false }: { p: any; mut: 
                 <Table.Th>Nr</Table.Th>
                 <Table.Th>Opis</Table.Th>
                 <Table.Th>Data</Table.Th>
-                <Table.Th>Status</Table.Th>
+                <Table.Th style={{ minWidth: 120 }}>Status</Table.Th>
                 <Table.Th className="num">Netto</Table.Th>
                 <Table.Th className="num">Brutto</Table.Th>
                 <Table.Th />
@@ -81,11 +92,11 @@ export function VersionsTab({ p, mut, canEdit, locked = false }: { p: any; mut: 
                   <Table.Td>{fmtDateTime(v.created_at)}</Table.Td>
                   <Table.Td>
                     {v.status === 'approved' ? (
-                      <Badge color="green" variant="light" title={v.approved_at ? `zatwierdzona ${fmtDateTime(v.approved_at)}` : undefined}>
+                      <Badge color="green" variant="light" style={{ maxWidth: "none" }} title={v.approved_at ? `zatwierdzona ${fmtDateTime(v.approved_at)}` : undefined}>
                         zatwierdzona
                       </Badge>
                     ) : (
-                      <Badge color="gray" variant="outline">
+                      <Badge color="gray" variant="outline" style={{ maxWidth: "none" }}>
                         robocza
                       </Badge>
                     )}

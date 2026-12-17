@@ -168,7 +168,7 @@ export function useCanEdit() {
   return me.data ? me.data.role !== 'viewer' : false
 }
 
-/** Rola w aktywnej firmie: owner / admin / estimator / employee. */
+/** Rola w aktywnej firmie: owner / admin / estimator / employee / monter. */
 export function useTenantRole(): string | null {
   const me = useMe()
   return me.data?.tenant_role ?? null
@@ -178,7 +178,12 @@ export function useTenantRole(): string | null {
  *  (allowlista na serwerze) – tu tylko nie rysujemy pustych kolumn i nie pytamy o zablokowane trasy. */
 export function useCanSeeCosts() {
   const role = useTenantRole()
-  return role !== null && role !== 'employee'
+  return role !== null && role !== 'employee' && role !== 'monter'
+}
+
+/** Monter (D-W6): w Wycenach widzi tylko raport z budowy – bez panelu, ofert, projektów i bibliotek. */
+export function useIsMonter() {
+  return useTenantRole() === 'monter'
 }
 
 export function useIsAdmin() {
@@ -207,10 +212,12 @@ function SideNav({ onNavigate }: { onNavigate: () => void }) {
   const nav = useNavigate()
   const loc = useLocation()
   const costs = useCanSeeCosts()
+  const monter = useIsMonter()
   const label = (n: NavItem) => (!costs && n.costsLabel ? n.costsLabel : n.label)
+  const sections = monter ? [{ items: SITE }] : NAV  // monter: tylko „Raport z budowy”
   return (
     <AppShell.Section grow component={ScrollArea}>
-      {NAV.map((sec) => (
+      {sections.map((sec: NavSection) => (
         <div key={sec.title ?? 'start'}>
           {sec.title && <div className="app-nav-section">{sec.title}</div>}
           {sec.items
@@ -326,8 +333,11 @@ function Shell() {
   const { setColorScheme } = useMantineColorScheme()
   const scheme = useComputedColorScheme('light')
   const costs = useCanSeeCosts()
+  const monter = useIsMonter()
   const mobile = useMediaQuery('(max-width: 48em)')
 
+  // rola montera znana dopiero po /auth/me – wcześniej nie rysujemy panelu (pytałby o zablokowane trasy)
+  if (me.isPending && isLoggedIn()) return null
   if (me.data?.must_change_password) return <ForcePasswordChange email={me.data.email} />
   if (me.data?.mfa_setup_required) return <ForceMfaSetup />
   if (me.data && !me.data.tenant_id) return <NoTenant />
@@ -356,7 +366,7 @@ function Shell() {
           dark={scheme === 'dark'}
           onToggleDark={() => setColorScheme(scheme === 'dark' ? 'light' : 'dark')}
           compact={!!mobile}
-          homeHref="/"
+          homeHref={monter ? '/raport' : '/'}
           settingsHref="/ustawienia/wyceny"
           onSettings={() => {
             nav('/ustawienia/wyceny')
@@ -376,6 +386,12 @@ function Shell() {
         <SideNav onNavigate={close} />
       </AppShell.Navbar>
       <AppShell.Main>
+        {monter ? (
+          <Routes>
+            <Route path="/raport" element={<SiteReport />} />
+            <Route path="*" element={<Navigate to="/raport" replace />} />
+          </Routes>
+        ) : (
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/projekty" element={<Projects />} />
@@ -390,6 +406,7 @@ function Shell() {
           <Route path="/szablony" element={<Templates />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
+        )}
       </AppShell.Main>
     </AppShell>
   )

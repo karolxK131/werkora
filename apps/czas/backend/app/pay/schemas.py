@@ -30,6 +30,11 @@ class PayTermsIn(BaseModel):
             raise ValueError("Podstawa obowiązuje do kolejnej zmiany – nie podawaj daty końca")
         if self.valid_to is not None and self.valid_to < self.valid_from:
             raise ValueError("Data końca przed datą początku")
+        # rozsądne limity (pomyłka o rząd wielkości, np. 305 zamiast 30,5 zł/h)
+        limit = {"hourly": 5_000, "daily": 50_000, "monthly": 1_000_000}.get(self.pay_kind)
+        if limit is not None and self.amount > limit:
+            raise ValueError(f"Kwota jest nierealnie wysoka (maks. {limit:,} za tę jednostkę) – sprawdź przecinek"
+                             .replace(",", " "))
         return self
 
 

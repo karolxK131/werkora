@@ -70,7 +70,7 @@ BODY_OVERRIDES = {
 }
 # Pole odwołania używane tylko w danym trybie trasy → ustawienia trybu.
 FIELD_MODE = {"template_id": {"start": "template"}, "source_project_id": {"start": "project"}}
-NOT_REFERENCES = {"tax_id", "tenant_id", "client_id@/api/auth/login"}  # NIP; wybór firmy (osobny test); OAuth2
+NOT_REFERENCES = {"tax_id", "client_request_id", "tenant_id", "client_id@/api/auth/login"}  # NIP; wybór firmy (osobny test); OAuth2
 
 
 def _resolve(s: dict) -> dict:
@@ -185,9 +185,11 @@ def world(client, auth):
     with SessionLocal() as db:
         set_module(db, a, "PROJECTS", True)
         db.commit()
+    from tests.test_werkora_plans import make_plan as _plan_bytes
+
     plan_uid = str(uuid.uuid4())
     r = client.put(f"/api/platform/plans/{plan_uid}", headers={**auth, "Content-Type": "application/x-planer"},
-                   params={"name": f"{MARKER} plan", "base_revision": 0}, content=b"PK\x03\x04" + MARKER.encode())
+                   params={"name": f"{MARKER} plan", "base_revision": 0}, content=_plan_bytes(MARKER.encode()))
     assert r.status_code == 200, r.text
     r = post("/api/site-reports", {"project_id": demo.id, "note": f"{MARKER} raport",
                                    "labor": [{"worker_name": f"{MARKER} monter", "hours": "8"}]})

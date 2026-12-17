@@ -23,6 +23,7 @@ export function reportToCsv(r: Report, projectName: string): string {
   rows.push([], ['ZESTAWIENIE WG POMIESZCZEŃ'], ['Pomieszczenie', 'Powierzchnia [m²]', ...cats.map((c) => CATEGORY_LABELS[c]), 'Razem'])
   for (const room of r.rooms) rows.push([room.room, room.areaM2, ...cats.map((c) => room.counts[c] ?? 0), room.total])
   rows.push([], ['ZESTAWIENIE OBWODÓW'], ['Obwód', 'Nazwa', 'Punkty', 'Długość tras [m]', 'Dokładność', 'Przewody'])
+  if (r.circuits.length === 0) rows.push(['(brak – żaden punkt nie ma przypisanego obwodu)'])
   for (const c of r.circuits) rows.push([c.label, c.name, c.points, c.routeLengthM, ACC[c.accuracy], c.cables.join(', ')])
   rows.push([], ['TRASY'], ['Obwód', 'Przewód', 'Od', 'Do', 'Długość w rzucie [m]', 'Piony [m]', 'Zapas [m]', 'Razem [m]', 'Dokładność'])
   for (const t of r.routes) rows.push([t.circuit, t.cable, t.from, t.to, t.lengthM, t.verticalM, t.reserveM, t.totalM, ACC[t.accuracy]])

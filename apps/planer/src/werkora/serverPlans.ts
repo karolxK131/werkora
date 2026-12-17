@@ -8,22 +8,52 @@ import { csrfToken } from './estimates'
 
 export const SYNC_KEY = 'werkora.plans.v1'
 
-export type SyncEntry = { uid: string; revision: number; pending: boolean; name: string }
+export type SyncEntry = { uid: string; revision: number; pending: boolean; name: string; estimateProjectId?: number }
 export type SyncState = Record<string, SyncEntry>
 export type PlanMeta = { uid: string; name: string; revision: number; size: number; updated_at: string; updated_by: string | null }
 export type SaveOutcome =
   | { kind: 'saved'; revision: number }
   | { kind: 'conflict'; revision: number; detail: string }
   | { kind: 'offline' }
-  | { kind: 'error'; message: string }
+  | { kind: 'error'; message: string; sessionExpired?: boolean }
 
-export function readSync(storage: Storage = localStorage): SyncState {
+/** Rewizja bazowa jest per karta (sessionStorage): druga karta tej samej przeglądarki, która zapisze plan,
+ *  nie może podbić rewizji pierwszej – inaczej jej zapis nadpisałby cudze zmiany bez ostrzeżenia. */
+const REV_PREFIX = 'werkora.plans.rev.'
+
+function tabStorage(): Storage | null {
   try {
-    const v = JSON.parse(storage.getItem(SYNC_KEY) ?? '{}') as SyncState
-    return v && typeof v === 'object' ? v : {}
+    return typeof sessionStorage === 'undefined' ? null : sessionStorage
+  } catch {
+    return null
+  }
+}
+
+function tabRevision(projectId: string, uid: string, tab: Storage | null): number | null {
+  try {
+    const raw = tab?.getItem(REV_PREFIX + projectId)
+    if (!raw) return null
+    const v = JSON.parse(raw) as { uid?: string; revision?: number }
+    return v.uid === uid && typeof v.revision === 'number' ? v.revision : null
+  } catch {
+    return null
+  }
+}
+
+export function readSync(storage: Storage = localStorage, tab: Storage | null = tabStorage()): SyncState {
+  let v: SyncState = {}
+  try {
+    const p = JSON.parse(storage.getItem(SYNC_KEY) ?? '{}') as SyncState
+    if (p && typeof p === 'object') v = p
   } catch {
     return {}
   }
+  const out: SyncState = {}
+  for (const [id, e] of Object.entries(v)) {
+    const r = tabRevision(id, e.uid, tab)
+    out[id] = r === null ? e : { ...e, revision: r }
+  }
+  return out
 }
 
 export function writeSync(state: SyncState, storage: Storage = localStorage) {
@@ -34,11 +64,17 @@ export function entryFor(projectId: string, name: string, state: SyncState = rea
   return state[projectId] ?? { uid: crypto.randomUUID(), revision: 0, pending: false, name }
 }
 
-export function updateEntry(projectId: string, patch: Partial<SyncEntry> & { name: string }, storage: Storage = localStorage): SyncEntry {
-  const state = readSync(storage)
+export function updateEntry(projectId: string, patch: Partial<SyncEntry> & { name: string }, storage: Storage = localStorage,
+                            tab: Storage | null = tabStorage()): SyncEntry {
+  const state = readSync(storage, tab)
   const next = { ...entryFor(projectId, patch.name, state), ...patch }
   state[projectId] = next
   writeSync(state, storage)
+  try {
+    tab?.setItem(REV_PREFIX + projectId, JSON.stringify({ uid: next.uid, revision: next.revision }))
+  } catch {
+    /* brak sessionStorage – zostaje rewizja ze wspólnego stanu */
+  }
   return next
 }
 
@@ -58,6 +94,7 @@ async function detail(r: Response): Promise<string> {
 export async function uploadPlan(entry: SyncEntry, bytes: Uint8Array, baseRevision: number,
                                  fetchFn: typeof fetch = fetch, cookie?: string): Promise<SaveOutcome> {
   const q = new URLSearchParams({ name: entry.name.slice(0, 200) || 'Plan', base_revision: String(baseRevision) })
+  if (entry.estimateProjectId) q.set('estimate_project_id', String(entry.estimateProjectId)) // powiązanie plan ↔ zlecenie (R2 4)
   let r: Response
   try {
     r = await fetchFn(`/api/platform/plans/${entry.uid}?${q}`, {
@@ -73,7 +110,7 @@ export async function uploadPlan(entry: SyncEntry, bytes: Uint8Array, baseRevisi
     return { kind: 'conflict', revision: b.revision ?? baseRevision, detail: b.detail ?? 'Na serwerze jest nowsza wersja planu' }
   }
   if (r.status >= 500) return { kind: 'offline' } // serwer chwilowo niedostępny – jak brak sieci, ponowimy
-  return { kind: 'error', message: await detail(r) }
+  return { kind: 'error', message: await detail(r), sessionExpired: r.status === 401 }
 }
 
 export async function listPlans(fetchFn: typeof fetch = fetch): Promise<PlanMeta[]> {

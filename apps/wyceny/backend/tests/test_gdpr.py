@@ -12,7 +12,7 @@ from app.tenancy import use_tenant
 from tests.conftest import TENANT
 
 PERSON = {"name": "Zenobia Przykładowska-Rodo", "contact_person": "Zenobia Przykładowska", "email": "zenobia.rodo@example.com",
-          "phone": "+48 600 700 811", "address": "ul. Testowa-Rodo 17\n00-950 Warszawa", "tax_id": "PL9990001112",
+          "phone": "+48 600 700 811", "address": "ul. Testowa-Rodo 17\n00-950 Warszawa", "tax_id": "PL5260250274",
           "notes": "dzwonić po 16"}
 TOKENS = ("Przykładowska", "zenobia.rodo@example.com", "600 700 811", "PL9990001112", "Testowa-Rodo")
 RETAINED_TABLES = {"documents", "offers", "project_versions"}  # zatrzymane (J-3) – sprawdzane osobno
@@ -96,3 +96,22 @@ def test_client_gdpr_routes_need_admin(client, auth, viewer):
     assert client.get(f"/api/clients/{c['id']}/export", headers=viewer).status_code == 403
     assert client.post(f"/api/clients/{c['id']}/anonymize", headers=viewer,
                        json={"confirm_name": "Klient uprawnień RODO"}).status_code == 403
+
+
+def test_scrub_json_keeps_numbers_but_removes_phone_and_nip():
+    """Test Werkory 15.12: człon nazwy klienta „1000” nie może zepsuć ilości „1000.0000” w wersji."""
+    from app.gdpr import MARK, scrub_json
+    toks = ["Hurt 1000", "1000", "600700811", "PL9990001112"]
+    out = scrub_json({"qty": "1000.0000", "price": "12.50", "tel": "600700811", "nip": "9990001112",
+                      "opis": "dla Hurt 1000"}, toks)
+    assert out["qty"] == "1000.0000" and out["price"] == "12.50"
+    assert out["tel"] == MARK and out["nip"] == MARK and MARK in out["opis"]
+
+
+def test_material_import_rejects_nan():
+    from app.routers.materials import _dec
+    import pytest as _p
+    for bad in ("NaN", "nan", "Infinity", "-inf"):
+        with _p.raises(ValueError):
+            _dec(bad)
+    assert str(_dec("1 234,50")) == "1234.50"

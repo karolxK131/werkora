@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, time
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class CompanyOut(BaseModel):
@@ -45,6 +45,14 @@ class HolidayOut(BaseModel):
 
 class NamedIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
+
+    @field_validator("name")
+    @classmethod
+    def _trim(cls, v: str) -> str:
+        v = " ".join(v.split())  # bez spacji na brzegach i podwójnych spacji w środku
+        if not v:
+            raise ValueError("Podaj nazwę")
+        return v
 
 
 class TeamIn(NamedIn):

@@ -2,6 +2,7 @@ import { Button, Card, Checkbox, Group, Modal, NumberInput, Select, SimpleGrid, 
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, notifyError, type Schedule, type ScheduleDay } from '../api'
+import ClockInput from '../components/ClockInput'
 import { useDicts } from '../useDicts'
 
 const DAYS = ['Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'Sobota', 'Niedziela']
@@ -31,6 +32,15 @@ function NamedList({
       notifyError(e)
     }
   }
+  async function remove(r: { id: number; name: string }) {
+    if (!window.confirm(`Usunąć „${r.name}”? Pozycja zniknie z list wyboru (historia pozostaje).`)) return
+    try {
+      await api(`${path}/${r.id}`, { method: 'DELETE' })
+      qc.invalidateQueries({ queryKey: [path.split('/').pop()] })
+    } catch (e) {
+      notifyError(e)
+    }
+  }
   return (
     <Card withBorder>
       <Group justify="space-between" mb="sm">
@@ -50,13 +60,18 @@ function NamedList({
               </Text>
             )}
           </div>
-          <Button
-            size="compact-xs"
-            variant="subtle"
-            onClick={() => setEdit({ id: r.id, name: r.name, manager_user_id: r.manager_user_id ? String(r.manager_user_id) : null })}
-          >
-            Zmień
-          </Button>
+          <Group gap={4}>
+            <Button
+              size="compact-xs"
+              variant="subtle"
+              onClick={() => setEdit({ id: r.id, name: r.name, manager_user_id: r.manager_user_id ? String(r.manager_user_id) : null })}
+            >
+              Zmień
+            </Button>
+            <Button size="compact-xs" variant="subtle" color="red" onClick={() => remove(r)}>
+              Usuń
+            </Button>
+          </Group>
         </Group>
       ))}
       <Modal opened={!!edit} onClose={() => setEdit(null)} title={title}>
@@ -118,10 +133,10 @@ function ScheduleEditor({ value, onClose }: { value: Schedule | null; onClose: (
                   <Checkbox label={DAYS[d.day_index]} checked={d.is_working} onChange={(e) => setDay(d.day_index, { is_working: e.currentTarget.checked })} />
                 </Table.Td>
                 <Table.Td>
-                  <TextInput type="time" size="xs" disabled={!d.is_working} value={hhmm(d.start_time)} onChange={(e) => setDay(d.day_index, { start_time: e.currentTarget.value })} />
+                  <ClockInput compact label={`Od – ${DAYS[d.day_index]}`} disabled={!d.is_working} value={hhmm(d.start_time) || null} onChange={(v) => setDay(d.day_index, { start_time: v })} />
                 </Table.Td>
                 <Table.Td>
-                  <TextInput type="time" size="xs" disabled={!d.is_working} value={hhmm(d.end_time)} onChange={(e) => setDay(d.day_index, { end_time: e.currentTarget.value })} />
+                  <ClockInput compact label={`Do – ${DAYS[d.day_index]}`} disabled={!d.is_working} value={hhmm(d.end_time) || null} onChange={(v) => setDay(d.day_index, { end_time: v })} />
                 </Table.Td>
                 <Table.Td>
                   <NumberInput size="xs" w={80} min={0} max={240} disabled={!d.is_working} suffix=" min" value={d.break_min} onChange={(v) => setDay(d.day_index, { break_min: Number(v) || 0 })} />
@@ -144,6 +159,16 @@ function ScheduleEditor({ value, onClose }: { value: Schedule | null; onClose: (
 export default function Organization() {
   const d = useDicts()
   const [schedule, setSchedule] = useState<Schedule | null | undefined>(undefined)
+  const qc = useQueryClient()
+  async function removeSchedule(s: Schedule) {
+    if (!window.confirm(`Usunąć harmonogram „${s.name}”?`)) return
+    try {
+      await api(`/org/schedules/${s.id}`, { method: 'DELETE' })
+      qc.invalidateQueries({ queryKey: ['schedules'] })
+    } catch (e) {
+      notifyError(e)
+    }
+  }
   return (
     <Stack>
       <Title order={2}>Organizacja</Title>
@@ -169,9 +194,14 @@ export default function Organization() {
                   .join(', ')}
               </Text>
             </div>
-            <Button size="compact-xs" variant="subtle" onClick={() => setSchedule(s)}>
-              Zmień
-            </Button>
+            <Group gap={4}>
+              <Button size="compact-xs" variant="subtle" onClick={() => setSchedule(s)}>
+                Zmień
+              </Button>
+              <Button size="compact-xs" variant="subtle" color="red" onClick={() => removeSchedule(s)}>
+                Usuń
+              </Button>
+            </Group>
           </Group>
         ))}
       </Card>

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..core.audit import audit
@@ -160,7 +160,63 @@ def _terms_from(data: dict) -> dict:
     return data
 
 
+def _unlinked_user(db: Session, company_id: int, email: str | None) -> User | None:
+    """Konto z tym e-mailem, które nie jest jeszcze powiązane z żadną kartoteką."""
+    if not email:
+        return None
+    return db.scalar(select(User).where(User.company_id == company_id, func.lower(User.email) == email.strip().lower(),
+                                        User.employee_id.is_(None)).limit(1))
+
+
+def auto_link_employee(db: Session, e: Employee, actor: User | None = None) -> User | None:
+    """Kartoteka z e-mailem pasującym do konta bez kartoteki → powiązanie (B8: kolejność zakładania obojętna)."""
+    if not e.email or db.scalar(select(User.id).where(User.employee_id == e.id)):
+        return None
+    u = _unlinked_user(db, e.company_id, e.email)
+    if u is None:
+        return None
+    u.employee_id = e.id
+    db.flush()
+    audit(db, actor or u, "link_account", "employee", e.id, user_id=u.id, auto=True)
+    return u
+
+
+def auto_link_user(db: Session, u: User) -> Employee | None:
+    """Konto bez kartoteki (pierwsze logowanie) → kartoteka z tym samym e-mailem, jeśli nie ma jeszcze konta."""
+    if u.employee_id is not None or not u.email:
+        return None
+    e = db.scalar(select(Employee).where(
+        Employee.company_id == u.company_id, func.lower(Employee.email) == u.email.lower(),
+        Employee.archived_at.is_(None),
+        ~select(User.id).where(User.employee_id == Employee.id).exists()).order_by(Employee.id).limit(1))
+    if e is None:
+        return None
+    u.employee_id = e.id
+    db.flush()
+    audit(db, u, "link_account", "employee", e.id, user_id=u.id, auto=True)
+    return e
+
+
+def link_account(db: Session, actor: User, e: Employee, email: str) -> User:
+    """Ręczne powiązanie istniejącego konta (np. z Werkory) z kartoteką – naprawa B8/B3."""
+    if db.scalar(select(User.id).where(User.employee_id == e.id)):
+        raise HTTPException(409, "Pracownik ma już konto")
+    u = db.scalar(select(User).where(User.company_id == e.company_id, func.lower(User.email) == email.strip().lower()))
+    if u is None:
+        raise HTTPException(404, "Nie ma konta z tym adresem e-mail w Czasie pracy – osoba musi najpierw wejść "
+                                 "do modułu Czas pracy (konto zakłada się w Wycenach → Użytkownicy)")
+    if u.employee_id is not None:
+        raise HTTPException(409, "To konto jest już powiązane z inną kartoteką")
+    u.employee_id = e.id
+    db.flush()
+    audit(db, actor, "link_account", "employee", e.id, user_id=u.id)
+    return u
+
+
 def create_employee(db: Session, actor: User, payload) -> Employee:
+    from ..worktime import periods
+
+    periods.check_open_from(db, actor.company_id, payload.cooperation_start, "Dodanie pracownika z tą datą")
     data = payload.model_dump(exclude={"terms"})
     terms = _terms_from(payload.terms.model_dump())
     if terms["schedule_id"] is None and terms["contract_type"] == "UOP":
@@ -175,6 +231,7 @@ def create_employee(db: Session, actor: User, payload) -> Employee:
     db.add(EmploymentTerms(company_id=actor.company_id, employee_id=e.id, created_by=actor.id, **terms))
     db.flush()
     audit(db, actor, "create", "employee", e.id, contract_type=terms["contract_type"])
+    auto_link_employee(db, e, actor)
     return e
 
 
@@ -185,14 +242,19 @@ def update_employee(db: Session, actor: User, e: Employee, payload) -> Employee:
         setattr(e, k, v)
     if changes:
         audit(db, actor, "update", "employee", e.id, **changes)
+    if "email" in changes:
+        auto_link_employee(db, e, actor)
     return e
 
 
 def add_terms(db: Session, actor: User, e: Employee, payload) -> EmploymentTerms:
     """Nowe warunki od daty: zamyka poprzedni okres dzień wcześniej. Historii nie nadpisujemy."""
+    from ..worktime import periods
+
     data = _terms_from(payload.model_dump())
     _check_refs(db, actor.company_id, data)
     start = data["valid_from"]
+    periods.check_open_from(db, actor.company_id, start, "Zmiana warunków zatrudnienia")
     if start < e.cooperation_start:
         raise HTTPException(422, "Warunki nie mogą obowiązywać przed rozpoczęciem współpracy")
     if e.cooperation_end and start > e.cooperation_end:
@@ -237,6 +299,22 @@ def end_cooperation(db: Session, actor: User, e: Employee, end_date: date, reaso
         raise HTTPException(422, "Data zakończenia przed rozpoczęciem współpracy")
     if any(t.valid_from > end_date for t in e.terms):
         raise HTTPException(409, "Istnieją warunki zaczynające się po dacie zakończenia – najpierw je anuluj")
+    if e.cooperation_end is not None and end_date > e.cooperation_end:
+        raise HTTPException(409, f"Współpraca zakończyła się już {e.cooperation_end:%d.%m.%Y} – nie można jej "
+                                 "przedłużyć tą akcją (dodaj nowe warunki zatrudnienia)")
+    from ..worktime.models import Timesheet, TimesheetDay
+
+    later = db.execute(select(func.count(func.distinct(Timesheet.id)),
+                              func.coalesce(func.sum(TimesheetDay.worked_minutes), 0))
+                       .select_from(TimesheetDay).join(Timesheet, Timesheet.id == TimesheetDay.timesheet_id)
+        .where(TimesheetDay.employee_id == e.id, TimesheetDay.work_date > end_date,
+               TimesheetDay.worked_minutes > 0, Timesheet.status.in_(("submitted", "approved", "locked")))).one()
+    if later[0]:
+        raise HTTPException(409, f"Pracownik ma wysłane lub zatwierdzone godziny po {end_date:%d.%m.%Y} "
+                                 f"({later[0]} kart, {later[1] // 60}:{later[1] % 60:02d} h) – zakończenie współpracy "
+                                 "ukryłoby je w kosztach. Najpierw zwróć karty do poprawy albo wybierz "
+                                 "późniejszą datę.")
+    previous_end = e.cooperation_end
     e.cooperation_end = end_date
     for t in e.terms:
         if t.valid_to is None or t.valid_to > end_date:
@@ -250,14 +328,22 @@ def end_cooperation(db: Session, actor: User, e: Employee, end_date: date, reaso
         u = db.scalar(select(User).where(User.employee_id == e.id))
         if u is not None and u.role != OWNER:
             u.active = False
-    audit(db, actor, "end_cooperation", "employee", e.id, end_date=str(end_date), reason=reason)
+    audit(db, actor, "end_cooperation", "employee", e.id, end_date=str(end_date), reason=reason,
+          previous_end=str(previous_end) if previous_end else None)
 
 
 def create_account(db: Session, actor: User, e: Employee, email: str, role: str) -> tuple[User, str]:
+    from ..identity import platform
     from ..identity import service as identity
 
     if db.scalar(select(User.id).where(User.employee_id == e.id)):
         raise HTTPException(409, "Pracownik ma już konto")
+    if platform.enabled():
+        # Werkora: konta zakłada się w Wycenach (Użytkownicy) – lokalne konto z hasłem byłoby martwe (B9)
+        raise HTTPException(409, "W Werkorze konto zakłada się w Wycenach (Ustawienia → Użytkownicy), potem "
+                                 "w kartotece wybierz „Powiąż z kontem”")
+    if _unlinked_user(db, e.company_id, email) is not None:
+        raise HTTPException(409, "Konto z tym adresem już istnieje – użyj „Powiąż z istniejącym kontem”")
     u, pw = identity.create_user(db, actor, email, e.full_name, role)
     u.employee_id = e.id
     audit(db, actor, "link_account", "employee", e.id, user_id=u.id)

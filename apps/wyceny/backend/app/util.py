@@ -87,3 +87,8 @@ def get_or_404(db, model, id_, msg="Nie znaleziono"):
     if obj is None:
         raise HTTPException(404, msg)
     return obj
+
+
+def escape_like(q: str) -> str:
+    """Znaki specjalne LIKE (%, _) w frazie wyszukiwania traktujemy dosłownie (użyć z ``escape="\\"``)."""
+    return q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

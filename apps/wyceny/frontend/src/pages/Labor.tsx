@@ -214,13 +214,28 @@ function Factors() {
   const canEdit = useCanEdit()
   const { data = [] } = useQuery({ queryKey: ['factors'], queryFn: () => api('/difficulty-factors') })
   const [n, setN] = useState({ code: '', name: '', kind: 'condition', multiplier: '1.1' })
-  const save = async (body: any) => {
+  const save = async (body: any): Promise<boolean> => {
     try {
       await api(`/difficulty-factors/${body.code}`, { method: 'PUT', body: { ...body, multiplier: String(body.multiplier) } })
       qc.invalidateQueries({ queryKey: ['factors'] })
+      return true
     } catch (e) {
       notifyError(e)
+      return false
     }
+  }
+  // kod z polskimi literami: ą → a, ł → l itd. (zamiast „_”)
+  const slug = (v: string) =>
+    v
+      .toLowerCase()
+      .replace(/ł/g, 'l')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9_]/g, '_')
+  async function add() {
+    // formularz „Dodaj” nie może nadpisać istniejącego współczynnika (np. „standard”)
+    if (data.some((f: any) => f.code === n.code)) return notifyError(new Error(`Współczynnik „${n.code}” już istnieje – zmień jego mnożnik w tabeli albo wybierz inny kod`))
+    if (await save(n)) setN({ code: '', name: '', kind: 'condition', multiplier: '1.1' })
   }
   return (
     <Stack>
@@ -258,7 +273,7 @@ function Factors() {
       </Table>
       {canEdit && (
         <Group align="flex-end">
-          <TextInput label="Kod (małe litery)" value={n.code} onChange={(e) => setN({ ...n, code: e.currentTarget.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') })} />
+          <TextInput label="Kod (małe litery)" value={n.code} onChange={(e) => setN({ ...n, code: slug(e.currentTarget.value) })} />
           <TextInput label="Nazwa" value={n.name} onChange={(e) => setN({ ...n, name: e.currentTarget.value })} />
           <Select
             label="Rodzaj"
@@ -271,7 +286,7 @@ function Factors() {
             onChange={(v) => setN({ ...n, kind: v || 'condition' })}
           />
           <TextInput label="Mnożnik" w={90} value={n.multiplier} onChange={(e) => setN({ ...n, multiplier: e.currentTarget.value.replace(',', '.') })} />
-          <Button disabled={!n.code || !n.name} onClick={() => save(n).then(() => setN({ code: '', name: '', kind: 'condition', multiplier: '1.1' }))}>
+          <Button disabled={!n.code || !n.name} onClick={add}>
             Dodaj
           </Button>
         </Group>

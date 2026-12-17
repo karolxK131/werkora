@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calibrationFromPoints, calibrationFromScale, equivalentScale, polygonArea, polylineLength, realAreaM2, realLengthMm, scaleOf } from './measure'
+import { isSelfIntersecting, calibrationFromPoints, calibrationFromScale, equivalentScale, polygonArea, polylineLength, realAreaM2, realLengthMm, scaleOf } from './measure'
 import { formatLength } from '../ui/units'
 
 describe('pomiary i kalibracja', () => {
@@ -31,5 +31,23 @@ describe('pomiary i kalibracja', () => {
   it('odrzuca błędne dane kalibracji', () => {
     expect(() => calibrationFromPoints({ x: 1, y: 1 }, { x: 1, y: 1 }, 100)).toThrow()
     expect(() => calibrationFromPoints({ x: 0, y: 0 }, { x: 1, y: 1 }, 0)).toThrow()
+  })
+})
+
+describe('walidacja skali i obrysów', () => {
+  it('odrzuca absurdalną skalę (kalibracja i skala z opisu)', () => {
+    expect(() => calibrationFromPoints({ x: 0, y: 0 }, { x: 100, y: 0 }, 1e12)).toThrow(/skal/i)
+    expect(() => calibrationFromPoints({ x: 0, y: 0 }, { x: 100, y: 0 }, 1e-4)).toThrow(/skal/i)
+    expect(() => calibrationFromScale(0)).toThrow()
+    expect(() => calibrationFromScale(-5)).toThrow()
+    expect(() => calibrationFromScale(1e12)).toThrow()
+    expect(calibrationFromScale(50).scaleDenominator).toBe(50)
+  })
+
+  it('wykrywa obrys samoprzecinający się („kokardka”)', () => {
+    const bow = [{ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 10, y: 0 }, { x: 0, y: 10 }]
+    expect(isSelfIntersecting(bow)).toBe(true)
+    expect(isSelfIntersecting([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }])).toBe(false)
+    expect(isSelfIntersecting([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 5, y: 8 }])).toBe(false)
   })
 })

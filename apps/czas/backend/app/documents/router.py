@@ -5,11 +5,12 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, ValidationError, model_validator
 from sqlalchemy.orm import Session
 
 from ..core.db import get_db
 from ..core.security import require
+from ..core.validation import polish
 from ..files import storage
 from ..identity.models import User
 from . import service
@@ -89,8 +90,8 @@ def add_document(employee_id: int, category: str = Form(), title: str = Form(),
     """Formularz multipart: dane dokumentu i opcjonalnie plik (DP4)."""
     try:
         data = DocumentIn(category=category, title=title, issued_on=issued_on, valid_until=valid_until, notes=notes)
-    except ValueError as e:
-        raise HTTPException(422, str(e).split("\n")[-1].strip() or "Błędne dane dokumentu") from None
+    except ValidationError as e:
+        raise HTTPException(422, polish(e) or "Błędne dane dokumentu") from None
     upload = file if file is not None and file.filename else None
     doc = service.create(db, user, employee_id, data.model_dump(), upload)
     db.commit()

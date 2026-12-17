@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { calibrationFromPoints, calibrationFromScale, equivalentScale } from '../geometry/measure'
+import { calibrationFromPoints, calibrationFromScale, equivalentScale, MAX_SCALE_DENOMINATOR, MIN_SCALE_DENOMINATOR } from '../geometry/measure'
 import { getEditorStore, useEditor } from '../store/editor'
 import { useTransient } from '../store/transient'
 import { NumField } from './fields'
@@ -11,15 +11,23 @@ const st = () => getEditorStore().getState()
 export function CalibrationDialog() {
   const pending = useTransient((s) => s.calibration)
   const [meters, setMeters] = useState<number | undefined>(undefined)
+  const [error, setError] = useState<string | null>(null)
   if (!pending) return null
   const close = () => {
     useTransient.getState().set({ calibration: null })
     setMeters(undefined)
+    setError(null)
   }
   const apply = () => {
     if (!meters || meters <= 0) return
     const key = st().currentPage!
-    const cal = calibrationFromPoints(pending.p1, pending.p2, meters * 1000)
+    let cal
+    try {
+      cal = calibrationFromPoints(pending.p1, pending.p2, meters * 1000)
+    } catch (e) {
+      setError((e as Error).message) // np. absurdalna skala – okno zostaje otwarte
+      return
+    }
     st().exec('Kalibracja skali', (d) => {
       d.pages[key]!.calibration = cal
     })
@@ -32,8 +40,9 @@ export function CalibrationDialog() {
       <div className="dialog-title">Kalibracja skali</div>
       <p className="muted">Podaj rzeczywistą długość wskazanego odcinka (np. wymiar ze rzutu lub podziałki).</p>
       <div className="row-inline">
-        <NumField value={meters} step={0.1} min={0} suffix="m" testId="calibration-length" onCommit={setMeters} />
+        <NumField value={meters} step={0.1} min={0} suffix="m" testId="calibration-length" onCommit={(v) => { setMeters(v); setError(null) }} />
       </div>
+      {error && <p className="warn small" role="alert" data-testid="calibration-error">{error}</p>}
       <div className="dialog-actions">
         <button onClick={close}>Anuluj</button>
         <button className="primary" disabled={!meters} onClick={apply} data-testid="calibration-apply">Zastosuj</button>
@@ -64,11 +73,17 @@ export function PageScaleSection() {
         <span className="muted">Skala z opisu 1:</span>
         <NumField
           value={cal?.method === 'declared-scale' ? cal.scaleDenominator : undefined}
-          min={1}
           step={10}
           testId="declared-scale"
           placeholder="np. 50"
-          onCommit={(v) => v && st().exec('Skala deklarowana', (d) => { d.pages[key]!.calibration = calibrationFromScale(v) })}
+          onCommit={(v) => {
+            if (v === undefined) return
+            if (!(v >= MIN_SCALE_DENOMINATOR && v <= MAX_SCALE_DENOMINATOR)) {
+              st().setStatus(`Skala z opisu musi mieścić się w zakresie 1:${MIN_SCALE_DENOMINATOR} – 1:${MAX_SCALE_DENOMINATOR}.`)
+              return
+            }
+            st().exec('Skala deklarowana', (d) => { d.pages[key]!.calibration = calibrationFromScale(v) })
+          }}
         />
       </div>
       {cal ? (

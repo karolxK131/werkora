@@ -49,7 +49,9 @@ export async function openFiles(files: Iterable<File>): Promise<void> {
     } catch (e) {
       const msg = e instanceof PdfLoadError ? e.message : `Nie udało się otworzyć ${f.name}: ${(e as Error).message}`
       st.setStatus(msg)
-      console.error(e)
+      console.warn(e)
+      // komunikat w pasku stanu znika – błąd otwarcia pliku pokazujemy też w oknie
+      void askChoice({ title: 'Nie udało się otworzyć pliku', text: msg, options: [], cancelLabel: 'Zamknij' })
     }
   }
 }

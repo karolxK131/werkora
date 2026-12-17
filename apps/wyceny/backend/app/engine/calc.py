@@ -213,6 +213,7 @@ def calculate_estimate(est: EstimateInput) -> EstimateResult:
     total_hours = ZERO
     calculated_net = ZERO
     fixed_value = ZERO
+    fixed_cost = ZERO  # koszt bezpośredni pozycji z ręczną ceną
     cost_total_items = ZERO
 
     for section in est.sections:
@@ -237,6 +238,7 @@ def calculate_estimate(est: EstimateInput) -> EstimateResult:
                 res.value = money(res.unit_price * res.quantity)
                 res.cost_total = res.direct_cost
                 fixed_value += res.value
+                fixed_cost += res.direct_cost
             else:
                 for c in DIRECT_COMPONENTS:
                     calc_costs[c] += costs[c]
@@ -343,4 +345,5 @@ def calculate_estimate(est: EstimateInput) -> EstimateResult:
         duration_days=duration,
         workers_for_deadline=workers,
         warnings=all_warnings,
+        fixed_adjustment=fixed_value - fixed_cost,
     )

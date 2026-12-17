@@ -63,7 +63,8 @@ h6,
   position: static;
 }
 
-@container (min-width: 840px) {
+/* nagłówek przyklejony do okna tylko, gdy tabela na pewno mieści się w karcie – inaczej przewijanie poziome */
+@container (min-width: 1180px) {
   .table-scroll.sticky-ok {
     overflow-x: visible;
   }
@@ -157,4 +158,20 @@ h6,
   .hide-mobile {
     display: none;
   }
+}
+
+/* Zakładki edytora i szerokie bloki nie rozpychają strony na tablecie i telefonie – przewijają się same */
+.mantine-Tabs-list {
+  overflow-x: auto;
+}
+
+.crud-table td,
+.crud-table th {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-main {
+  min-width: 0;
 }
