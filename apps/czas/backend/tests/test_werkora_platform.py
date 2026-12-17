@@ -226,3 +226,15 @@ def test_employee_cannot_be_first_in_empty_time_module(client, werkora):
     werkora["reply"] = (200, body(uid=2, email="monter@nowa.pl", firm_role="member", time_role="employee"))
     r = as_platform(client).get("/api/v1/me")
     assert r.status_code == 409 and "szef firmy" in r.json()["detail"]
+
+
+def test_name_changed_in_werkora_account_reaches_time(client, werkora):
+    """Imię zmienione w „Moje konto” Werkora trafia do Czasu pracy (bez zmiany roli)."""
+    werkora["reply"] = (200, body(uid=404, email="imie@firma.pl", name="Stare Imię", firm_role="member",
+                                  time_role="employee"))
+    assert as_platform(client).get("/api/v1/me").json()["name"] == "Stare Imię"
+    platform._cache.clear()
+    werkora["reply"] = (200, body(uid=404, email="imie@firma.pl", name="Nowe Imię", firm_role="member",
+                                  time_role="employee"))
+    assert client.get("/api/v1/me").json()["name"] == "Nowe Imię"
+    assert user("imie@firma.pl").name == "Nowe Imię"

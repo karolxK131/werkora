@@ -65,6 +65,8 @@ describe('Werkora: powrót do modułu po zalogowaniu', () => {
     expect(nextModulePath('?next=/plan/../admin')).toBeNull()
     expect(nextModulePath('?next=/api/auth/logout')).toBeNull()
     expect(nextModulePath('')).toBeNull()
+    expect(nextModulePath('?next=%2Fprojekty%2F2')).toBe('/projekty/2') // ekran Wycen
+    expect(nextModulePath('?next=/login')).toBeNull()
   })
 })
 

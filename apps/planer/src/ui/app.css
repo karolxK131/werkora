@@ -195,6 +195,8 @@ button.toggle { min-height: 28px; }
 .num-field input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
 .suffix { color: var(--muted); font-size: 11px; }
 .row-inline { display: flex; gap: 4px; align-items: center; }
+.reports .row-inline { flex-wrap: wrap; }
+.reports .row-inline button { white-space: nowrap; }
 .row-inline input { flex: 1; min-width: 0; }
 .pad-x { padding: 4px 10px; }
 .badge { font-size: 10px; color: var(--muted); background: var(--bg-3); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }

@@ -260,7 +260,8 @@ function SettingsShell({ modules }: { modules: WerkoraModule[] }) {
   const scheme = useComputedColorScheme('light')
   const mobile = useMediaQuery('(max-width: 48em)')
   const sections = useSettingsSections(modules)
-  const id = loc.pathname.split('/')[2] === 'dostep' ? 'uzytkownicy' : loc.pathname.split('/')[2] // dawne „Dostęp do modułów”
+  const id = loc.pathname.split('/')[2]
+  if (id === 'dostep') return <Navigate to="/ustawienia/uzytkownicy" replace /> // dawne „Dostęp do modułów”
   const current = sections.find((x) => x.id === id)
   if (!current) return <Navigate to={`/ustawienia/${sections[0]!.id}`} replace />
   const groups = [...new Set(sections.map((x) => x.group))]
@@ -350,6 +351,8 @@ function Shell() {
     const mods = modules ?? fallback
     return mods ? <SettingsShell modules={mods} /> : null
   }
+  // moduły jeszcze nieznane – nie rysujemy panelu Wycen (osoba bez Wycen dostałaby 403 z /api/dashboard)
+  if (platform.isLoading) return null
   if (modules && !modules.some((m) => m.code === 'ESTIMATE')) return <NoEstimateAccess modules={modules} />
 
   return (
@@ -416,7 +419,9 @@ function Shell() {
 
 function RequireAuth() {
   // sprawdzane przy każdym renderze trasy, nie raz przy starcie aplikacji
-  return isLoggedIn() ? <Shell /> : <Navigate to="/login" replace />
+  const loc = useLocation()
+  const back = loc.pathname === '/' ? '' : `?next=${encodeURIComponent(loc.pathname + loc.search)}`
+  return isLoggedIn() ? <Shell /> : <Navigate to={`/login${back}`} replace />
 }
 
 export default function App() {

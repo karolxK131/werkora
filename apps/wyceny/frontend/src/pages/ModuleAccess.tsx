@@ -2,7 +2,8 @@
 // Dodanie osoby (konto + hasło startowe + role we wszystkich modułach naraz) i zmiana ról w tabeli:
 // rola w Wycenach (w tym Monter, D-W6) przez /api/auth/users, role w Czasie pracy i Projektowaniu przez
 // /api/platform/members/{id}/modules. Działa także w firmie bez modułu Wyceny.
-import { Alert, Badge, Button, Chip, Code, CopyButton, Group, Modal, PasswordInput, Radio, Select, SimpleGrid, Stack, Table, Text, TextInput } from '@mantine/core'
+import { Alert, Badge, Button, Chip, Code, CopyButton, Group, Modal, Paper, PasswordInput, Radio, Select, SimpleGrid, Stack, Table, Text, TextInput } from '@mantine/core'
+import { useMediaQuery } from '@mantine/hooks'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -123,6 +124,7 @@ export default function ModuleAccess() {
   const [edit, setEdit] = useState<(Member & { password: string }) | null>(null)
   const [shown, setShown] = useState<{ name: string; email: string; password: string } | null>(null)
   const isOwner = me.data?.tenant_role === 'owner'
+  const mobile = useMediaQuery('(max-width: 48em)')
 
   // Czas pracy → kartoteka pracownika → „Utwórz konto Werkora” otwiera tu formularz z imieniem i e-mailem
   useEffect(() => {
@@ -224,9 +226,9 @@ export default function ModuleAccess() {
   }
 
   const firmColumn = hasEstimate ? 'Wyceny' : 'Rola w firmie'
-  const moduleSelect = (m: string, value: string | null, onChange: (v: string | null) => void, label: string, disabled = false) => (
+  const moduleSelect = (m: string, value: string | null, onChange: (v: string | null) => void, label: string, disabled = false, size = 'xs') => (
     <Select
-      size="xs"
+      size={size}
       aria-label={label}
       data={[{ value: '', label: 'Brak dostępu' }, ...data.module_roles[m]!.map((r) => ({ value: r, label: MODULE_ROLE_LABEL[r] ?? r }))]}
       value={value ?? ''}
@@ -235,6 +237,71 @@ export default function ModuleAccess() {
       disabled={disabled}
       miw={130}
     />
+  )
+
+  const firmCell = (u: Member, self: boolean) =>
+u.tenant_role === 'owner' || self ? (
+                      <Badge variant="light">{u.tenant_role === 'owner' ? 'Właściciel' : MODULE_ROLE_LABEL[u.tenant_role] ?? u.tenant_role}</Badge>
+                    ) : (
+                      <Select
+                        size="xs"
+                        aria-label={`${firmColumn} – ${u.name}`}
+                        data={estimateOptions(hasEstimate)}
+                        value={API_ROLE[u.tenant_role] ?? 'none'}
+                        onChange={(v) => v && v !== API_ROLE[u.tenant_role] && setFirmRole(u, v)}
+                        allowDeselect={false}
+                        disabled={!u.active}
+                        miw={170}
+                      />
+                    )
+
+  const statusCell = (u: Member) =>
+    !u.active ? (
+      <Badge color="gray">nieaktywny</Badge>
+    ) : u.pending ? (
+      <Badge color="yellow" variant="light" title="Nie zalogował(a) się jeszcze – hasło startowe">czeka na 1. logowanie</Badge>
+    ) : (
+      <Text size="xs" c="dimmed">{u.last_seen_at ? `aktywny ${fmtDateTime(u.last_seen_at)}` : 'aktywny'}</Text>
+    )
+
+  // telefon: karta na osobę, role jedna pod drugą (tabela z 5 kolumnami nie mieści się na ekranie)
+  const cards = (
+    <Stack gap="sm">
+      {data.members.map((u) => {
+        const full = u.tenant_role === 'owner' || u.tenant_role === 'admin'
+        const self = u.user_id === me.data?.id
+        return (
+          <Paper key={u.user_id} withBorder p="sm" opacity={u.active ? 1 : 0.6}>
+            <Group justify="space-between" wrap="nowrap" align="flex-start">
+              <div style={{ minWidth: 0 }}>
+                <Text size="sm" fw={500}>
+                  {u.name} {self && <Badge size="xs" variant="light">Ty</Badge>}
+                </Text>
+                <Text size="xs" c="dimmed" truncate>{u.email}</Text>
+              </div>
+              {!self && (
+                <Button size="compact-xs" variant="subtle" onClick={() => setEdit({ ...u, password: '' })} aria-label={`Edytuj: ${u.name}`}>
+                  Edytuj
+                </Button>
+              )}
+            </Group>
+            <Stack gap={6} mt="xs">
+              <div>
+                <Text size="xs" c="dimmed">{firmColumn}</Text>
+                {firmCell(u, self)}
+              </div>
+              {others.map((m) => (
+                <div key={m}>
+                  <Text size="xs" c="dimmed">{MODULE_NAME[m]}</Text>
+                  {full ? <Text size="sm" c="dimmed">pełny dostęp</Text> : moduleSelect(m, u.modules[m] ?? null, (v) => setRole(u, m, v), `${MODULE_NAME[m]} – ${u.name}`, !u.active)}
+                </div>
+              ))}
+              <div>{statusCell(u)}</div>
+            </Stack>
+          </Paper>
+        )
+      })}
+    </Stack>
   )
 
   return (
@@ -246,7 +313,7 @@ export default function ModuleAccess() {
         </Text>
         <Button onClick={() => setAdding(presetDraft(PRESETS[0]!))}>Dodaj osobę</Button>
       </Group>
-      <div className="table-scroll">
+      {mobile ? cards : <div className="table-scroll">
         <Table verticalSpacing="xs">
           <Table.Thead>
             <Table.Tr>
@@ -272,20 +339,7 @@ export default function ModuleAccess() {
                     <Text size="xs" c="dimmed">{u.email}</Text>
                   </Table.Td>
                   <Table.Td>
-                    {u.tenant_role === 'owner' || self ? (
-                      <Badge variant="light">{u.tenant_role === 'owner' ? 'Właściciel' : MODULE_ROLE_LABEL[u.tenant_role] ?? u.tenant_role}</Badge>
-                    ) : (
-                      <Select
-                        size="xs"
-                        aria-label={`${firmColumn} – ${u.name}`}
-                        data={estimateOptions(hasEstimate)}
-                        value={API_ROLE[u.tenant_role] ?? 'none'}
-                        onChange={(v) => v && v !== API_ROLE[u.tenant_role] && setFirmRole(u, v)}
-                        allowDeselect={false}
-                        disabled={!u.active}
-                        miw={170}
-                      />
-                    )}
+                    {firmCell(u, self)}
                   </Table.Td>
                   {others.map((m) => (
                     <Table.Td key={m}>
@@ -296,15 +350,7 @@ export default function ModuleAccess() {
                       )}
                     </Table.Td>
                   ))}
-                  <Table.Td>
-                    {!u.active ? (
-                      <Badge color="gray">nieaktywny</Badge>
-                    ) : u.pending ? (
-                      <Badge color="yellow" variant="light" title="Nie zalogował(a) się jeszcze – hasło startowe">czeka na 1. logowanie</Badge>
-                    ) : (
-                      <Text size="xs" c="dimmed">{u.last_seen_at ? `aktywny ${fmtDateTime(u.last_seen_at)}` : 'aktywny'}</Text>
-                    )}
-                  </Table.Td>
+                  <Table.Td>{statusCell(u)}</Table.Td>
                   <Table.Td>
                     {!self && (
                       <Button size="compact-xs" variant="subtle" onClick={() => setEdit({ ...u, password: '' })} aria-label={`Edytuj: ${u.name}`}>
@@ -317,14 +363,14 @@ export default function ModuleAccess() {
             })}
           </Table.Tbody>
         </Table>
-      </div>
+      </div>}
       <Text size="xs" c="dimmed">
         Zmiana roli działa od razu, a zmiana roli w {hasEstimate ? 'Wycenach' : 'firmie'} wylogowuje tę osobę. Monter widzi w Wycenach tylko
         formularz raportu z budowy (bez ofert, kwot i klientów). Pracownik w Czasie pracy pojawia się w kartotece po pierwszym
         wejściu – konto łączy się z kartoteką o tym samym adresie e-mail.
       </Text>
 
-      <Modal opened={!!adding} onClose={() => setAdding(null)} title="Nowa osoba" size="lg">
+      <Modal opened={!!adding} onClose={() => setAdding(null)} title="Nowa osoba" size="lg" fullScreen={!!mobile}>
         {adding && (
           <form
             onSubmit={(e) => {
@@ -371,7 +417,7 @@ export default function ModuleAccess() {
                   ) : (
                     <div key={m}>
                       <Text size="sm" fw={500} mb={2}>{MODULE_NAME[m]}</Text>
-                      {moduleSelect(m, adding.modules[m] ?? null, (v) => setAdding({ ...adding, modules: { ...adding.modules, [m]: v }, preset: 'wlasne' }), `Nowa osoba – ${MODULE_NAME[m]}`)}
+                      {moduleSelect(m, adding.modules[m] ?? null, (v) => setAdding({ ...adding, modules: { ...adding.modules, [m]: v }, preset: 'wlasne' }), `Nowa osoba – ${MODULE_NAME[m]}`, false, 'sm')}
                       {adding.modules[m] && (
                         <Text size="xs" c="dimmed" mt={2}>{ROLE_HINT[`${m}:${adding.modules[m]}`]}</Text>
                       )}

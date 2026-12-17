@@ -198,6 +198,7 @@ export default function Users() {
           ))}
         </Stack>
       ) : (
+        <Table.ScrollContainer minWidth={720}>
         <Table striped highlightOnHover>
           <Table.Thead>
             <Table.Tr>
@@ -239,6 +240,7 @@ export default function Users() {
             ))}
           </Table.Tbody>
         </Table>
+        </Table.ScrollContainer>
       )}
 
       <Modal opened={creating} onClose={() => setCreating(false)} title="Nowy użytkownik">

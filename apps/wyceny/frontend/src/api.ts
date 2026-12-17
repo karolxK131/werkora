@@ -192,7 +192,8 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     } catch {
       /* tryb prywatny */
     }
-    window.location.href = '/login'
+    const here = window.location.pathname + window.location.search
+    window.location.href = here === '/' || here.startsWith('/login') ? '/login' : `/login?next=${encodeURIComponent(here)}`
     throw new ApiError(401, 'Sesja wygasła')
   }
   if (!r.ok) {
