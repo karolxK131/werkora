@@ -85,4 +85,49 @@ describe('wykrywanie ścian na obrazie', () => {
     expect(r.segments.some((s) => s.a.x > 480 && s.b.x > 480)).toBe(false)
     expect(r.segments.some((s) => s.a.y > 190 && s.a.y < 230)).toBe(false)
   })
+
+  it('jasne ściany kreskowane ukośnie między cienkimi konturami (zdjęcie) są wykrywane', () => {
+    const w = 520
+    const h = 360
+    const g = new Uint8Array(w * h).fill(200) // szary papier na zdjęciu
+    const px = (x: number, y: number, v: number) => {
+      if (x >= 0 && y >= 0 && x < w && y < h) g[y * w + x] = Math.min(g[y * w + x]!, v)
+    }
+    const rect = (x0: number, y0: number, x1: number, y1: number, v: number) => {
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) px(x, y, v)
+    }
+    // ściana pozioma 60..460 × 100..130: kontury 2 px (jak wymiary), w środku jasne kreski co 9 px pod 45°
+    rect(60, 100, 460, 102, 120)
+    rect(60, 128, 460, 130, 120)
+    for (let k = 60 - 30; k < 460; k += 9) for (let t = 0; t < 26; t++) for (let q = 0; q < 2; q++) if (k + t + q >= 60 && k + t + q < 460) px(k + t + q, 102 + t, 165)
+    // przeszkadzajki: linia wymiarowa 2 px, pojedyncze ukośne linie (meble), „napis”
+    rect(60, 60, 460, 62, 120)
+    for (let t = 0; t < 120; t++) for (let q = 0; q < 2; q++) px(100 + t + q, 200 + t, 130)
+    for (let t = 0; t < 120; t++) for (let q = 0; q < 2; q++) px(300 + t + q, 320 - t, 130)
+    for (let i = 0; i < 8; i++) for (let t = 0; t < 10; t++) px(200 + i * 7 + t / 2, 250 + t, 120)
+    // szum matrycy
+    let seed = 3
+    for (let i = 0; i < g.length; i++) {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff
+      g[i] = Math.max(0, Math.min(255, g[i]! + (seed % 13) - 6))
+    }
+    const r = detectWallSegments(g, w, h, { minLen: 30 })
+    const horiz = r.segments.filter((s) => Math.abs(s.a.y - s.b.y) < 2 && Math.abs(s.b.x - s.a.x) > 150)
+    const ys = horiz.map((s) => (s.a.y + s.b.y) / 2)
+    // lica ściany na konturach (górne ~100, dolne ~130), a nie w środku kreskowania
+    expect(ys.some((y) => Math.abs(y - 100) <= 2)).toBe(true)
+    expect(ys.some((y) => Math.abs(y - 130) <= 2)).toBe(true)
+    expect(ys.some((y) => y > 106 && y < 124)).toBe(false)
+    // linia wymiarowa, ukośne linie mebli i napis nie są ścianami
+    expect(r.segments.some((s) => Math.abs(s.a.y - 61) < 4 && Math.abs(s.b.y - 61) < 4)).toBe(false)
+    expect(r.segments.some((s) => Math.min(s.a.y, s.b.y) > 180)).toBe(false)
+  })
+
+  it('blade zdjęcie (tusz jasnoszary) – kontrast wyrównany, grube ściany dalej wykrywane', () => {
+    const { g, w, h } = plan()
+    for (let i = 0; i < g.length; i++) g[i] = Math.round(255 - (255 - g[i]!) * 0.4) // wyblakłe: ściany ~165
+    const r = detectWallSegments(g, w, h, { minLen: 30 })
+    const ys = new Set(r.segments.filter((s) => Math.abs(s.a.y - s.b.y) < 2).map((s) => Math.round((s.a.y + s.b.y) / 2)))
+    expect([40, 48, 252, 260].every((y) => ys.has(y))).toBe(true)
+  })
 })

@@ -2,6 +2,12 @@
 
 Format wg Keep a Changelog, wersjonowanie SemVer.
 
+## [Unreleased] – Zaległe poprawki 17.12
+### Added
+- „Przyklej zaznaczone do ścian” (menu pod prawym przyciskiem i panel właściwości): już wstawione gniazda, łączniki i kinkiety przesuwają się na najbliższe lico ściany i obracają do pomieszczenia; jedno Ctrl+Z cofa całość (D-30).
+### Fixed
+- Zdjęcia planów: wykrywane ściany kreskowane jasnymi, ukośnymi kreskami oraz plany na bladych, prześwietlonych zdjęciach (B-12, D-30).
+
 ## [Unreleased] – Poprawki po teście z 15.12
 ### Fixed
 - Zapis offline nie ginie po „Nowy” / otwarciu innego planu: zaległe zapisy mają własną kolejkę (IndexedDB, rekord na plan), wysyłaną po powrocie sieci niezależnie od autozapisu (B-04). Otwarcie planu z zaległym zapisem pyta, którą wersję wziąć.

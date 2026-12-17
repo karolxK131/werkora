@@ -4,6 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). Wersjonowanie:
 
 ## [Niewydane]
 
+### Przywracanie wersji (2026-12-17)
+- Po „Przywróć wersję” sekcje i pozycje, które nadal są w projekcie, zachowują swoje ID – edycja w drugiej otwartej karcie działa dalej, a sekcja z Projektowania pamięta swój plan (ponowne „Do Wycen” dalej ją zastępuje). Pozycje usunięte od tamtej wersji wracają jako nowe (D19 z testu 15.12).
+- Kopia „przed przywróceniem” nie powstaje, gdy bieżący stan jest identyczny z ostatnią wersją (koniec zdublowanych wersji).
+
 ### Nowy wygląd „Grafit z bursztynem” (2026-12-06)
 - Paleta: jeden akcent bursztynowy (przyciski #B45309 – #D97706 z białym tekstem ma tylko 3,2:1, poniżej WCAG AA), tło #FAFAF9, tekst #1F2937, nagłówki #374151; czerwony/zielony/żółty tylko dla statusów. Tekst przygaszony przyciemniony do 4,6:1.
 - Tryb ciemny (grafitowy) jako opcja przełącznikiem w nagłówku; domyślnie tryb jasny.
