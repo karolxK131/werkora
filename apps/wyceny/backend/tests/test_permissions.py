@@ -164,6 +164,8 @@ def test_employee_sees_project_quantities_and_sale_prices_but_no_costs(client, f
     calc = p["calculation"]
     assert {"net", "vat", "gross", "labor_hours"} <= calc.keys() and "direct_cost" not in calc
     assert calc["sections"][0]["items"][0]["unit_price"]  # cena sprzedaży z oferty – dozwolona (U-4)
+    row = next(r for r in client.get("/api/projects", headers=h).json() if r["id"] == pid)
+    assert "total_gross" in row and "total_net" not in row and "total_margin" not in row  # Karol 17.12: tylko brutto
     full = client.get(f"/api/projects/{pid}", headers=firm["heads"]["estimator"]).json()
     assert full["calculation"]["net"] == calc["net"] and "margin" in full["calculation"]
     for url in (f"/api/projects/{pid}/export/xlsx", f"/api/projects/{pid}/compare?a=1&b=1",

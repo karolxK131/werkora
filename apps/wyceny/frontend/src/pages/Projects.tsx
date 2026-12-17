@@ -256,7 +256,7 @@ export default function Projects() {
                 {th('name', 'Nazwa')}
                 {th('client_name', 'Klient', 'hide-mobile')}
                 {th('status', 'Status')}
-                {th('total_net', 'Netto', 'num')}
+                {costs ? th('total_net', 'Netto', 'num') : th('total_gross', 'Brutto', 'num')}
                 {costs && th('total_margin', 'Marża', 'num hide-mobile')}
                 {th('updated_at', 'Zmieniono', 'hide-mobile')}
               </Table.Tr>
@@ -284,7 +284,7 @@ export default function Projects() {
                       {STATUS[p.status]?.label}
                     </Badge>
                   </Table.Td>
-                  <Table.Td className="num">{fmtMoney(p.total_net, p.currency)}</Table.Td>
+                  <Table.Td className="num">{fmtMoney(costs ? p.total_net : p.total_gross, p.currency)}</Table.Td>
                   {costs && <Table.Td className="num hide-mobile">{fmtMoney(p.total_margin)}</Table.Td>}
                   <Table.Td className="hide-mobile">{fmtDate(p.updated_at)}</Table.Td>
                 </Table.Tr>

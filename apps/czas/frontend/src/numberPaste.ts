@@ -32,6 +32,25 @@ export function onNumberPaste(e: ClipboardEvent<HTMLInputElement>) {
 /** Tekst wstawiony naraz (autouzupełnianie, klawiatura telefonu, narzędzia) – ta sama normalizacja co przy wklejaniu. */
 export function onNumberBeforeInput(e: FormEvent<HTMLInputElement>) {
   const data = (e.nativeEvent as InputEvent).data
+  if (data === ',' || data === '.') {
+    // „1.234,56” z klawiatury: po „1,234” (kropka zamieniona na przecinek) drugi separator znaczy, że pierwszy
+    // był separatorem tysięcy – usuwamy go, zamiast gubić cyfry („1,2345”)
+    const el = e.currentTarget
+    const m = /^(-?\d{1,3}),(\d{3})$/.exec(el.value)
+    if (m && el.selectionStart === el.value.length) {
+      e.preventDefault()
+      const at = m[1].length
+      el.setSelectionRange(at, at + 1)
+      document.execCommand('delete') // usuń przecinek tysięcy
+      // przecinek dziesiętny dopiero po przerysowaniu pola (react-number-format odrzuca zmianę w tym samym zdarzeniu)
+      setTimeout(() => {
+        const end = el.value.length
+        el.setSelectionRange(end, end)
+        document.execCommand('insertText', false, ',')
+      }, 0)
+    }
+    return
+  }
   if (!data || data.length < 2) return // pojedyncze znaki obsługuje allowedDecimalSeparators
   const norm = normalizeNumberText(data)
   if (norm === null || norm === data) return

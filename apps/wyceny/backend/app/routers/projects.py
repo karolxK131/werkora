@@ -16,6 +16,7 @@ from .. import engine as E
 from .. import limits as L
 from .. import validators as V_
 from ..auth import audit, current_user, editor
+from ..permissions import allowed
 from .. import markets as M
 from ..db import get_db
 from ..immutability import LOCKED_MSG, LOCKED_STATUSES, LockedError, allow_reopen
@@ -190,7 +191,7 @@ def commit_full(db: Session, p: Project, sections: set[int | None] | None = None
 
 
 @router.get("/projects")
-def list_projects(q: str = "", status: str = "", deleted: bool = False, _: User = Depends(current_user),
+def list_projects(q: str = "", status: str = "", deleted: bool = False, user: User = Depends(current_user),
                   db: Session = Depends(get_db)):
     stmt = select(Project).options(selectinload(Project.client))
     stmt = stmt.where(Project.deleted_at.is_not(None) if deleted else Project.deleted_at.is_(None))
@@ -201,7 +202,13 @@ def list_projects(q: str = "", status: str = "", deleted: bool = False, _: User 
                                                 Client.name.ilike(like, escape="\\")))
     if status:
         stmt = stmt.where(Project.status.in_(status.split(",")))
-    return [project_brief(p) for p in db.scalars(stmt.order_by(Project.updated_at.desc()))]
+    rows = [project_brief(p) for p in db.scalars(stmt.order_by(Project.updated_at.desc()))]
+    if not allowed(getattr(user, "tenant_role", None), "costs"):
+        # Karol 17.12: pracownik widzi na liście tylko kwoty brutto – bez netto i marży
+        for r in rows:
+            r.pop("total_net", None)
+            r.pop("total_margin", None)
+    return rows
 
 
 def _clean_name(v: str | None) -> str | None:
