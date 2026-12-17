@@ -1,4 +1,5 @@
 import type { Point } from '../geometry/matrix'
+import { setPosition, setRotation } from '../commands/elements'
 import { edgesOf, nearestWall, SegmentIndex, type Segment, type WallHit } from '../geometry/walls'
 import type { PageKey } from '../model/types'
 import type { PdfDocumentHandle } from '../pdf/types'
@@ -100,3 +101,82 @@ export function snapToWall(p: Point, zoom: number, pageKey: PageKey, alt: boolea
 }
 
 
+
+export interface SnapSelectionResult {
+  /** przyklejone teraz */
+  snapped: number
+  /** już leżały na licu ściany */
+  already: number
+  /** za daleko od ściany (zostały bez zmian) */
+  far: number
+  /** zaznaczone, ale nie ścienne (np. oprawy sufitowe) albo zablokowane */
+  skipped: number
+  /** ściany strony są jeszcze wykrywane */
+  pending: boolean
+}
+
+/** Promień „Przyklej zaznaczone do ścian” w px ekranu – szerszy niż przy wstawianiu, bo punkty stoją już w pomieszczeniu. */
+export const WALL_BATCH_PX = 40
+
+/**
+ * Przykleja już wstawione, zaznaczone symbole ścienne do najbliższego lica ściany (to samo przyciąganie
+ * co przy wstawianiu, ale niezależne od przełącznika „Ściany”) i obraca je w stronę pomieszczenia –
+ * tam, gdzie symbol stał. Jedna operacja cofania.
+ */
+export function snapSelectionToWalls(ids: readonly string[], zoom: number): SnapSelectionResult {
+  const store = getEditorStore()
+  const s = store.getState()
+  const res: SnapSelectionResult = { snapped: 0, already: 0, far: 0, skipped: 0, pending: false }
+  const lockedLayers = new Set(s.project.layers.filter((l) => l.locked).map((l) => l.id))
+  const tol = WALL_BATCH_PX / zoom // bez mnożnika palca: tu nikt nie celuje kursorem
+  const moves: { id: string; x: number; y: number; rotation: number }[] = []
+  const segsByPage = new Map<PageKey, { drawn: Segment[]; index: SegmentIndex | null }>()
+  for (const id of ids) {
+    const el = s.project.elements[id]
+    if (!el || el.type !== 'symbol' || el.locked || lockedLayers.has(el.layerId) || !isWallSymbol(el.symbolId)) {
+      res.skipped++
+      continue
+    }
+    let walls = segsByPage.get(el.page)
+    if (!walls) {
+      const index = pdfWallIndex(el.page)
+      const page = s.project.pages[el.page]
+      if (!index && page && s.sources[page.sourceId]?.pdf && !wallsReady.has(el.page)) res.pending = true
+      segsByPage.set(el.page, (walls = { drawn: drawnWalls(el.page), index }))
+    }
+    const p = { x: el.x, y: el.y }
+    const segs = [...walls.drawn, ...(walls.index ? walls.index.near(p, tol) : [])]
+    const hit = nearestWall(p, segs, tol, p)
+    if (!hit) {
+      res.far++
+      continue
+    }
+    // już na licu (albo prawie) – obrót z położenia nic by nie mówił, więc zostaje jak jest
+    if (hit.dist < 0.05) {
+      res.already++
+      continue
+    }
+    moves.push({ id, x: hit.p.x, y: hit.p.y, rotation: hit.rotation })
+  }
+  if (moves.length) {
+    s.exec(`Przyklej do ścian (${moves.length})`, (d) => {
+      for (const m of moves) {
+        setPosition(d, m.id, m)
+        setRotation(d, [m.id], m.rotation)
+      }
+    })
+  }
+  res.snapped = moves.length
+  return res
+}
+
+/** Komunikat do paska stanu po „Przyklej zaznaczone do ścian”. */
+export function snapSelectionMessage(r: SnapSelectionResult): string {
+  const parts: string[] = []
+  if (r.snapped) parts.push(`Przyklejono do ścian: ${r.snapped}`)
+  if (r.already) parts.push(`już przy ścianie: ${r.already}`)
+  if (r.far) parts.push(`za daleko od ściany: ${r.far} (przybliż widok albo przesuń bliżej)`)
+  if (r.skipped) parts.push(`pominięte (nie ścienne lub zablokowane): ${r.skipped}`)
+  if (!r.snapped && r.pending) parts.unshift('Trwa wykrywanie ścian na planie – spróbuj za chwilę')
+  return parts.length ? parts.join(', ') + '.' : 'Zaznacz symbole ścienne (gniazda, łączniki), aby przykleić je do ścian.'
+}

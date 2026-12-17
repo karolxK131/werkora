@@ -1,5 +1,6 @@
 import { cloneElements, deleteElements, addElements, moveElements, rotateElements, applyRenumber } from '../commands/elements'
 import { MM } from '../geometry/snap'
+import { snapSelectionMessage, snapSelectionToWalls } from './walls'
 import { getEditorStore } from '../store/editor'
 import { transient } from '../store/transient'
 import type { Element, Id } from '../model/types'
@@ -84,4 +85,13 @@ export function selectAllOnPage() {
 
 export function renumberAll() {
   st().exec('Przenumeruj punkty', (d) => applyRenumber(d))
+}
+
+/** „Przyklej zaznaczone do ścian” – menu kontekstowe i panel właściwości. */
+export function snapSelectionToWallsAction() {
+  const s = st()
+  const zoom = s.currentPage ? (s.views[s.currentPage]?.zoom ?? 1) : 1
+  const r = snapSelectionToWalls(s.selection, zoom)
+  s.setStatus(snapSelectionMessage(r))
+  return r
 }
