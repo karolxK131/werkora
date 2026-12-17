@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, CONTRACT_LABELS, type Employee, type EmployeeListItem, fmtFte, isoToday, notifyError, STATUS_LABELS } from '../api'
+import EmailDuplicateWarning from '../components/EmailDuplicateWarning'
 import TermsFields from '../components/TermsFields'
 import { emptyTerms, termsBody } from '../terms'
 import { can, useMe } from '../useMe'
@@ -49,6 +50,7 @@ function NewEmployee({ onClose }: { onClose: () => void }) {
             <TextInput label="Telefon" type="tel" value={p.phone} onChange={(e) => setP({ ...p, phone: e.currentTarget.value })} />
             <TextInput label="Numer ewidencyjny" value={p.employee_no} onChange={(e) => setP({ ...p, employee_no: e.currentTarget.value })} />
           </SimpleGrid>
+          <EmailDuplicateWarning email={p.email} />
           <Title order={5}>Warunki współpracy</Title>
           <TermsFields value={terms} onChange={setTerms} dateLabel="Początek współpracy" />
           <Button type="submit" loading={create.isPending}>

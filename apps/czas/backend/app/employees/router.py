@@ -37,6 +37,13 @@ def directory(user: User = Depends(require("authenticated")), db: Session = Depe
     return service.directory(db, user)
 
 
+@router.get("/email-check")
+def email_check(email: str = Query(max_length=254), exclude_id: int | None = None,
+                user: User = Depends(require("employee.manage")), db: Session = Depends(get_db)):
+    """Kartoteki z tym samym e-mailem – formularz pokazuje ostrzeżenie (nie blokuje zapisu)."""
+    return {"duplicates": service.same_email(db, user.company_id, email, exclude_id)}
+
+
 @router.post("", response_model=EmployeeOut, status_code=201)
 def create_employee(body: EmployeeCreateIn, user: User = Depends(require("employee.manage")),
                     db: Session = Depends(get_db)):

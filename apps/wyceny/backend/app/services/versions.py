@@ -24,9 +24,17 @@ def _dec(v):
 
 
 def build_item(d: dict[str, Any]) -> EstimateItem:
-    it = EstimateItem(**{k: d.get(k) for k in ITEM_FIELDS if k in d})
+    return fill_item(EstimateItem(), d)
+
+
+def fill_item(it: EstimateItem, d: dict[str, Any]) -> EstimateItem:
+    """Ustawia pola pozycji i jej składniki z zapisu (nowa pozycja albo istniejąca przy przywracaniu)."""
+    for k in ITEM_FIELDS:
+        if k in d:
+            setattr(it, k, d.get(k))
     it.quantity = Decimal(d["quantity"])
     it.fixed_unit_price = _dec(d.get("fixed_unit_price"))
+    it.components.clear()
     for i, c in enumerate(d.get("components", [])):
         comp = ItemComponent(sort=i, **{k: c.get(k) for k in COMP_FIELDS if k in c})
         comp.qty_per_unit = Decimal(c["qty_per_unit"])
@@ -50,6 +58,29 @@ def replace_content(p: Project, data: dict[str, Any]) -> None:
             item.sort = ii
             sec.items.append(item)
         p.sections.append(sec)
+
+
+def restore_content(p: Project, data: dict[str, Any]) -> None:
+    """Jak ``replace_content``, ale sekcje i pozycje, które nadal istnieją w projekcie, zachowują swoje ID
+    (aktualizowane w miejscu). Druga otwarta karta i odnośniki do pozycji działają dalej po przywróceniu,
+    a sekcja z Projektowania pamięta swój plan (``source_plan_uid``). Usunięte od tamtej pory sekcje/pozycje
+    wracają jako nowe wiersze."""
+    old_secs = {s.id: s for s in p.sections}
+    old_items = {it.id: it for s in p.sections for it in s.items}
+    sections = []
+    for si, sd in enumerate(data["sections"]):
+        sec = old_secs.pop(sd.get("id"), None) or ProjectSection()
+        sec.name, sec.sort, sec.difficulty_level = sd["name"], si, sd.get("difficulty_level")
+        sec.conditions = sd.get("conditions") or []
+        items = []
+        for ii, itd in enumerate(sd["items"]):
+            old = old_items.pop(itd.get("id"), None)
+            item = fill_item(old, itd) if old is not None else build_item(itd)
+            item.sort = ii
+            items.append(item)
+        sec.items = items
+        sections.append(sec)
+    p.sections = sections
 
 
 CALC_SETTINGS = ["method", "surcharges", "level_factors", "condition_factors", "default_level", "conditions",
@@ -109,10 +140,16 @@ def approve(v: ProjectVersion, user_id: int | None) -> None:
 
 
 def restore_version(db: Session, p: Project, v: ProjectVersion, user_id: int | None) -> ProjectVersion:
-    """Przywraca wersję. Bieżący stan najpierw zapisywany jako nowa wersja (nic nie ginie)."""
-    backup = create_version(db, p, f"Automatyczna kopia przed przywróceniem wersji {v.number}", user_id)
+    """Przywraca wersję. Bieżący stan najpierw zapisywany jako nowa wersja (nic nie ginie) – chyba że jest
+    identyczny z ostatnią wersją, wtedy kopia byłaby duplikatem. Zwraca kopię albo tę ostatnią wersję."""
+    last = db.scalar(select(ProjectVersion).where(ProjectVersion.project_id == p.id)
+                     .order_by(ProjectVersion.number.desc()).limit(1))
+    if last is not None and _strip_ids(last.data) == _strip_ids(project_to_dict(p)):
+        backup = last
+    else:
+        backup = create_version(db, p, f"Automatyczna kopia przed przywróceniem wersji {v.number}", user_id)
     apply_settings(p, v.data["project"])
-    replace_content(p, v.data)
+    restore_content(p, v.data)
     return backup
 
 

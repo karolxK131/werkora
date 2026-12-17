@@ -123,7 +123,8 @@ def test_full_workflow(client, auth, db, de_enabled):
     n_versions = len(client.get(f"/api/projects/{pid}", headers=auth).json()["versions"])
     r = client.post(f"/api/versions/{v1['id']}/restore", headers=auth)
     assert r.json()["calculation"]["net"] == net_before
-    assert len(r.json()["versions"]) == n_versions + 1
+    # bieżący stan = ostatnia wersja (oferta), więc kopia nie jest dublowana (D19 z testu 15.12)
+    assert len(r.json()["versions"]) == n_versions
 
 
 def test_assembly_change_does_not_alter_existing_projects(client, auth, db):

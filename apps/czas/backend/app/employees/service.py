@@ -160,6 +160,22 @@ def _terms_from(data: dict) -> dict:
     return data
 
 
+def same_email(db: Session, company_id: int, email: str | None, exclude_id: int | None = None) -> list[dict]:
+    """Inne kartoteki firmy z tym samym e-mailem (bez archiwalnych) – do ostrzeżenia w formularzu.
+    Zapis nie jest blokowany: dwie osoby mogą świadomie dzielić skrzynkę, ale wtedy konto Werkora
+    powiąże się tylko z jedną kartoteką."""
+    email = (email or "").strip().lower()
+    if not email:
+        return []
+    stmt = select(Employee).where(Employee.company_id == company_id, func.lower(Employee.email) == email,
+                                  Employee.archived_at.is_(None))
+    if exclude_id is not None:
+        stmt = stmt.where(Employee.id != exclude_id)
+    day = today()
+    return [{"id": e.id, "name": e.full_name, "status": e.status_on(day)}
+            for e in db.scalars(stmt.order_by(Employee.last_name, Employee.first_name, Employee.id))]
+
+
 def _unlinked_user(db: Session, company_id: int, email: str | None) -> User | None:
     """Konto z tym e-mailem, które nie jest jeszcze powiązane z żadną kartoteką."""
     if not email:
