@@ -191,7 +191,7 @@ export default function Users() {
               <Group mt="xs">
                 <Badge variant="light">{ROLE_LABELS[TIME_ROLE[m.modules.TIME!] ?? 'EMPLOYEE']}</Badge>
                 <Text size="sm" c="dimmed">
-                  {m.pending ? 'Czeka na 1. logowanie' : 'Jeszcze nie weszła do Czasu pracy'}
+                  {m.pending ? 'Czeka na 1. logowanie' : 'Nie było jeszcze wejścia do Czasu pracy'}
                 </Text>
               </Group>
             </Card>
@@ -231,7 +231,7 @@ export default function Users() {
                 <Table.Td>
                   <Badge variant="light">{ROLE_LABELS[TIME_ROLE[m.modules.TIME!] ?? 'EMPLOYEE']}</Badge>
                 </Table.Td>
-                <Table.Td>{m.pending ? 'Czeka na 1. logowanie' : 'Jeszcze nie weszła do Czasu pracy'}</Table.Td>
+                <Table.Td>{m.pending ? 'Czeka na 1. logowanie' : 'Nie było jeszcze wejścia do Czasu pracy'}</Table.Td>
                 <Table.Td>–</Table.Td>
                 <Table.Td>–</Table.Td>
                 <Table.Td />
