@@ -46,3 +46,28 @@ export async function platformLogout(): Promise<void> {
     /* sesja mogła już wygasnąć */
   }
 }
+
+/** Adres formularza „Nowa osoba” we wspólnych ustawieniach Werkora (z imieniem i e-mailem z kartoteki). */
+export function addPersonUrl(name = '', email = ''): string {
+  const q = new URLSearchParams({ dodaj: '1' })
+  if (name) q.set('imie', name)
+  if (email) q.set('email', email)
+  return `/ustawienia/uzytkownicy?${q.toString()}`
+}
+
+/** Osoba z listy platformy (tylko dla właściciela i administratora firmy). */
+export type PlatformMember = {
+  user_id: number
+  name: string
+  email: string
+  tenant_role: string
+  active: boolean
+  pending?: boolean
+  modules: Record<string, string>
+}
+
+export async function fetchPlatformMembers(): Promise<PlatformMember[]> {
+  const r = await fetch('/api/platform/members', { credentials: 'same-origin' })
+  if (!r.ok) throw new Error(`platform ${r.status}`)
+  return (await r.json()).members
+}

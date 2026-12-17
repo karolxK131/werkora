@@ -12,7 +12,6 @@ import {
   useComputedColorScheme,
   useMantineColorScheme,
 } from '@mantine/core'
-import { useState } from 'react'
 import { useDisclosure, useMediaQuery } from '@mantine/hooks'
 import {
   IconBox,
@@ -41,7 +40,7 @@ import Materials from './pages/Materials'
 import Offers from './pages/Offers'
 import ProjectEditor from './pages/ProjectEditor'
 import Projects from './pages/Projects'
-import Settings, { Account, useSettingsSections } from './pages/Settings'
+import Settings, { useSettingsSections } from './pages/Settings'
 import SiteReport from './pages/SiteReport'
 import Suppliers from './pages/Suppliers'
 import Templates from './pages/Templates'
@@ -74,57 +73,60 @@ export function usePlatform(enabled = true) {
   })
 }
 
-/** Konto bez dostępu do Wycen (rola „bez Wycen” albo firma bez modułu) – odsyła do modułów, które ma. */
+/** Konto bez dostępu do Wycen (np. monter tylko w Czasie pracy) – strona startowa: moduły z rolą, Moje konto. */
 function NoEstimateAccess({ modules }: { modules: WerkoraModule[] }) {
   const qc = useQueryClient()
   const nav = useNavigate()
+  const me = useMe()
   const others = modules.filter((m) => m.code !== 'ESTIMATE')
-  const [account, setAccount] = useState(false)
+  const firm = me.data?.tenants?.find((t: any) => t.id === me.data?.tenant_id)?.name
   return (
     <Stack align="center" justify="center" mih="100vh" p="md" gap="md">
-      <Text fw={700} size="xl">
-        Nie masz dostępu do modułu Wyceny
+      <Group gap={8}>
+        <span className="werkora-logo-mark" aria-hidden style={{ display: 'grid', placeItems: 'center', width: 36, height: 36, borderRadius: 9, background: '#1F2937', color: '#fff', fontWeight: 800 }}>W</span>
+        <Text fw={700} size="xl">Werkora</Text>
+      </Group>
+      <Text fw={600} size="lg" ta="center">
+        {me.data?.name ? `Witaj, ${me.data.name}` : 'Witaj'}
+        {firm ? <Text span c="dimmed" fw={400}>{` – ${firm}`}</Text> : null}
       </Text>
-      <Text c="dimmed" ta="center" maw={480}>
-        {others.length
-          ? 'Wybierz moduł, z którego korzystasz w tej firmie.'
-          : 'Poproś właściciela lub administratora firmy o dostęp do modułu.'}
-      </Text>
-      {others.length > 0 && (
-        <Group gap="xs">
-          {others.map((m) => (
-            <a key={m.code} href={m.path} style={{ color: m.color, fontWeight: 600 }}>
-              {m.name}
-            </a>
-          ))}
-        </Group>
-      )}
-      {/* konto Werkora (hasło, sesje) – także dla osób, które korzystają tylko z Czasu pracy lub Projektowania */}
-      {account ? (
-        <Paper withBorder p="md" w="100%" maw={480}>
-          <Text fw={600} mb="sm">
-            Moje konto
-          </Text>
-          <Account />
-        </Paper>
+      {others.length > 0 ? (
+        <>
+          <Text c="dimmed" ta="center" maw={480}>Wybierz moduł, z którego korzystasz:</Text>
+          <Stack gap="sm" w="100%" maw={420}>
+            {others.map((m) => (
+              <Paper key={m.code} component="a" href={m.path} withBorder p="md" radius="md" style={{ borderLeft: `6px solid ${m.color}`, textDecoration: 'none', color: 'inherit' }}>
+                <Group justify="space-between" wrap="nowrap">
+                  <div>
+                    <Text fw={700} style={{ color: m.color }}>{m.name}</Text>
+                    <Text size="sm" c="dimmed">Twoja rola: {roleName(m.role)}</Text>
+                  </div>
+                  <Text fw={600} style={{ color: m.color }} aria-hidden>Otwórz →</Text>
+                </Group>
+              </Paper>
+            ))}
+          </Stack>
+        </>
       ) : (
-        <UnstyledButton onClick={() => setAccount(true)}>
-          <Text c="dimmed" td="underline">
-            Moje konto (hasło, sesje)
-          </Text>
-        </UnstyledButton>
-      )}
-      <UnstyledButton
-        onClick={async () => {
-          await logout()
-          qc.clear()
-          nav('/login')
-        }}
-      >
-        <Text c="dimmed" td="underline">
-          Wyloguj
+        <Text c="dimmed" ta="center" maw={480}>
+          Nie masz jeszcze dostępu do żadnego modułu. Poproś właściciela lub administratora firmy o dostęp
+          (Ustawienia → Użytkownicy i dostęp).
         </Text>
-      </UnstyledButton>
+      )}
+      <Group gap="lg" mt="sm">
+        <UnstyledButton onClick={() => nav('/ustawienia/konto')}>
+          <Text c="dimmed" td="underline">Moje konto (imię, hasło, sesje)</Text>
+        </UnstyledButton>
+        <UnstyledButton
+          onClick={async () => {
+            await logout()
+            qc.clear()
+            nav('/login')
+          }}
+        >
+          <Text c="dimmed" td="underline">Wyloguj</Text>
+        </UnstyledButton>
+      </Group>
     </Stack>
   )
 }
@@ -258,7 +260,7 @@ function SettingsShell({ modules }: { modules: WerkoraModule[] }) {
   const scheme = useComputedColorScheme('light')
   const mobile = useMediaQuery('(max-width: 48em)')
   const sections = useSettingsSections(modules)
-  const id = loc.pathname.split('/')[2]
+  const id = loc.pathname.split('/')[2] === 'dostep' ? 'uzytkownicy' : loc.pathname.split('/')[2] // dawne „Dostęp do modułów”
   const current = sections.find((x) => x.id === id)
   if (!current) return <Navigate to={`/ustawienia/${sections[0]!.id}`} replace />
   const groups = [...new Set(sections.map((x) => x.group))]

@@ -5,7 +5,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, fmtDateTime, notifyError, notifyOk, ROLE_LABELS, type Role, type User } from '../api'
 import { useMe } from '../useMe'
-import { WERKORA } from '../werkora/mode'
+import { Link } from 'react-router-dom'
+import { WERKORA, addPersonUrl } from '../werkora/mode'
+import { usePlatformAdmin, usePlatformMembers } from '../werkora/usePlatform'
+
+// rola w Czasie pracy z platformy (Werkora) → rola Czasu pracy
+const TIME_ROLE: Record<string, Role> = { owner: 'OWNER', admin: 'ADMIN', manager: 'MANAGER', employee: 'EMPLOYEE', accountant: 'ACCOUNTANT' }
 
 const ASSIGNABLE: Role[] = ['ADMIN', 'MANAGER', 'EMPLOYEE', 'ACCOUNTANT']
 const roleOptions = ASSIGNABLE.map((r) => ({ value: r, label: ROLE_LABELS[r] }))
@@ -32,6 +37,11 @@ export default function Users() {
   const { data: me } = useMe()
   const mobile = useMediaQuery('(max-width: 48em)')
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('/users') })
+  const platformAdmin = usePlatformAdmin()
+  const members = usePlatformMembers(platformAdmin)
+  // Werkora: osoby z rolą w Czasie pracy, które jeszcze tu nie weszły (konto Czasu powstaje przy pierwszym wejściu)
+  const known = new Set((users.data ?? []).map((u) => u.email.toLowerCase()))
+  const waiting = (members.data ?? []).filter((m) => m.active && m.modules.TIME && !known.has(m.email.toLowerCase()))
   const [creating, setCreating] = useState(false)
   const [form, setForm] = useState({ email: '', name: '', role: 'EMPLOYEE' })
   const [shown, setShown] = useState<{ email: string; password: string } | null>(null)
@@ -110,6 +120,19 @@ export default function Users() {
       />
     )
 
+  const kartoteka = (u: User) =>
+    u.employee_id ? (
+      <Text size="sm" component={Link} to={`/pracownicy/${u.employee_id}`} c="werkora" td="underline">
+        Kartoteka
+      </Text>
+    ) : u.role === 'OWNER' ? (
+      <Text size="sm" c="dimmed">–</Text>
+    ) : (
+      <Text size="sm" c="dimmed" title="Załóż kartotekę z tym samym adresem e-mail albo powiąż ją w kartotece (Działania → Powiąż z kontem)">
+        brak
+      </Text>
+    )
+
   return (
     <Stack>
       <Group justify="space-between">
@@ -119,11 +142,22 @@ export default function Users() {
             Dodaj
           </Button>
         )}
+        {WERKORA && platformAdmin && (
+          <Group gap="xs">
+            <Button variant="default" component="a" href="/ustawienia/uzytkownicy">
+              Zmień role
+            </Button>
+            <Button leftSection={<IconPlus size={16} />} component="a" href={addPersonUrl()}>
+              Dodaj osobę
+            </Button>
+          </Group>
+        )}
       </Group>
       {WERKORA && (
         <Alert variant="light" color="werkora" title="Konta Werkora">
-          Osoby i ich role zakłada się raz dla całej Werkory: Wyceny → Ustawienia → Użytkownicy oraz Dostęp do modułów.
-          Osoba pojawia się tutaj po pierwszym wejściu do Czasu pracy.
+          Jedno konto działa we wszystkich modułach. Osoby i ich role ustawia {platformAdmin ? 'się' : 'właściciel lub administrator firmy'} na
+          stronie Ustawienia → Użytkownicy i dostęp. Konto łączy się z kartoteką pracownika o tym samym adresie e-mail
+          przy pierwszym wejściu do Czasu pracy.
         </Alert>
       )}
       <Alert variant="light">
@@ -142,7 +176,24 @@ export default function Users() {
                 </div>
                 {actions(u)}
               </Group>
-              <Group mt="xs">{roleCell(u)}</Group>
+              <Group mt="xs">
+                {roleCell(u)}
+                {WERKORA && kartoteka(u)}
+              </Group>
+            </Card>
+          ))}
+          {waiting.map((m) => (
+            <Card key={`p${m.user_id}`} withBorder opacity={0.75}>
+              <Text fw={500}>{m.name}</Text>
+              <Text size="sm" c="dimmed">
+                {m.email}
+              </Text>
+              <Group mt="xs">
+                <Badge variant="light">{ROLE_LABELS[TIME_ROLE[m.modules.TIME!] ?? 'EMPLOYEE']}</Badge>
+                <Text size="sm" c="dimmed">
+                  {m.pending ? 'Czeka na 1. logowanie' : 'Jeszcze nie weszła do Czasu pracy'}
+                </Text>
+              </Group>
             </Card>
           ))}
         </Stack>
@@ -154,6 +205,7 @@ export default function Users() {
               <Table.Th>E-mail</Table.Th>
               <Table.Th>Rola</Table.Th>
               <Table.Th>Status</Table.Th>
+              {WERKORA && <Table.Th>Kartoteka</Table.Th>}
               <Table.Th>Ostatnie logowanie</Table.Th>
               <Table.Th />
             </Table.Tr>
@@ -167,8 +219,22 @@ export default function Users() {
                 <Table.Td>
                   {u.active ? (u.must_change_password ? 'Hasło startowe' : 'Aktywny') : 'Nieaktywny'}
                 </Table.Td>
+                {WERKORA && <Table.Td>{kartoteka(u)}</Table.Td>}
                 <Table.Td>{fmtDateTime(u.last_login_at)}</Table.Td>
                 <Table.Td>{actions(u)}</Table.Td>
+              </Table.Tr>
+            ))}
+            {waiting.map((m) => (
+              <Table.Tr key={`p${m.user_id}`} opacity={0.75}>
+                <Table.Td>{m.name}</Table.Td>
+                <Table.Td>{m.email}</Table.Td>
+                <Table.Td>
+                  <Badge variant="light">{ROLE_LABELS[TIME_ROLE[m.modules.TIME!] ?? 'EMPLOYEE']}</Badge>
+                </Table.Td>
+                <Table.Td>{m.pending ? 'Czeka na 1. logowanie' : 'Jeszcze nie weszła do Czasu pracy'}</Table.Td>
+                <Table.Td>–</Table.Td>
+                <Table.Td>–</Table.Td>
+                <Table.Td />
               </Table.Tr>
             ))}
           </Table.Tbody>

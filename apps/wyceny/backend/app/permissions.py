@@ -92,6 +92,7 @@ COMPANY_VIEW = {k: True for k in (
 EMPLOYEE_ROUTES: dict[tuple[str, str], Any] = {
     # konto i sesja
     ("GET", "/api/auth/me"): PASS,
+    ("PATCH", "/api/auth/me"): PASS,  # własne imię i nazwisko (Moje konto)
     ("GET", "/api/platform/me"): PASS,  # Werkora: moduły w przełączniku (bez kosztów)
     # Werkora: plany Projektowania (monter z rolą w Projektowaniu) – bez danych kosztowych
     ("GET", "/api/platform/plans"): PASS,

@@ -47,8 +47,10 @@ describe('Werkora: konto bez dostępu do Wycen', () => {
       }),
     )
     renderApp(<App />, '/')
-    expect(await screen.findByText('Nie masz dostępu do modułu Wyceny')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Czas pracy' }).getAttribute('href')).toBe('/czas/')
+    expect(await screen.findByText('Wybierz moduł, z którego korzystasz:')).toBeTruthy()
+    expect(screen.getByText('Witaj, Monter')).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Czas pracy/ }).getAttribute('href')).toBe('/czas/')
+    expect(screen.getByText('Moje konto (imię, hasło, sesje)')).toBeTruthy()
     document.cookie = 'wyceny_csrf=; Max-Age=0; path=/'
   })
 })
@@ -104,7 +106,7 @@ describe('Werkora: dostęp do modułów (ustawienia)', () => {
     document.cookie = 'wyceny_csrf=; Max-Age=0; path=/'
   })
 
-  it('jednym kliknięciem daje rolę Monter w Wycenach (D-W6)', async () => {
+  it('w kolumnie Wyceny nadaje rolę Monter (D-W6)', async () => {
     document.cookie = 'wyceny_csrf=x; path=/'
     const { default: ModuleAccess } = await import('./pages/ModuleAccess')
     const calls: { url: string; init?: RequestInit }[] = []
@@ -122,11 +124,49 @@ describe('Werkora: dostęp do modułów (ustawienia)', () => {
     )
     renderApp(<ModuleAccess />)
     const { fireEvent } = await import('@testing-library/react')
-    fireEvent.click(await screen.findByRole('button', { name: /Nadaj rolę Monter w Wycenach/ }))
+    const select = await screen.findByRole('textbox', { name: 'Wyceny – Jan Kowalski' })
+    expect((select as HTMLInputElement).value).toBe('Brak dostępu')
+    fireEvent.click(select)
+    fireEvent.click(await screen.findByRole('option', { name: 'Monter (tylko raport z budowy)' }))
     await vi.waitFor(() => expect(calls.some((c) => c.init?.method === 'PUT')).toBe(true))
     const put = calls.find((c) => c.init?.method === 'PUT')!
     expect(put.url).toContain('/auth/users/7')
-    expect(JSON.parse(String(put.init!.body))).toMatchObject({ role: 'monter', email: 'jan@example.com', active: true })
+    expect(JSON.parse(String(put.init!.body))).toMatchObject({ role: 'monter', email: 'jan@example.com', active: true, password: null })
+    document.cookie = 'wyceny_csrf=; Max-Age=0; path=/'
+  })
+
+  it('dodaje osobę z rolami we wszystkich modułach i pokazuje hasło startowe', async () => {
+    document.cookie = 'wyceny_csrf=x; path=/'
+    const { default: ModuleAccess } = await import('./pages/ModuleAccess')
+    const calls: { url: string; init?: RequestInit }[] = []
+    const data = {
+      modules: ['TIME', 'ESTIMATE', 'PROJECTS'],
+      module_roles: { TIME: ['admin', 'manager', 'employee', 'accountant'], PROJECTS: ['designer', 'viewer'] },
+      members: [],
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+        calls.push({ url: String(url), init })
+        const body = init?.method === 'POST' ? { user_id: 9, name: 'Adam Nowak', email: 'adam@example.com', initial_password: 'abcd-EFGH-2345-jkmn' } : data
+        return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      }),
+    )
+    renderApp(<ModuleAccess />)
+    const { fireEvent } = await import('@testing-library/react')
+    fireEvent.click(await screen.findByRole('button', { name: 'Dodaj osobę' }))
+    fireEvent.change(await screen.findByLabelText(/Imię i nazwisko/), { target: { value: 'Adam Nowak' } })
+    fireEvent.change(screen.getByLabelText(/E-mail \(login\)/), { target: { value: 'adam@example.com' } })
+    const buttons = screen.getAllByRole('button', { name: 'Dodaj osobę' })
+    fireEvent.click(buttons[buttons.length - 1]!)
+    await vi.waitFor(() => expect(calls.some((c) => c.init?.method === 'POST')).toBe(true))
+    const post = calls.find((c) => c.init?.method === 'POST')!
+    expect(post.url).toContain('/platform/members')
+    // domyślnie „Monter na budowie”: Wyceny – Monter, Czas pracy – Pracownik, bez Projektowania, hasło z serwera
+    expect(JSON.parse(String(post.init!.body))).toEqual({
+      name: 'Adam Nowak', email: 'adam@example.com', role: 'monter', modules: { TIME: 'employee', PROJECTS: null }, password: null,
+    })
+    expect(await screen.findByText(/abcd-EFGH-2345-jkmn/)).toBeTruthy()
     document.cookie = 'wyceny_csrf=; Max-Age=0; path=/'
   })
 })

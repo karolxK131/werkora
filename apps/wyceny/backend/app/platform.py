@@ -19,8 +19,8 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel
-from sqlalchemy import select
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .auth import admin, audit, current_user, memberships
@@ -33,6 +33,7 @@ from .models import (
     TenantMember,
     TenantModule,
     User,
+    UserSession,
 )
 
 MODULE_INFO = {
@@ -126,11 +127,59 @@ def platform_members(me: User = Depends(admin), db: Session = Depends(get_db)):
     mods = active_modules(db)
     rows = db.execute(select(TenantMember, User).join(User, User.id == TenantMember.user_id)
                       .where(TenantMember.tenant_id == me.tenant_id).order_by(User.name)).all()
+    seen = dict(db.execute(select(UserSession.user_id, func.max(UserSession.last_seen_at))
+                           .where(UserSession.user_id.in_([u.id for _, u in rows] or [0]))
+                           .group_by(UserSession.user_id)).all())
     out = []
     for m, u in rows:
-        out.append({"user_id": u.id, "name": u.name, "email": u.email, "tenant_role": m.role, "active": m.active,
+        out.append({"user_id": u.id, "name": u.name, "email": u.email, "tenant_role": m.role,
+                    "active": bool(m.active and u.active),
+                    # hasło startowe niezmienione = osoba jeszcze się nie zalogowała
+                    "pending": bool(u.must_change_password), "last_seen_at": seen.get(u.id),
                     "modules": user_module_roles(db, u, m.role, mods)})
     return {"modules": [c for c in MODULE_ORDER if c in mods], "module_roles": MODULE_ROLES, "members": out}
+
+
+class NewMemberIn(BaseModel):
+    email: str = Field(min_length=3, max_length=200)
+    name: str = Field(min_length=1, max_length=200)
+    # rola w firmie / Wycenach jak w /api/auth/users: admin, estimator, viewer (Pracownik), monter, none (bez Wycen)
+    role: str = Field(pattern="^(admin|estimator|viewer|none|monter)$")
+    password: str | None = None  # puste = hasło startowe generowane i pokazywane raz
+    modules: dict[str, str | None] = {}
+
+
+@router.post("/members", status_code=201)
+def add_member_with_modules(body: NewMemberIn, me: User = Depends(admin), db: Session = Depends(get_db)):
+    """Nowa osoba w firmie razem z rolami we wszystkich modułach – jeden formularz, jedna transakcja."""
+    from . import limits as L
+    from .routers.auth import add_member
+    from .seed import generate_password
+
+    try:
+        email = L.check_email(body.email)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    mods = active_modules(db)
+    for module, role in body.modules.items():
+        if module not in MODULE_ROLES:
+            raise HTTPException(400, "Rolę w module można nadać tylko dla TIME i PROJECTS")
+        if role is not None and role not in MODULE_ROLES[module]:
+            raise HTTPException(400, f"Rola musi być jedną z {MODULE_ROLES[module]}")
+        if role is not None and module not in mods:
+            raise HTTPException(400, "Firma nie ma tego modułu")
+    generated = not body.password
+    password = body.password or generate_password()
+    u, m = add_member(db, me, email, body.name, body.role, password)
+    if m.role not in FULL_ACCESS:
+        for module, role in body.modules.items():
+            if role is not None:
+                db.add(MemberModuleRole(user_id=u.id, module=module, role=role))
+                audit(db, me, "module_role", "user", u.id, module=module, role=role)
+    db.commit()
+    return {"user_id": u.id, "name": u.name, "email": u.email, "tenant_role": m.role,
+            "modules": user_module_roles(db, u, m.role, mods),
+            "initial_password": password if generated else None}
 
 
 class ModuleRoleIn(BaseModel):
