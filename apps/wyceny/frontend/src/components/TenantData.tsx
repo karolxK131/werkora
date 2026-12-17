@@ -105,7 +105,7 @@ export function NoTenant() {
           <Title order={3}>Brak aktywnej firmy</Title>
           {(pending.data ?? []).length === 0 ? (
             <Text size="sm" c="dimmed">
-              Twoje konto nie należy obecnie do żadnej aktywnej firmy. Poproś właściciela firmy o dodanie.
+              Twoje konto nie ma teraz dostępu do żadnej firmy – mogło zostać wyłączone przez właściciela lub administratora. Poproś ich o włączenie dostępu (Ustawienia → Użytkownicy i dostęp).
             </Text>
           ) : (
             (pending.data ?? []).map((t: any) => (

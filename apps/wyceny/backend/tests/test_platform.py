@@ -142,3 +142,53 @@ def test_operator_cli(firm, capsys):
         from app.tenancy import use_tenant
         with use_tenant(db, firm["id"]):
             assert db.scalar(select(TenantModule).where(TenantModule.module == "TIME")).active
+
+
+def test_add_member_with_module_roles_in_one_step(client, firm):
+    """Jeden formularz: konto, rola w Wycenach (Monter) i role w Czasie pracy / Projektowaniu, hasło startowe."""
+    r = client.post("/api/platform/members", headers=firm["owner"], json={
+        "email": "Nowy.Monter-W@example.com", "name": " Nowy Monter ", "role": "monter",
+        "modules": {"TIME": "employee", "PROJECTS": None}})
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["email"] == "nowy.monter-w@example.com" and body["name"] == "Nowy Monter"
+    assert body["tenant_role"] == "monter" and body["modules"] == {"TIME": "employee", "ESTIMATE": "monter"}
+    pw = body["initial_password"]
+    assert pw and len(pw) >= 12
+    t = client.post("/api/auth/login", data={"username": "nowy.monter-w@example.com", "password": pw}).json()
+    assert t["user"]["must_change_password"] is True
+    row = next(m for m in client.get("/api/platform/members", headers=firm["owner"]).json()["members"]
+               if m["email"] == "nowy.monter-w@example.com")
+    assert row["pending"] is True and row["modules"] == {"TIME": "employee", "ESTIMATE": "monter"}
+    assert "last_seen_at" in row
+
+
+def test_add_member_validation_is_atomic(client, firm):
+    url = "/api/platform/members"
+    base = {"email": "zly-w@example.com", "name": "Zły", "role": "none"}
+    assert client.post(url, headers=firm["owner"], json={**base, "modules": {"TIME": "szef"}}).status_code == 400
+    assert client.post(url, headers=firm["owner"], json={**base, "modules": {"ESTIMATE": "admin"}}).status_code == 400
+    assert client.post(url, headers=firm["owner"], json={**base, "email": "zly"}).status_code == 422
+    assert client.post(url, headers=firm["owner"], json={**base, "password": "krotkie"}).status_code == 422
+    assert uid_of("zly-w@example.com") is None  # nic nie zostało zapisane
+    dup = {**base, "email": "wlasciciel-w@example.com"}
+    assert client.post(url, headers=firm["owner"], json=dup).status_code == 409
+    h = login(client, "kosztorysant-w@example.com")
+    assert client.post(url, headers=h, json=base).status_code == 403
+
+
+def test_admin_role_ignores_module_roles_and_given_password_is_not_returned(client, firm):
+    r = client.post("/api/platform/members", headers=firm["owner"], json={
+        "email": "admin2-w@example.com", "name": "Admin Dwa", "role": "admin", "password": "Haslo-Admina-2026",
+        "modules": {"TIME": "employee"}})
+    assert r.status_code == 201, r.text
+    assert r.json()["initial_password"] is None
+    assert r.json()["modules"]["TIME"] == "admin"  # pełny dostęp z roli w firmie
+
+
+def test_member_changes_own_name(client, firm):
+    h = login(client, "kosztorysant-w@example.com")
+    r = client.patch("/api/auth/me", headers=h, json={"name": "  Kasia Kosztorys "})
+    assert r.status_code == 200 and r.json()["name"] == "Kasia Kosztorys"
+    assert client.get("/api/platform/me", headers=h).json()["user"]["name"] == "Kasia Kosztorys"
+    assert client.patch("/api/auth/me", headers=h, json={"name": "   "}).status_code == 422

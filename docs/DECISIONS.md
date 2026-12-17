@@ -191,3 +191,16 @@ Karol: ponowne wysłanie tego samego planu do tego samego zlecenia ma aktualizow
 - Powiązanie plan ↔ zlecenie: `plan_files.estimate_project_id` ustawia się przy wysyłce (plan już na serwerze) albo
   przy następnym zapisie planu (Planer zapamiętuje zlecenie i przekazuje je w zapisie). W zleceniu Wycen sekcja
   z planu ma znacznik „z planu”.
+
+## D-W9 (2026-12-17) Jedna strona „Użytkownicy i dostęp”
+
+- Ustawienia → Firma → **Użytkownicy i dostęp** (właściciel i administrator, także w firmie bez Wycen) zastępuje
+  dawne „Użytkownicy” + „Dostęp do modułów” (stary adres `/ustawienia/dostep` przekierowuje). Tabela: rola w Wycenach
+  (w tym Monter i Brak dostępu), w Czasie pracy i w Projektowaniu, status (czeka na 1. logowanie / ostatnia aktywność).
+- „Dodaj osobę”: imię, e-mail, gotowy profil (Monter na budowie, Biuro/kosztorysant, Kierownik robót, Księgowość,
+  Administrator) i role we wszystkich modułach w jednym kroku – `POST /api/platform/members` (jedna transakcja);
+  hasło startowe generowane na serwerze i pokazywane raz.
+- Osoba bez Wycen: strona startowa z kafelkami modułów i rolą; Moje konto z imieniem (`PATCH /api/auth/me`), firmą
+  i listą modułów. Imię przechodzi do Czasu pracy przy następnym odświeżeniu sesji platformy.
+- Czas pracy w Werkorze: Użytkownicy pokazują kartotekę i osoby z rolą, które jeszcze nie weszły; kartoteka bez konta
+  ma „Utwórz konto Werkora” (formularz z imieniem i e-mailem; konto łączy się z kartoteką przy pierwszym wejściu).

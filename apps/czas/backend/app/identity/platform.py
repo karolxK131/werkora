@@ -226,7 +226,8 @@ def local_user(db: Session, ident: PlatformIdentity) -> User:
         u = User(company_id=company.id, email=ident.email, name=ident.name or ident.email, role=ident.role,
                  password_hash=UNUSABLE_PASSWORD, must_change_password=False, active=True)
         db.add(u)
-    changed = created or u.platform_user_id != ident.user_id or u.role != ident.role or not u.active
+    changed = (created or u.platform_user_id != ident.user_id or u.role != ident.role or not u.active
+               or bool(ident.name and u.name != ident.name))  # imię zmienione w Moim koncie Werkora
     if changed:
         if ident.role == OWNER and u.role != OWNER:
             # dokładnie jeden szef w firmie: poprzedni szef zostaje administratorem

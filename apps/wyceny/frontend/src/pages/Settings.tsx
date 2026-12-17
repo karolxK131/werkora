@@ -280,6 +280,69 @@ export function Users() {
   )
 }
 
+/** Dane konta Werkora: imię i nazwisko (edycja), e-mail, firma i role w modułach – dla każdej osoby, także bez Wycen. */
+function AccountInfo() {
+  const qc = useQueryClient()
+  const me = useMe()
+  const platform = useQuery<any>({ queryKey: ['platform-me'], queryFn: () => api('/platform/me'), staleTime: 60_000 })
+  const [name, setName] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  if (!me.data) return null
+  const value = name ?? me.data.name
+  const firm = me.data.tenants?.find((t: any) => t.id === me.data.tenant_id)?.name
+  const modules: any[] = platform.data?.modules ?? []
+  return (
+    <Stack gap="xs">
+      <Title order={5}>Dane konta</Title>
+      <Group align="flex-end" wrap="nowrap">
+        <TextInput label="Imię i nazwisko" value={value} onChange={(e) => setName(e.currentTarget.value)} style={{ flex: 1 }} />
+        <Button
+          variant="default"
+          loading={saving}
+          disabled={!value.trim() || value.trim() === me.data.name}
+          onClick={async () => {
+            setSaving(true)
+            try {
+              await api('/auth/me', { method: 'PATCH', body: { name: value } })
+              notifyOk('Zapisano imię i nazwisko')
+              setName(null)
+              qc.invalidateQueries({ queryKey: ['me'] })
+              qc.invalidateQueries({ queryKey: ['platform-me'] })
+            } catch (e) {
+              notifyError(e)
+            } finally {
+              setSaving(false)
+            }
+          }}
+        >
+          Zapisz
+        </Button>
+      </Group>
+      <TextInput label="E-mail (login)" value={me.data.email} disabled />
+      {firm && <TextInput label="Firma" value={firm} disabled />}
+      {modules.length > 0 && (
+        <div>
+          <Text size="sm" fw={500} mb={4}>Moje moduły</Text>
+          <Group gap={6}>
+            {modules.map((m) => (
+              <Badge key={m.code} variant="light" style={{ color: m.color }} component="a" href={m.path}>
+                {m.name}: {roleLabel(m.role)}
+              </Badge>
+            ))}
+          </Group>
+          <Text size="xs" c="dimmed" mt={4}>Role nadaje właściciel lub administrator firmy.</Text>
+        </div>
+      )}
+    </Stack>
+  )
+}
+
+const MODULE_ROLE_NAMES: Record<string, string> = {
+  owner: 'Właściciel', admin: 'Administrator', estimator: 'Kosztorysant', employee: 'Pracownik', monter: 'Monter',
+  manager: 'Kierownik', accountant: 'Księgowość', designer: 'Projektant', viewer: 'Podgląd',
+}
+const roleLabel = (r?: string) => (r ? MODULE_ROLE_NAMES[r] ?? r : '')
+
 export function Account() {
   const [f, setF] = useState({ old_password: '', new_password: '' })
   const qc = useQueryClient()
@@ -287,6 +350,10 @@ export function Account() {
   const me = useMe()
   return (
     <Stack maw={420}>
+      <AccountInfo />
+      <Title order={5} mt="lg">
+        Hasło
+      </Title>
       <PasswordInput label="Obecne hasło" value={f.old_password} onChange={(e) => setF({ ...f, old_password: e.currentTarget.value })} />
       <PasswordInput label="Nowe hasło (min. 12 znaków, nie z listy popularnych haseł)" value={f.new_password} onChange={(e) => setF({ ...f, new_password: e.currentTarget.value })} />
       <Button
@@ -469,8 +536,10 @@ export function useSettingsSections(modules: { code: string; role?: string }[] |
   const est = has('ESTIMATE')
   const timeRole = modules?.find((m) => m.code === 'TIME')?.role
   const out: SettingsSection[] = []
-  if (est && costs) out.push({ id: 'uzytkownicy', group: 'Firma', label: 'Użytkownicy', render: () => <Users /> })
-  if (isAdmin) out.push({ id: 'dostep', group: 'Firma', label: 'Dostęp do modułów', render: () => <ModuleAccess /> })
+  // właściciel i administrator: osoby i role we wszystkich modułach na jednej stronie (także firma bez Wycen);
+  // kosztorysant widzi listę osób tylko do odczytu
+  if (isAdmin) out.push({ id: 'uzytkownicy', group: 'Firma', label: 'Użytkownicy i dostęp', render: () => <ModuleAccess /> })
+  else if (est && costs) out.push({ id: 'uzytkownicy', group: 'Firma', label: 'Użytkownicy', render: () => <Users /> })
   if (est && isAdmin) out.push({ id: 'kopie', group: 'Firma', label: 'Kopie zapasowe i dziennik', render: () => <Backup /> })
   if (isOwner)
     out.push({

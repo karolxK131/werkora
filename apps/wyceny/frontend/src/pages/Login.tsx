@@ -6,11 +6,11 @@ import { useNavigate } from 'react-router-dom'
 import { acceptSessionChange, clearSession, isLoggedIn, logout } from '../api'
 import { MfaLoginStep } from '../components/Mfa'
 
-/** Werkora: po zalogowaniu wraca do modułu, z którego przyszedł użytkownik (?next=/czas/… albo /plan/…).
+/** Werkora: po zalogowaniu wraca tam, skąd przyszedł użytkownik (?next=/czas/…, /plan/… albo ekran Wycen).
  *  Tylko ścieżki modułów Werkora na tej samej domenie – bez otwartego przekierowania. */
 export function nextModulePath(search: string): string | null {
   const next = new URLSearchParams(search).get('next')
-  if (!next || !/^\/(czas|plan)\/[\w\-./%]*$/.test(next) || next.includes('..') || next.includes('//')) return null
+  if (!next || !/^\/[\w\-./%?=&]*$/.test(next) || next.includes('..') || next.includes('//') || next.startsWith('/login') || next.startsWith('/api/')) return null
   return next
 }
 

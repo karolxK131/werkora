@@ -43,7 +43,8 @@ import { EmployeeDocuments } from '../components/Documents'
 import TermsFields from '../components/TermsFields'
 import { emptyTerms, termsBody, type TermsForm } from '../terms'
 import { useDicts } from '../useDicts'
-import { WERKORA } from '../werkora/mode'
+import { WERKORA, addPersonUrl } from '../werkora/mode'
+import { usePlatformAdmin } from '../werkora/usePlatform'
 import { can, useMe } from '../useMe'
 import { TONE } from '../theme'
 
@@ -296,7 +297,7 @@ function LinkAccount({ e, onClose }: { e: Employee; onClose: () => void }) {
       <Stack>
         <Text size="sm">
           {WERKORA
-            ? 'Konto zakłada się w Wycenach (Ustawienia → Użytkownicy); osoba musi raz wejść do modułu Czas pracy. '
+            ? 'Konto Werkora zakłada się w Ustawieniach → Użytkownicy i dostęp; osoba musi raz wejść do modułu Czas pracy. '
             : ''}
           Podaj adres e-mail istniejącego konta, które ma korzystać z tej kartoteki (karta czasu, urlopy).
         </Text>
@@ -318,6 +319,7 @@ export default function EmployeeDetail() {
   const emp = useQuery({ queryKey: ['employee', id], queryFn: () => api<Employee>(`/employees/${id}`) })
   const terms = useQuery({ queryKey: ['employee', id, 'terms'], queryFn: () => api<Terms[]>(`/employees/${id}/terms`) })
   const manage = can(me, 'employee.manage')
+  const platformAdmin = usePlatformAdmin()
   const history = useQuery({
     queryKey: ['employee', id, 'history'],
     queryFn: () => api<{ ts: string; action: string; user: string | null; detail: Record<string, unknown> }[]>(`/employees/${id}/history`),
@@ -365,6 +367,13 @@ export default function EmployeeDetail() {
               <Menu.Item onClick={() => setModal('edit')}>Edytuj dane</Menu.Item>
               {e.status !== 'ended' && <Menu.Item onClick={() => setModal('terms')}>Nowe warunki od dnia</Menu.Item>}
               {!e.user_id && can(me, 'user.manage') && !WERKORA && <Menu.Item onClick={() => setModal('account')}>Utwórz konto</Menu.Item>}
+              {!e.user_id && WERKORA && platformAdmin && (
+                // konto Werkora zakłada się we wspólnych ustawieniach; formularz dostaje imię i e-mail z kartoteki,
+                // a przy pierwszym wejściu do Czasu pracy konto samo łączy się z tą kartoteką (ten sam e-mail)
+                <Menu.Item component="a" href={addPersonUrl(`${e.first_name} ${e.last_name}`.trim(), e.email ?? '')}>
+                  Utwórz konto Werkora
+                </Menu.Item>
+              )}
               {!e.user_id && can(me, 'user.manage') && <Menu.Item onClick={() => setModal('link')}>Powiąż z kontem</Menu.Item>}
               {!e.cooperation_end && (
                 <Menu.Item color={TONE.danger} onClick={() => setModal('end')}>

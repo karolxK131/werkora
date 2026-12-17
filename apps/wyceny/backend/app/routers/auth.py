@@ -203,6 +203,24 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return me_out(db, user)
 
 
+class MyNameIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+
+
+@router.patch("/me")
+def update_my_name(body: MyNameIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Własne imię i nazwisko (Moje konto) – widoczne we wszystkich modułach Werkora."""
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(422, "Podaj imię i nazwisko")
+    u = db.get(User, user.id)
+    u.name = name
+    audit(db, user, "update", "user", user.id, field="name")
+    db.commit()
+    user.name = name
+    return me_out(db, user)
+
+
 class TenantSwitch(BaseModel):
     tenant_id: str
 
@@ -259,24 +277,33 @@ def list_users(me: User = Depends(current_user), db: Session = Depends(get_db)):
     return [user_out(u, m) for u, m in _members(db, me.tenant_id)]
 
 
+def add_member(db: Session, me: User, email: str, name: str, role: str, password: str,
+               active: bool = True) -> tuple[User, TenantMember]:
+    """Nowe konto z członkostwem w firmie administratora (bez commit – wywołujący zapisuje całość)."""
+    if not name.strip():
+        raise HTTPException(422, "Podaj imię i nazwisko")
+    if problem := password_problem(password, email):
+        raise HTTPException(422, problem)
+    email = email.strip().lower()
+    if db.scalar(select(User).where(User.email == email)):
+        # Dołączenie istniejącego konta do kolejnej firmy = zaproszenie (etap 4); nie zmieniamy cudzego hasła.
+        raise HTTPException(409, "Użytkownik z tym adresem już istnieje")
+    u = User(email=email, name=name.strip(), role=role, active=True,
+             password_hash=hash_password(password), must_change_password=True)
+    db.add(u)
+    db.flush()
+    m = TenantMember(tenant_id=me.tenant_id, user_id=u.id, role=ROLE_FROM_LEGACY[role], active=active)
+    db.add(m)
+    db.flush()
+    audit(db, me, "create", "user", u.id, email=email, role=m.role)
+    return u, m
+
+
 @router.post("/users")
 def create_user(body: UserIn, me: User = Depends(admin), db: Session = Depends(get_db)):
     if not body.password:
         raise HTTPException(422, "Hasło jest wymagane")
-    if problem := password_problem(body.password, body.email):
-        raise HTTPException(422, problem)
-    email = body.email.strip().lower()
-    if db.scalar(select(User).where(User.email == email)):
-        # Dołączenie istniejącego konta do kolejnej firmy = zaproszenie (etap 4); nie zmieniamy cudzego hasła.
-        raise HTTPException(409, "Użytkownik z tym adresem już istnieje")
-    u = User(email=email, name=body.name, role=body.role, active=True,
-             password_hash=hash_password(body.password), must_change_password=True)
-    db.add(u)
-    db.flush()
-    m = TenantMember(tenant_id=me.tenant_id, user_id=u.id, role=ROLE_FROM_LEGACY[body.role], active=body.active)
-    db.add(m)
-    db.flush()
-    audit(db, me, "create", "user", u.id, email=email, role=m.role)
+    u, m = add_member(db, me, body.email, body.name, body.role, body.password, body.active)
     db.commit()
     return user_out(u, m)
 
