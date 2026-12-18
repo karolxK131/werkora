@@ -3,7 +3,9 @@ import { snapAngle } from '../geometry/snap'
 import { addElements, defaultLayerFor, symbolPortPoint } from '../commands/elements'
 import { newId } from '../model/factory'
 import type { LineElement, LineKind, SymbolElement } from '../model/types'
-import { getEditorStore } from '../store/editor'
+import { activeCircuit, getEditorStore } from '../store/editor'
+import { attachEndsToCircuit } from '../commands/project'
+import { wallPath, wallsPending } from './wallRouting'
 import { transient } from '../store/transient'
 import { registerTool, type Tool, type ToolEvent } from './registry'
 import { snap } from './snapping'
@@ -36,7 +38,13 @@ function resolve(e: ToolEvent): { p: Point; symbolId?: string } {
 
 export function finishLine(kind: LineKind) {
   const s = st()
-  const pts = points.filter((p, i) => i === 0 || p.x !== points[i - 1]!.x || p.y !== points[i - 1]!.y)
+  let pts = points.filter((p, i) => i === 0 || p.x !== points[i - 1]!.x || p.y !== points[i - 1]!.y)
+  // trasa z dwóch kliknięć (bez własnej drogi) prowadzi się po ścianach; więcej kliknięć = droga wybrana przez elektryka
+  if (kind === 'route' && pts.length === 2 && transient().snap.wallRoute && s.currentPage) {
+    const path = wallPath(s.currentPage, pts[0]!, pts[1]!)
+    if (path && path.length > 2) pts = path
+    else if (!path) s.setStatus(wallsPending(s.currentPage) ? 'Ściany strony są jeszcze wykrywane – trasa narysowana prosto. Spróbuj „Po ścianach” za chwilę.' : 'Nie znaleziono drogi po ścianach – trasa narysowana prosto. Kliknij punkty pośrednie, żeby wskazać drogę.')
+  }
   const from = fromId
   const to = lastSnapSymbol
   reset()
@@ -53,11 +61,21 @@ export function finishLine(kind: LineKind) {
     ...(logical && from ? { fromElementId: from } : {}),
     ...(logical && to && to !== from ? { toElementId: to } : {}),
   }
-  // trasa dziedziczy obwód z punktu początkowego
-  const fromEl = from ? s.project.elements[from] : undefined
-  if (logical && fromEl?.type === 'symbol' && fromEl.props.circuitId) line.circuitId = fromEl.props.circuitId
-  s.exec(`${KIND_LABEL[kind]} (${pts.length - 1} odc.)`, (d) => addElements(d, [line]))
+  // trasa należy do aktywnego obwodu, a bez niego dziedziczy obwód z punktu początkowego (albo końcowego)
+  if (logical) {
+    const circuitId = activeCircuit(s)?.id ?? circuitOfSymbol(from) ?? circuitOfSymbol(line.toElementId)
+    if (circuitId) line.circuitId = circuitId
+  }
+  s.exec(`${KIND_LABEL[kind]} (${pts.length - 1} odc.)`, (d) => {
+    addElements(d, [line])
+    attachEndsToCircuit(d, line.id)
+  })
   s.select([line.id])
+}
+
+function circuitOfSymbol(id?: string) {
+  const el = id ? st().project.elements[id] : undefined
+  return el?.type === 'symbol' ? el.props.circuitId : undefined
 }
 
 /** Zwraca narysowane punkty (bez duplikatów) i czyści stan rysowania. */
@@ -152,9 +170,13 @@ const connectionTool: Tool = {
       style: { ...DEFAULT_LINE_STYLES.connection },
       fromElementId: a.id,
       toElementId: el.id,
-      ...(a.props.circuitId ? { circuitId: a.props.circuitId } : {}),
     }
-    s.exec(`Połączenie ${a.number ?? ''} – ${el.number ?? ''}`, (d) => addElements(d, [line]))
+    const circuitId = activeCircuit(s)?.id ?? a.props.circuitId ?? el.props.circuitId
+    if (circuitId) line.circuitId = circuitId
+    s.exec(`Połączenie ${a.number ?? ''} – ${el.number ?? ''}`, (d) => {
+      addElements(d, [line])
+      attachEndsToCircuit(d, line.id)
+    })
     s.select([line.id])
   },
   move(e) {

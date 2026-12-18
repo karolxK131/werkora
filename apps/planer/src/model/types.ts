@@ -87,6 +87,9 @@ export interface SymbolElement extends ElementBase {
 
 export type LineKind = 'auxiliary' | 'connection' | 'route'
 
+/** Sposób ułożenia trasy: pod tynkiem w bruździe, w peszlu w bruździe, w stropie/posadzce w peszlu, natynkowo w korytku. */
+export type RouteMethod = 'plaster' | 'conduit' | 'ceiling' | 'surface'
+
 export interface LineElement extends ElementBase {
   type: 'line'
   kind: LineKind
@@ -101,6 +104,8 @@ export interface LineElement extends ElementBase {
   reserveMm?: number
   /** wysokość prowadzenia trasy w cm (pusta = z ustawień projektu) */
   routeHeightCm?: number
+  /** sposób ułożenia (pusty = z ustawień projektu) */
+  method?: RouteMethod
 }
 
 export interface TextElement extends ElementBase {
@@ -146,13 +151,28 @@ export function isPointElement(el: Element): el is PointElement {
   return el.type === 'symbol' || el.type === 'text' || el.type === 'legend'
 }
 
+/** Rodzaj obwodu – podpowiada przewód, zabezpieczenie i limit spadku napięcia. */
+export type CircuitKind = 'lighting' | 'sockets' | 'power1' | 'power3' | 'lowvoltage' | 'other'
+
 export interface Circuit {
   id: Id
   label: string
   name: string
+  /** zabezpieczenie, np. „B16” albo „B16 3P” */
   protection?: string
   color: string
+  kind?: CircuitKind
+  /** przewód obwodu – trasy obwodu bez własnego typu przewodu liczą się jako ten przewód */
+  cableType?: string
+  /** moc obwodu w W (do spadku napięcia i bilansu faz; puste = bez sprawdzania spadku, w bilansie moc zakładana) */
+  powerW?: number
+  /** faza obwodu 1-fazowego (obwody 3-fazowe obciążają wszystkie fazy) */
+  phase?: Phase
+  /** grupa wyłącznika różnicowoprądowego, np. „RCD1” (pusta = bez różnicówki) */
+  rcd?: string
 }
+
+export type Phase = 'L1' | 'L2' | 'L3'
 
 export interface Room {
   id: Id
@@ -167,6 +187,16 @@ export interface ProjectSettings {
   routeHeightCm: number
   /** zapas przewodu na każdym podłączonym końcu trasy, w cm */
   endReserveCm: number
+  /** zapas przewodu przy rozdzielnicy (koniec trasy na rozdzielnicy), w cm; brak = jak na pozostałych końcach */
+  boardReserveCm?: number
+  /** rozdzielnica: rozłącznik główny, ogranicznik przepięć, typ różnicówki (pusty tekst = brak aparatu) */
+  boardMainSwitch?: string
+  boardSpd?: string
+  boardRcdType?: string
+  /** automatyczne opisy tras na planie i w PDF (obwód, przewód, długość); brak = włączone */
+  routeLabels?: boolean
+  /** domyślny sposób ułożenia tras */
+  routeMethod?: RouteMethod
   /** naddatek na odpad przy zamawianiu przewodów, w % */
   cableWastePercent: number
   /** skala nowych symboli (1 = rozmiar z biblioteki) */

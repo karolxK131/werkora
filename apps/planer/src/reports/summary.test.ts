@@ -54,7 +54,7 @@ describe('zestawienia', () => {
     expect(csv.startsWith('﻿')).toBe(true)
     expect(csv).toContain('"Dom; parter"')
     expect(csv).toContain('Gniazdo podwójne z uziemieniem;1;2')
-    expect(csv).toContain('O1;;3;2,9;dokładny;YDYp 3×2,5')
+    expect(csv).toContain('O1;;;;;3;2,9;dokładny;YDYp 3×2,5;;;')
     expect(csv).toContain('Łączniki')
   })
 })

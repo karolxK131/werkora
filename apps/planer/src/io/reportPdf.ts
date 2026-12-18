@@ -108,7 +108,7 @@ export function drawReportPages(doc: PDFDocument, r: Report, projectName: string
 
   if (r.circuits.length) {
     w.text('Obwody', 11, true)
-    w.table([{ title: 'Obwód', width: 60 }, { title: 'Nazwa', width: 140 }, { title: 'Punkty', width: 55, align: 'right' }, { title: 'Trasy [m]', width: 70, align: 'right' }, { title: 'Dokładność', width: 75 }, { title: 'Przewody', width: 115 }], r.circuits.map((c) => [c.label, c.name, String(c.points), nf(c.routeLengthM), ACC[c.accuracy], c.cables.join(', ')]))
+    w.table([{ title: 'Obwód', width: 60 }, { title: 'Nazwa', width: 120 }, { title: 'Zabezp.', width: 50 }, { title: 'Punkty', width: 45, align: 'right' }, { title: 'Przewód [m]', width: 70, align: 'right' }, { title: 'Dokładność', width: 65 }, { title: 'Przewody', width: 105 }], r.circuits.map((c) => [c.label, c.name, c.protection, String(c.points), nf(c.routeLengthM), ACC[c.accuracy], c.cables.join(', ')]))
   }
 
   if (r.routes.length) {

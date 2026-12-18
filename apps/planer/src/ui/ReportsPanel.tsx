@@ -53,8 +53,8 @@ export function ReportsPanel() {
         <>
           <h4>Obwody</h4>
           <table className="rtable" data-testid="report-circuits">
-            <thead><tr><th>Obwód</th><th>Punkty</th><th>Trasy [m]</th></tr></thead>
-            <tbody>{r.circuits.map((c) => <tr key={c.label}><td>{c.label}</td><td>{c.points}</td><td>{ACC[c.accuracy]}{nf(c.routeLengthM)}</td></tr>)}</tbody>
+            <thead><tr><th>Obwód</th><th>Przewód</th><th>Pkt</th><th title="Rzut + piony + zapasy, bez naddatku">m</th></tr></thead>
+            <tbody>{r.circuits.map((c) => <tr key={c.id} title={[c.name, c.protection, c.board && `do ${c.board}`].filter(Boolean).join(' · ')}><td>{c.label}</td><td>{c.cables.join(', ') || c.cable}</td><td>{c.points}</td><td>{ACC[c.accuracy]}{nf(c.routeLengthM)}</td></tr>)}</tbody>
           </table>
         </>
       ) : null}
@@ -70,10 +70,10 @@ export function ReportsPanel() {
       ) : null}
       {r.materials.length ? (
         <>
-          <h4>Materiały</h4>
+          <h4>Materiały i robocizna</h4>
           <table className="rtable" data-testid="report-materials">
             <thead><tr><th>Materiał</th><th>Ilość</th></tr></thead>
-            <tbody>{r.materials.map((m, i) => <tr key={i} title={m.note}><td>{m.name}</td><td>{m.qty === null ? '?' : `${m.qty} ${m.unit}`}</td></tr>)}</tbody>
+            <tbody>{r.materials.map((m, i) => <tr key={i} title={m.note} className={m.group === 'robocizna' ? 'muted' : undefined}><td>{m.name}</td><td>{m.qty === null ? '?' : `${m.qty} ${m.unit}`}</td></tr>)}</tbody>
           </table>
           <p className="pad-x muted small">Przewody z naddatkiem {project.settings.cableWastePercent}% (zaokrąglone w górę do pełnego metra) – zmień w ustawieniach projektu (panel Właściwości, nic nie zaznaczone).</p>
         </>

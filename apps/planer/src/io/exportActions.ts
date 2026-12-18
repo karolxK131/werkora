@@ -5,6 +5,9 @@ import { exportProjectPdf, exportReportPdf } from './pdfExport'
 import { loadFonts } from './fonts'
 import { safeFileName, saveFile } from './download'
 import { currentPlanerBytes } from './projectFile'
+import { buildBoardDiagram } from '../reports/boardDiagram'
+import { boardPdf } from './boardPdf'
+import { embedFonts } from './pdfExport'
 
 const st = () => getEditorStore().getState()
 
@@ -48,5 +51,16 @@ export async function exportReportAsPdf(scope: ReportScope) {
     if (await saveFile(`${safeFileName(s.project.name)} – zestawienie.pdf`, bytes, 'application/pdf', '.pdf', 'Dokument PDF')) s.setStatus('Wyeksportowano zestawienie PDF')
   } catch (e) {
     s.setStatus(`Eksport zestawienia nie powiódł się: ${(e as Error).message}`)
+  }
+}
+
+export async function exportBoardPdf() {
+  const s = st()
+  try {
+    const fb = await loadFonts()
+    const bytes = await boardPdf(buildBoardDiagram(s.project), (doc) => embedFonts(doc, fb), s.project.name)
+    if (await saveFile(`${safeFileName(s.project.name)} – schemat rozdzielnicy.pdf`, bytes, 'application/pdf', '.pdf', 'Dokument PDF')) s.setStatus('Wyeksportowano schemat rozdzielnicy')
+  } catch (e) {
+    s.setStatus(`Eksport schematu nie powiódł się: ${(e as Error).message}`)
   }
 }

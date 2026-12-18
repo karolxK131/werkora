@@ -9,6 +9,10 @@ import { SymbolGlyph } from './SymbolGlyph'
 import { LegendView } from './LegendView'
 import { MeasureView } from './MeasureView'
 import { RoomView } from './RoomView'
+import { routeLabel } from '../reports/routeLabel'
+import { activeCircuit, currentView } from '../store/editor'
+import { polylineLength, realLengthMm, scaleOf } from '../geometry/measure'
+import { getSymbol as symbolDef } from '../symbols/library'
 
 export const DASH: Record<LineElement['style']['dash'], string | undefined> = {
   solid: undefined,
@@ -42,17 +46,17 @@ const SymbolView = memo(function SymbolView({ el, color }: { el: SymbolElement; 
   )
 })
 
-function LineView({ el, color }: { el: LineElement; color: string }) {
+function LineView({ el, color, label }: { el: LineElement; color: string; label: string }) {
   const d = el.points.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join('')
   return (
     <g data-id={el.id} data-testid={`el-line-${el.kind}`}>
       <path d={d} fill="none" stroke={color} strokeWidth={el.style.width} strokeDasharray={DASH[el.style.dash]} strokeLinecap="round" strokeLinejoin="round" />
-      {el.label && el.points.length >= 2 ? <LineLabel el={el} color={color} /> : null}
+      {label && el.points.length >= 2 ? <LineLabel el={el} color={color} label={label} /> : null}
     </g>
   )
 }
 
-function LineLabel({ el, color }: { el: LineElement; color: string }) {
+function LineLabel({ el, color, label }: { el: LineElement; color: string; label: string }) {
   // etykieta w połowie najdłuższego odcinka, równolegle do niego (czytelnie od dołu lub prawej)
   let best = 0
   let bi = 0
@@ -71,8 +75,9 @@ function LineLabel({ el, color }: { el: LineElement; color: string }) {
   if (ang > 90) ang -= 180
   if (ang < -90) ang += 180
   return (
-    <text transform={`translate(${(a.x + b.x) / 2} ${(a.y + b.y) / 2}) rotate(${ang})`} y={-2} fontSize={5} textAnchor="middle" fill={color} fontFamily="Arial, Helvetica, sans-serif">
-      {el.label}
+    <text transform={`translate(${(a.x + b.x) / 2} ${(a.y + b.y) / 2}) rotate(${ang})`} y={-2} fontSize={5} textAnchor="middle" fill={color} fontFamily="Arial, Helvetica, sans-serif"
+      stroke="#fff" strokeWidth={1.2} paintOrder="stroke" strokeLinejoin="round" data-testid="route-label">
+      {label}
     </text>
   )
 }
@@ -90,7 +95,7 @@ export function ElementView({ el, project }: { el: Element; project: Project }) 
     case 'symbol':
       return <SymbolView el={el} color={circuitColor(project, el.props.circuitId) ?? '#c00000'} />
     case 'line':
-      return <LineView el={el} color={el.kind === 'auxiliary' ? el.style.color : (circuitColor(project, el.circuitId) ?? el.style.color)} />
+      return <LineView el={el} color={el.kind === 'auxiliary' ? el.style.color : (circuitColor(project, el.circuitId) ?? el.style.color)} label={routeLabel(el, project)} />
     case 'text':
       return <TextView el={el} />
     case 'legend':
@@ -110,7 +115,24 @@ export function ElementsOverlay({ extra }: { extra?: React.ReactNode }) {
   const ghost = useTransient((s) => s.ghost)
   const draft = useTransient((s) => s.draft)
   const tool = useEditor((s) => s.tool)
+  const zoom = useEditor((s) => currentView(s).zoom)
+  const active = useEditor((s) => activeCircuit(s)?.id ?? null)
+  const hover = useTransient((s) => s.hoverCircuit)
+  const focusOn = useTransient((s) => s.circuitFocus)
   if (!page) return null
+  // wyróżnienie obwodu: najechany w panelu albo aktywny – pozostałe punkty i trasy przygaszone
+  const focus = hover ?? (focusOn ? active : null)
+  const dimmed = (el: Element) => {
+    if (!focus) return false
+    if (el.type === 'symbol') return el.props.circuitId !== focus && symbolDef(el.symbolId)?.countAs !== 'board'
+    if (el.type === 'line') return el.kind !== 'auxiliary' && el.circuitId !== focus
+    return false
+  }
+  const draftLen = draft && draft.points.length && draft.cursor && tool === 'route' ? (() => {
+    const pts = [...draft.points, draft.cursor!]
+    const mm = realLengthMm(polylineLength(pts), scaleOf(page.calibration))
+    return mm === null ? 'ustaw skalę' : `${(mm / 1000).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`
+  })() : null
   const p = preview ?? project
   const hidden = new Set(p.layers.filter((l) => !l.visible).map((l) => l.id))
   const ghostDef = ghost ? getSymbol(ghost.symbolId) : undefined
@@ -121,7 +143,7 @@ export function ElementsOverlay({ extra }: { extra?: React.ReactNode }) {
           const el = p.elements[id]
           // przebieg 0: obrysy pomieszczeń (pod spodem), przebieg 1: reszta
           if (!el || el.page !== page.key || hidden.has(el.layerId) || (el.type === 'room') !== (pass === 0)) return null
-          return <ElementView key={id} el={el} project={p} />
+          return dimmed(el) ? <g key={id} opacity={0.22} data-dimmed="1"><ElementView el={el} project={p} /></g> : <ElementView key={id} el={el} project={p} />
         }),
       )}
       {extra}
@@ -135,6 +157,10 @@ export function ElementsOverlay({ extra }: { extra?: React.ReactNode }) {
           vectorEffect="non-scaling-stroke"
           data-testid="draft"
         />
+      ) : null}
+      {draftLen && draft?.cursor ? (
+        <text x={draft.cursor.x + 10 / zoom} y={draft.cursor.y - 10 / zoom} fontSize={12 / zoom} fill="#1f6fe5" fontWeight={700} stroke="#fff" strokeWidth={3 / zoom} paintOrder="stroke"
+          fontFamily="Arial, Helvetica, sans-serif" data-testid="draft-length">{draftLen}</text>
       ) : null}
       {ghost && ghostDef ? (
         <g transform={`translate(${ghost.x} ${ghost.y}) rotate(${ghost.rotation}) scale(${MM_TO_PT})`} opacity={0.6} data-testid="ghost">

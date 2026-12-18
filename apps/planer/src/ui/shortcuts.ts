@@ -25,6 +25,7 @@ export const shortcuts: Shortcut[] = [
   { keys: 'PageUp', label: 'Poprzednia strona', match: (e) => e.key === 'PageUp', run: () => st().goToPageOffset(-1) },
   { keys: 'H', label: 'Rączka (przesuwanie widoku)', match: (e) => !ctrl(e) && !e.shiftKey && e.code === 'KeyH', run: () => st().setTool('pan') },
   { keys: 'V / Esc', label: 'Zaznaczanie', match: (e) => !ctrl(e) && !e.shiftKey && e.code === 'KeyV', run: () => st().setActiveSymbol(null) },
+  { keys: ', / .', label: 'Poprzedni / następny obwód (aktywny)', match: (e) => !ctrl(e) && !e.altKey && (e.code === 'Comma' || e.code === 'Period'), run: (e) => cycleCircuit(e.code === 'Period' ? 1 : -1) },
   // 1–9: kolejne symbole z paska ulubionych (w pomocy skrótów jeden wiersz)
   ...Array.from({ length: 9 }, (_, i): Shortcut => ({
     keys: i === 0 ? '1 … 9' : '',
@@ -61,4 +62,17 @@ export function handleKeyDown(e: KeyboardEvent) {
       return
     }
   }
+}
+
+/** Zmienia aktywny obwód na następny/poprzedni (wg oznaczenia); za ostatnim – brak obwodu. */
+export function cycleCircuit(dir: 1 | -1) {
+  const s = st()
+  const list = [...s.project.circuits].sort((a, b) => a.label.localeCompare(b.label, 'pl', { numeric: true }))
+  if (!list.length) return
+  const ids: (string | null)[] = [null, ...list.map((c) => c.id)]
+  const i = ids.indexOf(s.activeCircuitId && list.some((c) => c.id === s.activeCircuitId) ? s.activeCircuitId : null)
+  const next = ids[(i + dir + ids.length) % ids.length]!
+  s.setActiveCircuit(next)
+  const c = list.find((x) => x.id === next)
+  s.setStatus(c ? `Aktywny obwód: ${c.label} ${c.name}` : 'Bez aktywnego obwodu')
 }

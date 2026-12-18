@@ -1,10 +1,13 @@
 import { getEditorStore, useEditor } from '../store/editor'
 import { updateElement } from '../commands/elements'
 import { ensureCircuit } from '../commands/project'
-import type { LegendElement, LineElement, LineKind, TextElement } from '../model/types'
+import type { LegendElement, LineElement, LineKind, RouteMethod, TextElement } from '../model/types'
+import { ROUTE_METHODS } from '../model/circuits'
 import { NumField, Row, TextField } from './fields'
 import { polylineLength } from '../geometry/measure'
 import { formatLength, pageScale } from './units'
+import { CableList } from './CircuitsPanel'
+import { routeSelectionAlongWalls, wallsPending } from '../tools/wallRouting'
 
 const st = () => getEditorStore().getState()
 const KINDS: { id: LineKind; label: string }[] = [
@@ -45,10 +48,22 @@ export function LinePropsSection({ el }: { el: LineElement }) {
             })} />
           </Row>
           <Row label="Przewód">
-            <TextField value={el.cableType} list="dl-cables" placeholder="np. YDYp 3×2,5" testId="prop-line-cable" onCommit={(v) => up('Typ przewodu', { cableType: v || undefined })} />
+            <TextField value={el.cableType} list="dl-cables" placeholder={circuit?.cableType ? `${circuit.cableType} (z obwodu)` : 'np. YDYp 3×2,5'} testId="prop-line-cable" onCommit={(v) => up('Typ przewodu', { cableType: v || undefined })} />
           </Row>
           <Row label="Wys. trasy" hint="Wysokość prowadzenia tej trasy; puste = ustawienie projektu. Piony do punktów na końcach liczone są z różnicy wysokości.">
             <NumField value={el.routeHeightCm} step={10} min={0} suffix="cm" placeholder={`${projectRouteHeight} (projekt)`} testId="prop-line-height" onCommit={(v) => up('Wysokość trasy', { routeHeightCm: v })} />
+          </Row>
+          <div className="pad-x">
+            <button onClick={() => {
+              const r = routeSelectionAlongWalls(st().selection)
+              st().setStatus(r.done ? `Poprowadzono po ścianach: ${r.done}` : wallsPending(el.page) ? 'Ściany strony są jeszcze wykrywane – spróbuj za chwilę.' : 'Nie znaleziono drogi po ścianach między końcami trasy.')
+            }} title="Prowadzi trasę od jej początku do końca po licach ścian (strefa instalacyjna wzdłuż ścian)" data-testid="prop-line-wallroute">Poprowadź po ścianach</button>
+          </div>
+          <Row label="Ułożenie" hint="Sposób ułożenia tej trasy: z niego liczone są bruzdy, peszel i korytka">
+            <select value={el.method ?? ''} data-testid="prop-line-method" onChange={(e) => up('Ułożenie trasy', { method: (e.target.value || undefined) as RouteMethod | undefined })}>
+              <option value="">{`${ROUTE_METHODS.find((m) => m.id === (project.settings.routeMethod ?? 'plaster'))!.label} (projekt)`}</option>
+              {ROUTE_METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            </select>
           </Row>
           <Row label="Zapas" hint="Dodatkowy zapas tej trasy, ponad zapas na końcach z ustawień projektu">
             <NumField value={el.reserveMm !== undefined ? el.reserveMm / 1000 : undefined} step={0.5} min={0} suffix="m" testId="prop-line-reserve" onCommit={(v) => up('Zapas przewodu', { reserveMm: v === undefined ? undefined : v * 1000 })} />
@@ -74,7 +89,7 @@ export function LinePropsSection({ el }: { el: LineElement }) {
         </select>
       </Row>
       <datalist id="dl-circuits-l">{project.circuits.map((c) => <option key={c.id} value={c.label} />)}</datalist>
-      <datalist id="dl-cables">{['YDYp 3×1,5', 'YDYp 3×2,5', 'YDYp 5×2,5', 'YDYp 5×4', 'YDYp 5×6', 'YDY 3×2,5', 'UTP kat. 6', 'RG6', 'YTDY 4×0,5'].map((c) => <option key={c} value={c} />)}</datalist>
+      <CableList />
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { addElements, createSymbol, normAngle } from '../commands/elements'
 import { getSymbol } from '../symbols/library'
-import { getEditorStore } from '../store/editor'
+import { activeCircuit, getEditorStore } from '../store/editor'
 import { transient } from '../store/transient'
 import { registerTool, type Tool, type ToolEvent } from './registry'
 import { snap } from './snapping'
@@ -13,6 +13,9 @@ export function placeSymbolAt(symbolId: string, x: number, y: number, rotation =
   if (!s.currentPage) return null
   const el = createSymbol(symbolId, s.currentPage, { x, y }, rotation)
   el.scale = s.project.settings.symbolScale
+  // punkt trafia do aktywnego obwodu (rozdzielnica nie należy do jednego obwodu)
+  const circuit = activeCircuit(s)
+  if (circuit && getSymbol(symbolId)?.countAs !== 'board') el.props.circuitId = circuit.id
   const name = getSymbol(symbolId)?.name ?? symbolId
   s.exec(`Wstaw: ${name}`, (d) => addElements(d, [el]))
   return el.id

@@ -35,7 +35,8 @@ export function snap(p: Point, zoom: number, pageKey: string, alt: boolean, excl
     const cands = snapCandidates(pageKey, exclude)
     const hit = snapToPoints(p, cands.map((c) => c.p), (SNAP_PX * slop()) / zoom)
     if (hit) {
-      const c = cands.find((x) => x.p === hit)!
+      // port symbolu ma pierwszeństwo przed końcem trasy w tym samym miejscu (mostek od punktu, do którego już dochodzi trasa)
+      const c = cands.find((x) => x.kind === 'port' && Math.abs(x.p.x - hit.x) < 1e-6 && Math.abs(x.p.y - hit.y) < 1e-6) ?? cands.find((x) => x.p === hit)!
       return { p: { ...hit }, symbolId: c.kind === 'port' ? c.id : undefined, snapped: 'point' }
     }
   }
