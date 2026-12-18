@@ -2,6 +2,13 @@
 
 Format wg Keep a Changelog, wersjonowanie SemVer.
 
+## [Unreleased] – Wykrywanie ścian 18.12
+### Changed
+- Przyklejanie do ścian: ściana rozpoznawana jako pas między dwoma równoległymi licami (D-33) – meble, wymiary, osie, napisy i grzejniki nie przyciągają już punktów. Symbol obraca się do pomieszczenia także wtedy, gdy kursor jest w murze. Pewne ściany przyciągają z dalszej odległości (30 px zamiast 18 px), a „Przyklej zaznaczone do ścian” poprawia też obrót punktów stojących już na licu.
+- Ściany wykrywane od razu po otwarciu strony (wcześniej dopiero po wybraniu symbolu).
+### Added
+- Podgląd wykrytych ścian podczas wstawiania symbolu ściennego: zielone lica z kreską w stronę pomieszczenia, blade przerywane – ściany niepewne (przyciągają tylko z bliska). Komunikat, gdy punkt nie ma ściany w pobliżu albo wykrywanie jeszcze trwa.
+
 ## [Unreleased] – Obwody i liczenie przewodu 18.12
 ### Added
 - Zakładka „Obwody”: nowy obwód z rodzaju (podpowiedź przewodu i zabezpieczenia), aktywny obwód (też nad planem obok Ulubionych) – wstawiane punkty i rysowane trasy trafiają do niego. Trasa od punktu do punktu (mostek) lub do rozdzielnicy (zasilanie) przypisuje obwód swoim końcom. Przy każdym obwodzie: punkty, metry przewodu (rzut + piony + zapasy) i ile zamówić z naddatkiem, rozdzielnica, spadek napięcia (gdy podano moc) i ostrzeżenia: punkt bez trasy, obwód nie dochodzi do rozdzielnicy, za duże zabezpieczenie do przekroju, przekroczony spadek napięcia (D-31).

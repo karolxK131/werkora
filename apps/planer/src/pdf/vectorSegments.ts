@@ -1,5 +1,6 @@
 import { apply, multiply, type Matrix, type Point } from '../geometry/matrix'
 import type { Segment } from '../geometry/walls'
+import type { FaceCandidate } from '../walls/pairs'
 
 /** Kody operatorów pdf.js (OPS) potrzebne do odczytu linii. */
 export interface OpCodes {
@@ -19,6 +20,19 @@ export interface OpCodes {
 export interface StyledSegment extends Segment {
   width: number
   dashed: boolean
+  /** krawędź wypełnienia: jednostkowa normalna w stronę wnętrza wypełnienia */
+  inward?: Point
+}
+
+/** Czy punkt leży wewnątrz wielokąta (parzystość przecięć). */
+function insidePoly(p: Point, poly: readonly Point[]): boolean {
+  let inside = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!
+    const b = poly[j]!
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside
+  }
+  return inside
 }
 
 /** Kody rysowania ścieżki pdf.js (DrawOPS). */
@@ -45,11 +59,33 @@ export function extractSegments(fnArray: ArrayLike<number>, argsArray: ArrayLike
   const fills = new Set(ops.fill ?? [])
   let width = 0
   let dashed = false
+  // bieżąca ścieżka podrzędna (w przestrzeni strony) i odcinki z niej – dla wypełnień liczona strona wnętrza
+  let poly: Point[] = []
+  let polyOut: StyledSegment[] = []
+  const endSubpath = () => {
+    if (width === 0 && polyOut.length && poly.length > 2)
+      for (const sgm of polyOut) {
+        const dx = sgm.b.x - sgm.a.x
+        const dy = sgm.b.y - sgm.a.y
+        const len = Math.hypot(dx, dy)
+        const n = { x: -dy / len, y: dx / len }
+        const eps = Math.min(0.5, len * 0.05)
+        const mid = { x: (sgm.a.x + sgm.b.x) / 2 + n.x * eps, y: (sgm.a.y + sgm.b.y) / 2 + n.y * eps }
+        sgm.inward = insidePoly(mid, poly) ? n : { x: -n.x, y: -n.y }
+      }
+    poly = []
+    polyOut = []
+  }
   const push = (a: Point, b: Point) => {
     const pa = apply(g.ctm, a)
     const pb = apply(g.ctm, b)
-    if (Math.hypot(pb.x - pa.x, pb.y - pa.y) >= minLen) out.push({ a: pa, b: pb, width, dashed })
+    if (Math.hypot(pb.x - pa.x, pb.y - pa.y) >= minLen) {
+      const sgm: StyledSegment = { a: pa, b: pb, width, dashed }
+      out.push(sgm)
+      polyOut.push(sgm)
+    }
   }
+  const vertex = (p: Point) => poly.push(apply(g.ctm, p))
   for (let i = 0; i < fnArray.length && out.length < MAX_SEGMENTS; i++) {
     const fn = fnArray[i]
     const args = argsArray[i] as unknown[] | null
@@ -76,23 +112,29 @@ export function extractSegments(fnArray: ArrayLike<number>, argsArray: ArrayLike
       for (let j = 0; j < data.length; ) {
         const op = data[j++]
         if (op === MOVE) {
+          endSubpath()
           cur = { x: data[j++]!, y: data[j++]! }
           start = cur
+          vertex(cur)
         } else if (op === LINE) {
           const p = { x: data[j++]!, y: data[j++]! }
           if (cur) push(cur, p)
           cur = p
+          vertex(p)
         } else if (op === CURVE) {
           j += 4
           cur = { x: data[j++]!, y: data[j++]! }
+          vertex(cur)
         } else if (op === QUAD) {
           j += 2
           cur = { x: data[j++]!, y: data[j++]! }
+          vertex(cur)
         } else if (op === CLOSE) {
           if (cur && start && (cur.x !== start.x || cur.y !== start.y)) push(cur, start)
           cur = start
         } else break
       }
+      endSubpath()
     }
   }
   return out
@@ -102,11 +144,11 @@ export function extractSegments(fnArray: ArrayLike<number>, argsArray: ArrayLike
 export const MIN_WALL_STROKE_PT = 0.85
 
 /**
- * Wybiera z linii PDF te, które są ścianami: kreski ciągłe wyraźnie grubsze od najczęstszej
- * (wymiary, osie, opisy, meble rysowane są cienko) oraz krawędzie wypełnień.
- * Zwraca [] gdy rysunek nie ma osobnej grubej kreski dla ścian.
+ * Kandydaci na lica ścian z linii PDF: kreski ciągłe wyraźnie grubsze od najczęstszej (wymiary, osie, opisy,
+ * meble rysowane są cienko) – z grubością, oraz krawędzie wypełnień – ze stroną wnętrza.
+ * Zwraca [] gdy rysunek nie ma osobnej grubej kreski ani wypełnień.
  */
-export function pickWallSegments(segs: StyledSegment[]): Segment[] {
+export function wallCandidates(segs: StyledSegment[]): FaceCandidate[] {
   const byWidth = new Map<number, number>()
   for (const s of segs) {
     if (s.width <= 0 || s.dashed) continue
@@ -120,8 +162,16 @@ export function pickWallSegments(segs: StyledSegment[]): Segment[] {
     dominant = w
   }
   const min = Math.max(MIN_WALL_STROKE_PT, dominant * 1.8)
-  const thick = segs.filter((s) => !s.dashed && s.width >= min)
-  if (!thick.length) return []
-  const fills = segs.filter((s) => s.width === 0)
-  return [...thick, ...fills].map(({ a, b }) => ({ a, b }))
+  const out: FaceCandidate[] = []
+  for (const s of segs) {
+    if (s.width === 0) out.push({ a: s.a, b: s.b, inward: s.inward })
+    else if (!s.dashed && s.width >= min) out.push({ a: s.a, b: s.b, width: s.width })
+  }
+  return out
+}
+
+/** Lica ścian (bez grubości i stron) – zgodność wstecz i testy. */
+export function pickWallSegments(segs: StyledSegment[]): Segment[] {
+  const c = wallCandidates(segs)
+  return c.some((s) => s.width) ? c.map(({ a, b }) => ({ a, b })) : []
 }

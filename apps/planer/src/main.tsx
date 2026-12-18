@@ -1,4 +1,4 @@
-import { wallCount } from './tools/walls'
+import { pdfWallIndex, wallCount } from './tools/walls'
 import { symbolPortPoint } from './commands/elements'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -25,6 +25,7 @@ setEditorStore(store)
 }
 
 ;(window as unknown as { __planerWalls: typeof wallCount }).__planerWalls = wallCount
+;(window as unknown as { __planerWallSegs: (k: string) => unknown }).__planerWallSegs = (k) => pdfWallIndex(k as never)?.segments ?? null
 ;(window as unknown as { __planerPort: (id: string) => { x: number; y: number } | null }).__planerPort = (id) => {
   const el = store.getState().project.elements[id]
   return el?.type === 'symbol' ? symbolPortPoint(el) : null
