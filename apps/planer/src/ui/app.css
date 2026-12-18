@@ -333,3 +333,5 @@ html, body { overscroll-behavior: none; touch-action: manipulation; }
 .board-settings label { display: flex; flex-direction: column; gap: 2px; }
 .board-view { overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: #1c1917; max-height: 60vh; }
 .board-svg { display: block; }
+.wall-route-toggle { flex: none; margin-left: auto; white-space: nowrap; }
+.wall-route-toggle + .active-circuit { margin-left: 0; }

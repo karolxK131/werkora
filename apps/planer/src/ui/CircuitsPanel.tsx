@@ -6,6 +6,7 @@ import { buildReport, type CircuitRow } from '../reports/summary'
 import type { Circuit, CircuitKind, Phase, ProjectSettings } from '../model/types'
 import { autoRcdGroups, boardSettings, buildBoardDiagram, type BoardDiagram } from '../reports/boardDiagram'
 import { NumField, Row, TextField } from './fields'
+import { useTransient } from '../store/transient'
 
 const st = () => getEditorStore().getState()
 const nf = (n: number | null) => (n === null ? '—' : n.toLocaleString('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }))
@@ -142,12 +143,19 @@ function CircuitItem({ c, row, active, open, waste, onToggle }: { c: Circuit; ro
   )
 }
 
-/** Wybór aktywnego obwodu nad planem (obok ulubionych). */
+/** Przełącznik „Trasy po ścianach” i wybór aktywnego obwodu nad planem (obok ulubionych). */
 export function ActiveCircuitPicker() {
   const circuits = useEditor((s) => s.project.circuits)
   const active = useEditor((s) => activeCircuit(s))
-  if (!circuits.length) return null
+  const wallRoute = useTransient((s) => s.snap.wallRoute)
+  const toggle = (
+    <button className="toggle wall-route-toggle" aria-pressed={wallRoute} onClick={() => useTransient.getState().set({ snap: { ...useTransient.getState().snap, wallRoute: !wallRoute } })}
+      title="Trasa narysowana dwoma kliknięciami (od punktu do punktu) sama prowadzi się po ścianach, w strefie instalacyjnej. Kliknięcie punktów pośrednich = własna droga." data-testid="snap-wall-route">Trasy po ścianach</button>
+  )
+  if (!circuits.length) return toggle
   return (
+    <>
+    {toggle}
     <label className="active-circuit" title="Aktywny obwód: wstawiane punkty i rysowane trasy trafią do niego">
       <span className="fav-caption">Obwód</span>
       {active ? <span className="circuit-swatch" style={{ background: active.color }} /> : null}
@@ -156,6 +164,7 @@ export function ActiveCircuitPicker() {
         {[...circuits].sort((a, b) => a.label.localeCompare(b.label, 'pl', { numeric: true })).map((c) => <option key={c.id} value={c.id}>{c.label} {c.name}</option>)}
       </select>
     </label>
+    </>
   )
 }
 

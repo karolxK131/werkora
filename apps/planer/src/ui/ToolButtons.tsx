@@ -40,7 +40,6 @@ export function ToolButtons() {
         </select>
         <button className="toggle" aria-pressed={snap.points} onClick={() => setSnap({ points: !snap.points })} title="Przyciąganie do punktów elementów" data-testid="snap-points">Punkty</button>
         <button className="toggle" aria-pressed={snap.walls} onClick={() => setSnap({ walls: !snap.walls })} title="Symbole ścienne (gniazda, łączniki, kinkiety…) przyklejają się do ścian i obracają zgodnie z nimi – ściany z rysunku PDF, obrysów pomieszczeń i linii pomocniczych. Alt wyłącza chwilowo." data-testid="snap-walls">Ściany</button>
-        <button className="toggle" aria-pressed={snap.wallRoute} onClick={() => setSnap({ wallRoute: !snap.wallRoute })} title="Trasa narysowana dwoma kliknięciami (od punktu do punktu) sama prowadzi się po ścianach, w strefie instalacyjnej. Kliknięcie punktów pośrednich = własna droga." data-testid="snap-wall-route">Trasy</button>
       </div>
     </>
   )
