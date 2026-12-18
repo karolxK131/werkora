@@ -133,14 +133,34 @@ describe('bruzdy, peszel i korytka', () => {
     expect(mats(p)['Wykucie bruzdy']).toBe(3)
     expect(mats(p)['Rura karbowana (peszel) Ø20']).toBeUndefined()
     const conduit = produce(p, (d) => { d.settings.routeMethod = 'conduit'; d.settings.routeHeightCm = 250 })
-    // 3 m poziomo + piony 2,2 m na 6 końcach tras (RG i gniazda na 30 cm, trasa na 250 cm) = 3 + 13,2 = 16,2 m
-    expect(mats(conduit)['Wykucie bruzdy']).toBe(17)
+    // bruzda: 3 m poziomo + jedno zejście 2,2 m na punkt (RG, G1, G2, G3) = 3 + 8,8 = 11,8 m – zejście do G1 wspólne dla dwóch tras
+    expect(mats(conduit)['Wykucie bruzdy']).toBe(12)
+    // peszel – osobny dla każdego przewodu: 3 m + 6 zejść × 2,2 m = 16,2 m + 5%
     expect(mats(conduit)['Rura karbowana (peszel) Ø20']).toBe(18)
     const surface = produce(p, (d) => {
       (d.elements.t2 as LineElement).method = 'surface'
     })
     expect(mats(surface)['Korytko instalacyjne']).toBe(2)  // 1 m + 5%, w górę
     expect(mats(surface)['Wykucie bruzdy']).toBe(2)
+  })
+})
+
+describe('wspólne bruzdy', () => {
+  it('dwie trasy w tej samej bruździe liczone raz, równoległa obok (dalej niż 5 cm) osobno', () => {
+    const { p, circuitId } = chain()
+    const extra = (id: string, y: number, x0: number, x1: number): LineElement => ({
+      id, type: 'line', kind: 'route', page: PK, layerId: 'L-trasy', points: [{ x: x0, y }, { x: x1, y }],
+      style: { color: '#000', width: 1, dash: 'solid' }, circuitId,
+    })
+    const bruzda = (q: typeof p) => buildReport(q).materials.find((m) => m.name === 'Wykucie bruzdy')!.qty
+    expect(bruzda(p)).toBe(3)
+    // druga trasa po tej samej prostej, częściowo pokrywająca się (x 50–350): dokłada tylko 0,5 m
+    const same = produce(p, (d) => addElements(d, [extra('x1', 0, 50, 350)]))
+    expect(bruzda(same)).toBe(4)  // 3,5 m → w górę 4
+    expect(buildReport(same).materials.find((m) => m.name === 'Wykucie bruzdy')!.note).toContain('3,5 m')
+    // 2 mm obok (0,2 pt) – ta sama bruzda; 50 cm obok (50 pt) – osobna
+    expect(bruzda(produce(p, (d) => addElements(d, [extra('x2', 0.2, 0, 300)])))).toBe(3)
+    expect(bruzda(produce(p, (d) => addElements(d, [extra('x3', 50, 0, 300)])))).toBe(6)
   })
 })
 

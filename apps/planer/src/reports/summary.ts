@@ -4,6 +4,7 @@ import type { CountAs } from '../symbols/types'
 import { polygonArea } from '../geometry/measure'
 import { DEFAULT_SETTINGS } from '../model/factory'
 import type { Circuit, Element, RouteMethod, LineElement, Project, SymbolElement } from '../model/types'
+import { chaseLength } from './chases'
 import { boardColumns, boardEnclosure, boardModules, boardSettings } from './boardDiagram'
 import { ampacity, conduitSize, isThreePhase, kindPreset, parseCable, parseProtection, voltageDropPct } from '../model/circuits'
 
@@ -232,11 +233,9 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
   // rury, korytka i bruzdy z tras (każda trasa osobno – wspólne odcinki kilku przewodów liczone wielokrotnie)
   const conduits = new Map<number, number>()
   let trayM = 0
-  let chaseM = 0
   for (const r of routeRows) {
     if (r.conduitM) conduits.set(r.conduitMm, (conduits.get(r.conduitMm) ?? 0) + r.conduitM)
     trayM += r.trayM ?? 0
-    chaseM += r.chaseM ?? 0
   }
   for (const [d, m] of [...conduits].sort((a, b) => a[0] - b[0]))
     materials.push({ group: 'rurki', name: `Rura karbowana (peszel) Ø${d}`, unit: 'm', qty: Math.ceil(m * (1 + waste / 100) - 1e-9), note: `${String(round2(m)).replace('.', ',')} m z tras + ${waste}% naddatku` })
@@ -273,7 +272,9 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
     if (name) materials.push({ group: 'robocizna', name, unit: 'szt.', qty: c.points, note: '' })
   }
   const powered = circuits.filter((c) => c.kind !== 'lowvoltage' && (c.points > 0 || c.routeLengthM !== 0)).length
-  if (chaseM > 0) materials.push({ group: 'robocizna', name: 'Wykucie bruzdy', unit: 'm', qty: Math.ceil(chaseM - 1e-9), note: 'piony do puszek i trasy w ścianach; wspólne bruzdy kilku przewodów liczone osobno' })
+  // bruzdy: wspólne odcinki kilku tras (jedna bruzda, kilka przewodów) i wspólne zejścia do punktu liczone raz
+  const chase = chaseLength(project, routes)
+  if (chase.m > 0) materials.push({ group: 'robocizna', name: 'Wykucie bruzdy', unit: 'm', qty: Math.ceil(chase.m - 1e-9), note: `${String(chase.m).replace('.', ',')} m: piony do puszek i trasy w ścianach, wspólne bruzdy liczone raz${chase.partial ? '; bez tras na stronach bez skali' : ''}` })
   if (trayM > 0) materials.push({ group: 'robocizna', name: 'Montaż korytka instalacyjnego', unit: 'm', qty: Math.ceil(trayM - 1e-9), note: '' })
   if (powered) materials.push({ group: 'robocizna', name: 'Podłączenie obwodu w rozdzielnicy', unit: 'szt.', qty: powered, note: '' })
 
