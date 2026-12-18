@@ -100,3 +100,19 @@ export function nextCircuitLabel(labels: string[]): string {
   const used = new Set(labels.map((l) => l.toLocaleLowerCase('pl')))
   for (let n = 1; ; n++) if (!used.has(`o${n}`)) return `O${n}`
 }
+
+export const ROUTE_METHODS: { id: import('./types').RouteMethod; label: string }[] = [
+  { id: 'plaster', label: 'Pod tynkiem (bruzda)' },
+  { id: 'conduit', label: 'W peszlu pod tynkiem' },
+  { id: 'ceiling', label: 'W stropie / posadzce (peszel)' },
+  { id: 'surface', label: 'Natynkowo (korytko)' },
+]
+
+/** Średnica rury karbowanej dla przewodu (jeden przewód w rurze). */
+export function conduitSize(cable?: string): number {
+  const c = parseCable(cable)
+  if (!c) return 20
+  if (c.mm2 >= 4) return 32
+  if (c.cores >= 4) return 25
+  return 20
+}

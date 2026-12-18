@@ -34,7 +34,8 @@ export function userDefaultSettings(): Partial<ProjectSettings> {
     const v = raw ? (JSON.parse(raw) as Record<string, unknown>) : {}
     const out: Partial<ProjectSettings> = {}
     for (const k of Object.keys(DEFAULT_SETTINGS) as (keyof ProjectSettings)[])
-      if (typeof v[k] === 'number' && Number.isFinite(v[k])) out[k] = v[k] as number
+      if (typeof v[k] === 'number' && Number.isFinite(v[k])) (out as Record<string, unknown>)[k] = v[k]
+    if (typeof v.routeMethod === 'string' && ['plaster', 'conduit', 'ceiling', 'surface'].includes(v.routeMethod)) out.routeMethod = v.routeMethod as ProjectSettings['routeMethod']
     return out
   } catch {
     return {}

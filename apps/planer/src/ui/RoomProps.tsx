@@ -2,7 +2,8 @@ import { getEditorStore, useEditor } from '../store/editor'
 import { deleteElements, setScale } from '../commands/elements'
 import { renameRoom } from '../commands/rooms'
 import { polygonArea, polylineLength } from '../geometry/measure'
-import type { ProjectSettings, RoomElement } from '../model/types'
+import type { ProjectSettings, RoomElement, RouteMethod } from '../model/types'
+import { ROUTE_METHODS } from '../model/circuits'
 import { NumField, Row, TextField } from './fields'
 import { formatArea, formatLength, pageScale } from './units'
 import { roomColor } from './roomStyle'
@@ -48,7 +49,7 @@ export function RoomPropsSection({ el }: { el: RoomElement }) {
 export function ProjectSettingsSection() {
   const settings = useEditor((s) => s.project.settings)
   const up = (label: string, patch: Partial<ProjectSettings>) => st().exec(label, (d) => {
-    for (const [k, v] of Object.entries(patch) as [keyof ProjectSettings, number][]) if (d.settings[k] !== v) d.settings[k] = v
+    for (const [k, v] of Object.entries(patch) as [keyof ProjectSettings, unknown][]) if (d.settings[k] !== v) (d.settings as Record<string, unknown>)[k] = v
   })
   const applyScaleToAll = () => {
     const s = st()
@@ -68,6 +69,11 @@ export function ProjectSettingsSection() {
       </Row>
       <Row label="Zapas przy RG" hint="Zapas przewodu na końcu trasy przy rozdzielnicy (podłączenie aparatów); na pozostałych końcach – zapas na końcu">
         <NumField value={settings.boardReserveCm ?? settings.endReserveCm} step={10} min={0} suffix="cm" testId="set-board-reserve" onCommit={(v) => v !== undefined && up('Zapas przy rozdzielnicy', { boardReserveCm: v })} />
+      </Row>
+      <Row label="Ułożenie" hint="Domyślny sposób ułożenia tras – z niego liczone są bruzdy, peszel i korytka; trasa może mieć własny">
+        <select value={settings.routeMethod ?? 'plaster'} data-testid="set-route-method" onChange={(e) => up('Sposób ułożenia tras', { routeMethod: e.target.value as RouteMethod })}>
+          {ROUTE_METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+        </select>
       </Row>
       <Row label="Naddatek" hint="Naddatek przy zamawianiu przewodów w zestawieniu materiałów">
         <NumField value={settings.cableWastePercent} step={1} min={0} max={100} suffix="%" testId="set-waste" onCommit={(v) => v !== undefined && up('Naddatek przewodów', { cableWastePercent: v })} />

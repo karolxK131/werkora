@@ -125,3 +125,21 @@ describe('obwody – domyślne zapasy z Ustawień Werkora', () => {
     }
   })
 })
+
+describe('bruzdy, peszel i korytka', () => {
+  it('pod tynkiem: bruzda = poziom w ścianie + piony; w peszlu dodatkowo rura; natynkowo korytko bez bruzdy', () => {
+    const { p } = chain()
+    const mats = (q: typeof p) => Object.fromEntries(buildReport(q).materials.map((m) => [m.name, m.qty]))
+    expect(mats(p)['Wykucie bruzdy']).toBe(3)
+    expect(mats(p)['Rura karbowana (peszel) Ø20']).toBeUndefined()
+    const conduit = produce(p, (d) => { d.settings.routeMethod = 'conduit'; d.settings.routeHeightCm = 250 })
+    // 3 m poziomo + piony 2,2 m na 6 końcach tras (RG i gniazda na 30 cm, trasa na 250 cm) = 3 + 13,2 = 16,2 m
+    expect(mats(conduit)['Wykucie bruzdy']).toBe(17)
+    expect(mats(conduit)['Rura karbowana (peszel) Ø20']).toBe(18)
+    const surface = produce(p, (d) => {
+      (d.elements.t2 as LineElement).method = 'surface'
+    })
+    expect(mats(surface)['Korytko instalacyjne']).toBe(2)  // 1 m + 5%, w górę
+    expect(mats(surface)['Wykucie bruzdy']).toBe(2)
+  })
+})

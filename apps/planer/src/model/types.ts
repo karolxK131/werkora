@@ -87,6 +87,9 @@ export interface SymbolElement extends ElementBase {
 
 export type LineKind = 'auxiliary' | 'connection' | 'route'
 
+/** Sposób ułożenia trasy: pod tynkiem w bruździe, w peszlu w bruździe, w stropie/posadzce w peszlu, natynkowo w korytku. */
+export type RouteMethod = 'plaster' | 'conduit' | 'ceiling' | 'surface'
+
 export interface LineElement extends ElementBase {
   type: 'line'
   kind: LineKind
@@ -101,6 +104,8 @@ export interface LineElement extends ElementBase {
   reserveMm?: number
   /** wysokość prowadzenia trasy w cm (pusta = z ustawień projektu) */
   routeHeightCm?: number
+  /** sposób ułożenia (pusty = z ustawień projektu) */
+  method?: RouteMethod
 }
 
 export interface TextElement extends ElementBase {
@@ -178,6 +183,8 @@ export interface ProjectSettings {
   endReserveCm: number
   /** zapas przewodu przy rozdzielnicy (koniec trasy na rozdzielnicy), w cm; brak = jak na pozostałych końcach */
   boardReserveCm?: number
+  /** domyślny sposób ułożenia tras */
+  routeMethod?: RouteMethod
   /** naddatek na odpad przy zamawianiu przewodów, w % */
   cableWastePercent: number
   /** skala nowych symboli (1 = rozmiar z biblioteki) */

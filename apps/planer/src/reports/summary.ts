@@ -3,8 +3,8 @@ import { polylineLength, realLengthMm, scaleOf, type ScaleAccuracy } from '../ge
 import type { CountAs } from '../symbols/types'
 import { polygonArea } from '../geometry/measure'
 import { DEFAULT_SETTINGS } from '../model/factory'
-import type { Circuit, Element, LineElement, Project, SymbolElement } from '../model/types'
-import { ampacity, isThreePhase, kindPreset, parseCable, parseProtection, voltageDropPct } from '../model/circuits'
+import type { Circuit, Element, RouteMethod, LineElement, Project, SymbolElement } from '../model/types'
+import { ampacity, conduitSize, isThreePhase, kindPreset, parseCable, parseProtection, voltageDropPct } from '../model/circuits'
 
 export const CATEGORY_LABELS: Record<CountAs, string> = {
   outlet: 'Gniazda',
@@ -51,9 +51,16 @@ export interface RouteRow {
   /** zapas: na podłączonych końcach + ręczny zapas trasy */
   reserveM: number
   totalM: number | null; accuracy: ScaleAccuracy; lengthPt: number
+  method: RouteMethod
+  /** bruzda w ścianie (piony, a pod tynkiem także poziom w ścianie), m */
+  chaseM: number | null
+  /** rura karbowana (peszel), m; średnica w mm */
+  conduitM: number | null; conduitMm: number
+  /** korytko natynkowe, m */
+  trayM: number | null
 }
 export interface CableRow { cable: string; totalM: number | null; verticalM: number; accuracy: ScaleAccuracy; routes: number }
-export interface MaterialRow { group: 'przewody' | 'puszki' | 'osprzęt' | 'aparatura' | 'robocizna'; name: string; unit: 'm' | 'szt.'; qty: number | null; note: string }
+export interface MaterialRow { group: 'przewody' | 'puszki' | 'rurki' | 'osprzęt' | 'aparatura' | 'robocizna'; name: string; unit: 'm' | 'szt.'; qty: number | null; note: string }
 
 export interface Report {
   scopeLabel: string
@@ -156,13 +163,22 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
       return el?.type === 'symbol' ? (el.number ?? getSymbol(el.symbolId)?.name ?? '') : ''
     }
     const reserveM = round2((r.reserveMm ?? 0) / 1000 + reserveCm / 100)
+    const cable = r.cableType || circuitById(r.circuitId)?.cableType || ''
+    const method: RouteMethod = r.method ?? settings.routeMethod ?? 'plaster'
+    const horiz = mm === null ? null : mm / 1000
+    // poziom w ścianie dla tras pod tynkiem na wysokości > 0 (trasa w posadzce idzie w wylewce, bez bruzdy)
+    const wallHoriz = horiz === null ? null : routeH > 0 ? horiz : 0
+    const along = horiz === null ? null : round2(horiz + verticalM)
+    const chaseM = method === 'surface' ? 0 : method === 'ceiling' ? verticalM : wallHoriz === null ? null : round2(wallHoriz + verticalM)
+    const conduitM = method === 'conduit' || method === 'ceiling' ? along : 0
+    const trayM = method === 'surface' ? along : 0
     return {
       id: r.id,
       page: r.page,
       circuit: circuitOf(r.circuitId)?.label ?? '',
       circuitId: r.circuitId ?? '',
       // trasa bez własnego typu przewodu liczy się jako przewód swojego obwodu
-      cable: r.cableType || circuitById(r.circuitId)?.cableType || '',
+      cable,
       from: label(r.fromElementId),
       to: label(r.toElementId),
       lengthM: mm === null ? null : round2(mm / 1000),
@@ -171,6 +187,7 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
       totalM: mm === null ? null : round2(mm / 1000 + verticalM + reserveM),
       accuracy: sc.accuracy,
       lengthPt,
+      method, chaseM, conduitM, conduitMm: conduitSize(cable), trayM,
     }
   })
   if (routeRows.some((r) => r.accuracy === 'none')) warnings.push('Część tras leży na stronach bez skali – ich długość nie jest liczona. Skalibruj te strony.')
@@ -211,6 +228,18 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
     const name = c.cable === NO_CABLE ? 'Przewód – typ nieokreślony (przypisz typ w trasach)' : c.cable
     materials.push({ group: 'przewody', name, unit: 'm', qty, note })
   }
+  // rury, korytka i bruzdy z tras (każda trasa osobno – wspólne odcinki kilku przewodów liczone wielokrotnie)
+  const conduits = new Map<number, number>()
+  let trayM = 0
+  let chaseM = 0
+  for (const r of routeRows) {
+    if (r.conduitM) conduits.set(r.conduitMm, (conduits.get(r.conduitMm) ?? 0) + r.conduitM)
+    trayM += r.trayM ?? 0
+    chaseM += r.chaseM ?? 0
+  }
+  for (const [d, m] of [...conduits].sort((a, b) => a[0] - b[0]))
+    materials.push({ group: 'rurki', name: `Rura karbowana (peszel) Ø${d}`, unit: 'm', qty: Math.ceil(m * (1 + waste / 100) - 1e-9), note: `${String(round2(m)).replace('.', ',')} m z tras + ${waste}% naddatku` })
+  if (trayM > 0) materials.push({ group: 'rurki', name: 'Korytko instalacyjne', unit: 'm', qty: Math.ceil(trayM * (1 + waste / 100) - 1e-9), note: `${String(round2(trayM)).replace('.', ',')} m z tras + ${waste}% naddatku` })
   const boxes = symbols.reduce((n, s) => {
     const def = getSymbol(s.symbolId)
     return def && def.wall && BOX_CATEGORIES.includes(def.countAs) ? n + (s.props.modules ?? 1) : n
@@ -231,6 +260,8 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
     if (name) materials.push({ group: 'robocizna', name, unit: 'szt.', qty: c.points, note: '' })
   }
   const powered = circuits.filter((c) => c.kind !== 'lowvoltage' && (c.points > 0 || c.routeLengthM !== 0)).length
+  if (chaseM > 0) materials.push({ group: 'robocizna', name: 'Wykucie bruzdy', unit: 'm', qty: Math.ceil(chaseM - 1e-9), note: 'piony do puszek i trasy w ścianach; wspólne bruzdy kilku przewodów liczone osobno' })
+  if (trayM > 0) materials.push({ group: 'robocizna', name: 'Montaż korytka instalacyjnego', unit: 'm', qty: Math.ceil(trayM - 1e-9), note: '' })
   if (powered) materials.push({ group: 'robocizna', name: 'Podłączenie obwodu w rozdzielnicy', unit: 'szt.', qty: powered, note: '' })
 
   const pageLabel = scope.page ? (() => {

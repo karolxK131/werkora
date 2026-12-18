@@ -1,3 +1,4 @@
+import { ROUTE_METHODS } from '../model/circuits'
 import type { Report } from './summary'
 import { CATEGORY_LABELS } from './summary'
 import type { CountAs } from '../symbols/types'
@@ -25,8 +26,8 @@ export function reportToCsv(r: Report, projectName: string): string {
   rows.push([], ['ZESTAWIENIE OBWODÓW'], ['Obwód', 'Nazwa', 'Rodzaj', 'Przewód', 'Zabezpieczenie', 'Punkty', 'Długość przewodu [m]', 'Dokładność', 'Przewody tras', 'Rozdzielnica', 'Najdalszy punkt [m]', 'Spadek napięcia [%]'])
   if (r.circuits.length === 0) rows.push(['(brak – żaden punkt nie ma przypisanego obwodu)'])
   for (const c of r.circuits) rows.push([c.label, c.name, c.kind, c.cable, c.protection, c.points, c.routeLengthM, ACC[c.accuracy], c.cables.join(', '), c.board, c.farthestM, c.dropPct])
-  rows.push([], ['TRASY'], ['Obwód', 'Przewód', 'Od', 'Do', 'Długość w rzucie [m]', 'Piony [m]', 'Zapas [m]', 'Razem [m]', 'Dokładność'])
-  for (const t of r.routes) rows.push([t.circuit, t.cable, t.from, t.to, t.lengthM, t.verticalM, t.reserveM, t.totalM, ACC[t.accuracy]])
+  rows.push([], ['TRASY'], ['Obwód', 'Przewód', 'Od', 'Do', 'Długość w rzucie [m]', 'Piony [m]', 'Zapas [m]', 'Razem [m]', 'Dokładność', 'Ułożenie', 'Bruzda [m]', 'Peszel [m]', 'Korytko [m]'])
+  for (const t of r.routes) rows.push([t.circuit, t.cable, t.from, t.to, t.lengthM, t.verticalM, t.reserveM, t.totalM, ACC[t.accuracy], ROUTE_METHODS.find((m) => m.id === t.method)?.label ?? '', t.chaseM, t.conduitM, t.trayM])
   rows.push([], ['PRZEWODY'], ['Przewód', 'Liczba tras', 'W tym piony [m]', 'Długość razem [m]', 'Dokładność'])
   for (const c of r.cables) rows.push([c.cable, c.routes, c.verticalM, c.totalM, ACC[c.accuracy]])
   rows.push([], ['ZESTAWIENIE MATERIAŁÓW'], ['Grupa', 'Materiał', 'Ilość', 'J.m.', 'Uwagi'])
