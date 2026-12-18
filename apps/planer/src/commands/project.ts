@@ -1,7 +1,7 @@
 import type { Draft } from 'immer'
 import { newId } from '../model/factory'
 import type { Circuit, CircuitKind, Id, Project } from '../model/types'
-import { kindPreset, nextCircuitLabel } from '../model/circuits'
+import { PHASES, isThreePhaseCircuit, kindPreset, nextCircuitLabel, phaseLoads } from '../model/circuits'
 import { getSymbol } from '../symbols/library'
 
 type D = Draft<Project>
@@ -39,6 +39,12 @@ export function addCircuit(d: D, kind: CircuitKind = 'sockets', label?: string):
     color: CIRCUIT_COLORS[d.circuits.length % CIRCUIT_COLORS.length]!,
     ...(p.cable ? { cableType: p.cable } : {}), ...(p.protection ? { protection: p.protection } : {}),
   })
+  // obwód 1-fazowy trafia na najmniej obciążoną fazę
+  const c = d.circuits[d.circuits.length - 1]!
+  if (kind !== 'lowvoltage' && !isThreePhaseCircuit(c)) {
+    const l = phaseLoads(d.circuits.filter((x) => x.id !== id))
+    c.phase = PHASES.reduce((best, x) => (l[x] < l[best] ? x : best), 'L1' as (typeof PHASES)[number])
+  }
   return id
 }
 

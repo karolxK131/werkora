@@ -164,9 +164,15 @@ export interface Circuit {
   kind?: CircuitKind
   /** przewód obwodu – trasy obwodu bez własnego typu przewodu liczą się jako ten przewód */
   cableType?: string
-  /** moc obwodu w W (do spadku napięcia; puste = bez sprawdzania) */
+  /** moc obwodu w W (do spadku napięcia i bilansu faz; puste = bez sprawdzania spadku, w bilansie moc zakładana) */
   powerW?: number
+  /** faza obwodu 1-fazowego (obwody 3-fazowe obciążają wszystkie fazy) */
+  phase?: Phase
+  /** grupa wyłącznika różnicowoprądowego, np. „RCD1” (pusta = bez różnicówki) */
+  rcd?: string
 }
+
+export type Phase = 'L1' | 'L2' | 'L3'
 
 export interface Room {
   id: Id

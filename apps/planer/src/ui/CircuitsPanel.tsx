@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import { activeCircuit, getEditorStore, useEditor } from '../store/editor'
 import { addCircuit, deleteCircuit, updateCircuit } from '../commands/project'
-import { CABLE_CATALOG, KIND_PRESETS, PROTECTIONS, kindPreset } from '../model/circuits'
+import { CABLE_CATALOG, KIND_PRESETS, PHASES, PROTECTIONS, balancePhases, isThreePhaseCircuit, kindPreset, phaseAsymmetryPct, phaseLoads } from '../model/circuits'
 import { buildReport, type CircuitRow } from '../reports/summary'
-import type { Circuit, CircuitKind } from '../model/types'
+import type { Circuit, CircuitKind, Phase } from '../model/types'
 import { NumField, Row, TextField } from './fields'
 
 const st = () => getEditorStore().getState()
@@ -49,6 +49,7 @@ export function CircuitsPanel() {
       ) : (
         <p className="pad-x muted small">Aktywny obwód: <b data-testid="circuit-active-label">{active ? `${active.label} ${active.name}` : 'brak'}</b>. Metry z rzutu, pionów i zapasów; do zamówienia + {waste}% naddatku.</p>
       )}
+      {circuits.length ? <PhaseSummary circuits={circuits} /> : null}
       <ul className="circuit-list">
         {circuits.map((c) => (
           <CircuitItem key={c.id} c={c} row={rows.get(c.id)} active={active?.id === c.id} open={open === c.id} waste={waste}
@@ -56,6 +57,7 @@ export function CircuitsPanel() {
         ))}
       </ul>
       <CableList />
+      <datalist id="dl-rcd">{[...new Set(['RCD1', 'RCD2', 'RCD3', ...project.circuits.map((c) => c.rcd).filter(Boolean)])].map((r) => <option key={r} value={r} />)}</datalist>
       <datalist id="dl-protections">{PROTECTIONS.map((p) => <option key={p} value={p} />)}</datalist>
     </div>
   )
@@ -76,7 +78,8 @@ function CircuitItem({ c, row, active, open, waste, onToggle }: { c: Circuit; ro
         <button className="icon" onClick={onToggle} aria-expanded={open} title="Edytuj obwód" data-testid={`circuit-edit-${c.label}`}>{open ? '▴' : '▾'}</button>
       </div>
       <div className="circuit-stats small" data-testid={`circuit-stats-${c.label}`}>
-        {c.cableType || 'przewód nieokreślony'}{c.protection ? ` · ${c.protection}` : ''} · {row?.points ?? 0} pkt
+        {c.kind !== 'lowvoltage' ? <span className="phase-tag" data-testid={`circuit-phase-${c.label}`}>{isThreePhaseCircuit(c) ? 'L1L2L3' : (c.phase ?? '—')}</span> : null}
+        {c.cableType || 'przewód nieokreślony'}{c.protection ? ` · ${c.protection}` : ''}{c.rcd ? ` · ${c.rcd}` : ''} · {row?.points ?? 0} pkt
         {row && row.routeLengthM !== 0 ? <> · <b>{nf(row.routeLengthM)} m</b>{toOrder ? ` (zamówić ${toOrder} m)` : ''}</> : ' · bez tras'}
         {row?.board ? ` · do ${row.board}` : ''}
         {row?.dropPct !== null && row?.dropPct !== undefined ? ` · ΔU ${String(row.dropPct).replace('.', ',')}%` : ''}
@@ -108,6 +111,19 @@ function CircuitItem({ c, row, active, open, waste, onToggle }: { c: Circuit; ro
           <Row label="Moc" hint={`Moc obwodu do sprawdzenia spadku napięcia do najdalszego punktu (limit ${preset.dropLimitPct || '—'}%)`}>
             <NumField value={c.powerW} step={100} min={0} suffix="W" testId="circuit-power" onCommit={(v) => up('Moc obwodu', { powerW: v || undefined })} />
           </Row>
+          {c.kind !== 'lowvoltage' && !isThreePhaseCircuit(c) ? (
+            <Row label="Faza" hint="Faza obwodu 1-fazowego; „Rozłóż na fazy” ustawia wszystkie obwody tak, żeby obciążenie faz było równe">
+              <select value={c.phase ?? ''} data-testid="circuit-phase" onChange={(e) => up('Faza obwodu', { phase: (e.target.value || undefined) as Phase | undefined })}>
+                <option value="">— brak —</option>
+                {PHASES.map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
+            </Row>
+          ) : null}
+          {c.kind !== 'lowvoltage' ? (
+            <Row label="Różnicówka" hint="Grupa wyłącznika różnicowoprądowego na schemacie rozdzielnicy, np. RCD1; puste = obwód bez różnicówki">
+              <TextField value={c.rcd} list="dl-rcd" testId="circuit-rcd" placeholder="np. RCD1" onCommit={(v) => up('Różnicówka obwodu', { rcd: v.trim().toUpperCase() })} />
+            </Row>
+          ) : null}
           <Row label="Kolor"><input type="color" value={c.color} onChange={(e) => up('Kolor obwodu', { color: e.target.value }, `ccolor:${c.id}`)} /></Row>
           {row?.farthestM !== null && row?.farthestM !== undefined ? <p className="pad-x muted small">Najdalszy punkt: {nf(row.farthestM)} m od rozdzielnicy (rzut i piony).</p> : null}
           <div className="pad row-inline">
@@ -136,5 +152,35 @@ export function ActiveCircuitPicker() {
         {[...circuits].sort((a, b) => a.label.localeCompare(b.label, 'pl', { numeric: true })).map((c) => <option key={c.id} value={c.id}>{c.label} {c.name}</option>)}
       </select>
     </label>
+  )
+}
+
+/** Obciążenie faz L1/L2/L3 z mocy obwodów i przycisk wyrównania. */
+function PhaseSummary({ circuits }: { circuits: Circuit[] }) {
+  const l = phaseLoads(circuits)
+  const max = Math.max(l.L1, l.L2, l.L3, 1)
+  const asym = phaseAsymmetryPct(l)
+  const balance = () => {
+    const plan = balancePhases(circuits)
+    st().exec('Rozłóż obwody na fazy', (d) => {
+      for (const c of d.circuits) if (plan[c.id]) c.phase = plan[c.id]
+    })
+  }
+  const kw = (w: number) => (w / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 1 })
+  return (
+    <div className="phase-summary" data-testid="phase-summary">
+      {PHASES.map((p) => (
+        <div key={p} className="phase-row">
+          <span className="phase-name">{p}</span>
+          <span className="phase-bar"><span style={{ width: `${(l[p] / max) * 100}%` }} /></span>
+          <span className="phase-kw" data-testid={`phase-${p}`}>{kw(l[p])} kW</span>
+        </div>
+      ))}
+      <div className="row-inline small">
+        <span className={asym > 20 ? 'warn' : 'muted'} data-testid="phase-asym">Asymetria {asym}%{l.unassigned ? ` · ${kw(l.unassigned)} kW bez fazy` : ''}</span>
+        <button style={{ marginLeft: 'auto' }} onClick={balance} title="Przypisz obwody 1-fazowe do faz tak, żeby obciążenie było jak najrówniejsze" data-testid="btn-balance-phases">Rozłóż na fazy</button>
+      </div>
+      {l.assumed ? <p className="muted small" style={{ margin: 0 }}>Część obwodów bez mocy – przyjęto moc zakładaną (oświetlenie 0,3 kW, gniazda 1,5 kW, urządzenie 2 kW, siła 6 kW). Wpisz moc w obwodzie, żeby bilans był dokładny.</p> : null}
+    </div>
   )
 }

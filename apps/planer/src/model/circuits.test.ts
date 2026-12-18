@@ -143,3 +143,24 @@ describe('bruzdy, peszel i korytka', () => {
     expect(mats(surface)['Wykucie bruzdy']).toBe(2)
   })
 })
+
+describe('fazy', () => {
+  it('nowe obwody 1-fazowe trafiają na najmniej obciążoną fazę, 3-fazowe na wszystkie', async () => {
+    const { phaseLoads, balancePhases, phaseAsymmetryPct } = await import('./circuits')
+    const p = produce(emptyProject(), (d) => {
+      const a = addCircuit(d, 'power3')
+      updateCircuit(d, a, { powerW: 9000 })
+      addCircuit(d, 'sockets')
+      addCircuit(d, 'sockets')
+      addCircuit(d, 'lighting')
+      addCircuit(d, 'lowvoltage')
+    })
+    expect(p.circuits.map((c) => c.phase ?? null)).toEqual([null, 'L1', 'L2', 'L3', null])
+    const l = phaseLoads(p.circuits)
+    expect(l).toMatchObject({ L1: 4500, L2: 4500, L3: 3300, unassigned: 0, assumed: true })
+    expect(phaseAsymmetryPct(l)).toBe(27)
+    // wyrównanie: 1500, 1500, 300 na trzy fazy po 3000 W z siły
+    const plan = balancePhases(p.circuits)
+    expect(Object.values(plan).sort()).toEqual(['L1', 'L2', 'L3'])
+  })
+})

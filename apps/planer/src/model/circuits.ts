@@ -116,3 +116,53 @@ export function conduitSize(cable?: string): number {
   if (c.cores >= 4) return 25
   return 20
 }
+
+/** Moc zakładana, gdy obwód nie ma wpisanej mocy (tylko do bilansu faz – orientacyjnie). */
+const ASSUMED_W: Record<CircuitKind, number> = { lighting: 300, sockets: 1500, power1: 2000, power3: 6000, lowvoltage: 0, other: 500 }
+
+type CircuitLike = { id: string; label: string; kind?: CircuitKind; powerW?: number; protection?: string; cableType?: string; phase?: 'L1' | 'L2' | 'L3' }
+
+export function circuitLoad(c: CircuitLike): { w: number; assumed: boolean } {
+  return c.powerW ? { w: c.powerW, assumed: false } : { w: ASSUMED_W[c.kind ?? 'other'], assumed: true }
+}
+
+export const PHASES = ['L1', 'L2', 'L3'] as const
+
+export const isThreePhaseCircuit = (c: CircuitLike) => c.kind !== 'lowvoltage' && isThreePhase(c.kind, c.protection, c.cableType)
+
+/** Obciążenie faz [W]: obwody 3-fazowe po 1/3 na każdą fazę, 1-fazowe na swoją fazę (bez fazy – nieprzypisane). */
+export function phaseLoads(circuits: CircuitLike[]) {
+  const out = { L1: 0, L2: 0, L3: 0, unassigned: 0, assumed: false }
+  for (const c of circuits) {
+    if (c.kind === 'lowvoltage') continue
+    const { w, assumed } = circuitLoad(c)
+    if (!w) continue
+    out.assumed ||= assumed
+    if (isThreePhaseCircuit(c)) for (const p of PHASES) out[p] += w / 3
+    else if (c.phase) out[c.phase] += w
+    else out.unassigned += w
+  }
+  return out
+}
+
+/** Asymetria obciążenia faz w % (największa − najmniejsza względem największej). */
+export function phaseAsymmetryPct(l: { L1: number; L2: number; L3: number }): number {
+  const v = [l.L1, l.L2, l.L3]
+  const max = Math.max(...v)
+  return max > 0 ? Math.round(((max - Math.min(...v)) / max) * 100) : 0
+}
+
+/** Rozkład obwodów 1-fazowych na fazy: od największej mocy do najlżej obciążonej fazy (zachłannie). */
+export function balancePhases(circuits: CircuitLike[]): Record<string, 'L1' | 'L2' | 'L3'> {
+  const load = { L1: 0, L2: 0, L3: 0 }
+  for (const c of circuits) if (isThreePhaseCircuit(c)) for (const p of PHASES) load[p] += circuitLoad(c).w / 3
+  const single = circuits.filter((c) => c.kind !== 'lowvoltage' && !isThreePhaseCircuit(c))
+    .sort((a, b) => circuitLoad(b).w - circuitLoad(a).w || a.label.localeCompare(b.label, 'pl', { numeric: true }))
+  const out: Record<string, 'L1' | 'L2' | 'L3'> = {}
+  for (const c of single) {
+    const p = PHASES.reduce((best, x) => (load[x] < load[best] ? x : best), 'L1' as 'L1' | 'L2' | 'L3')
+    out[c.id] = p
+    load[p] += circuitLoad(c).w
+  }
+  return out
+}

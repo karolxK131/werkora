@@ -321,3 +321,10 @@ html, body { overscroll-behavior: none; touch-action: manipulation; }
 .circuits > .row-inline select { flex: 1; min-width: 0; }
 .circuits > .row-inline button { white-space: nowrap; }
 .rtable td:last-child { white-space: nowrap; }
+.phase-summary { margin: 0 8px 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; display: flex; flex-direction: column; gap: 3px; }
+.phase-row { display: grid; grid-template-columns: 22px 1fr 54px; align-items: center; gap: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.phase-name { font-weight: 600; }
+.phase-bar { height: 8px; background: var(--bg-3); border-radius: 4px; overflow: hidden; }
+.phase-bar > span { display: block; height: 100%; background: var(--accent); }
+.phase-kw { text-align: right; }
+.phase-tag { display: inline-block; font-size: 10px; font-weight: 600; padding: 0 4px; margin-right: 4px; border: 1px solid var(--line-strong); border-radius: 3px; color: var(--heading); }
