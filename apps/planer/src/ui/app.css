@@ -304,3 +304,20 @@ html, body { overscroll-behavior: none; touch-action: manipulation; }
 /* PWA */
 .install-btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: none; }
 .banner.banner-bottom { top: auto; bottom: 14px; }
+
+/* obwody */
+.circuit-list { list-style: none; margin: 0; padding: 0 8px 12px; display: flex; flex-direction: column; gap: 6px; }
+.circuit-item { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.circuit-item.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.circuit-head { display: flex; align-items: center; gap: 4px; padding: 4px; }
+.circuit-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; justify-content: flex-start; text-align: left; border-color: transparent; background: transparent; }
+.circuit-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.circuit-swatch { flex: none; width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.25); }
+.circuit-stats { padding: 0 8px 6px; color: var(--muted); }
+.circuit-warn { margin: 0; padding: 0 8px 6px; }
+.circuit-form { border-top: 1px solid var(--line); padding-top: 4px; }
+.active-circuit { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding-left: 8px; }
+.active-circuit select { max-width: 180px; }
+.circuits > .row-inline select { flex: 1; min-width: 0; }
+.circuits > .row-inline button { white-space: nowrap; }
+.rtable td:last-child { white-space: nowrap; }

@@ -5,6 +5,7 @@ import type { LegendElement, LineElement, LineKind, TextElement } from '../model
 import { NumField, Row, TextField } from './fields'
 import { polylineLength } from '../geometry/measure'
 import { formatLength, pageScale } from './units'
+import { CableList } from './CircuitsPanel'
 
 const st = () => getEditorStore().getState()
 const KINDS: { id: LineKind; label: string }[] = [
@@ -45,7 +46,7 @@ export function LinePropsSection({ el }: { el: LineElement }) {
             })} />
           </Row>
           <Row label="Przewód">
-            <TextField value={el.cableType} list="dl-cables" placeholder="np. YDYp 3×2,5" testId="prop-line-cable" onCommit={(v) => up('Typ przewodu', { cableType: v || undefined })} />
+            <TextField value={el.cableType} list="dl-cables" placeholder={circuit?.cableType ? `${circuit.cableType} (z obwodu)` : 'np. YDYp 3×2,5'} testId="prop-line-cable" onCommit={(v) => up('Typ przewodu', { cableType: v || undefined })} />
           </Row>
           <Row label="Wys. trasy" hint="Wysokość prowadzenia tej trasy; puste = ustawienie projektu. Piony do punktów na końcach liczone są z różnicy wysokości.">
             <NumField value={el.routeHeightCm} step={10} min={0} suffix="cm" placeholder={`${projectRouteHeight} (projekt)`} testId="prop-line-height" onCommit={(v) => up('Wysokość trasy', { routeHeightCm: v })} />
@@ -74,7 +75,7 @@ export function LinePropsSection({ el }: { el: LineElement }) {
         </select>
       </Row>
       <datalist id="dl-circuits-l">{project.circuits.map((c) => <option key={c.id} value={c.label} />)}</datalist>
-      <datalist id="dl-cables">{['YDYp 3×1,5', 'YDYp 3×2,5', 'YDYp 5×2,5', 'YDYp 5×4', 'YDYp 5×6', 'YDY 3×2,5', 'UTP kat. 6', 'RG6', 'YTDY 4×0,5'].map((c) => <option key={c} value={c} />)}</datalist>
+      <CableList />
     </div>
   )
 }

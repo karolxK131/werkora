@@ -2,6 +2,14 @@
 
 Format wg Keep a Changelog, wersjonowanie SemVer.
 
+## [Unreleased] – Obwody i liczenie przewodu 18.12
+### Added
+- Zakładka „Obwody”: nowy obwód z rodzaju (podpowiedź przewodu i zabezpieczenia), aktywny obwód (też nad planem obok Ulubionych) – wstawiane punkty i rysowane trasy trafiają do niego. Trasa od punktu do punktu (mostek) lub do rozdzielnicy (zasilanie) przypisuje obwód swoim końcom. Przy każdym obwodzie: punkty, metry przewodu (rzut + piony + zapasy) i ile zamówić z naddatkiem, rozdzielnica, spadek napięcia (gdy podano moc) i ostrzeżenia: punkt bez trasy, obwód nie dochodzi do rozdzielnicy, za duże zabezpieczenie do przekroju, przekroczony spadek napięcia (D-31).
+- Zapas przy rozdzielnicy w ustawieniach projektu (domyślnie 100 cm). Katalog typowych przewodów (YDYp, YDY, N2XH, YKY, H07V-K, UTP, RG6, YTDY, LIYY).
+- Zestawienie i „Do Wycen”: wyłączniki nadprądowe wg zabezpieczeń obwodów, robocizna za punkty i podłączenie obwodów (można wyłączyć przy wysyłce); okno wysyłki od razu wybiera zlecenie, do którego plan już trafił.
+### Fixed
+- Trasa zaczęta od punktu, do którego dochodzi już inna trasa, łączy się z punktem (a nie tylko z końcem tamtej trasy).
+
 ## [Unreleased] – Zaległe poprawki 17.12
 ### Added
 - „Przyklej zaznaczone do ścian” (menu pod prawym przyciskiem i panel właściwości): już wstawione gniazda, łączniki i kinkiety przesuwają się na najbliższe lico ściany i obracają do pomieszczenia; jedno Ctrl+Z cofa całość (D-30).

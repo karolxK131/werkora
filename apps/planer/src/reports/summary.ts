@@ -3,7 +3,8 @@ import { polylineLength, realLengthMm, scaleOf, type ScaleAccuracy } from '../ge
 import type { CountAs } from '../symbols/types'
 import { polygonArea } from '../geometry/measure'
 import { DEFAULT_SETTINGS } from '../model/factory'
-import type { Element, LineElement, Project, SymbolElement } from '../model/types'
+import type { Circuit, Element, LineElement, Project, SymbolElement } from '../model/types'
+import { ampacity, isThreePhase, kindPreset, parseCable, parseProtection, voltageDropPct } from '../model/circuits'
 
 export const CATEGORY_LABELS: Record<CountAs, string> = {
   outlet: 'Gniazda',
@@ -25,9 +26,24 @@ export interface ReportScope {
 export interface TypeRow { symbolId: string; name: string; category: CountAs; count: number; modules: number }
 export interface CategoryRow { category: CountAs; label: string; points: number; modules: number }
 export interface RoomRow { room: string; counts: Partial<Record<CountAs, number>>; total: number; areaM2: number | null; areaAccuracy: ScaleAccuracy | null }
-export interface CircuitRow { label: string; name: string; points: number; byCategory: Partial<Record<CountAs, number>>; routeLengthM: number | null; accuracy: ScaleAccuracy; cables: string[] }
+export interface CircuitRow {
+  id: string; label: string; name: string; points: number; byCategory: Partial<Record<CountAs, number>>
+  /** przewód obwodu z rzutu, pionów i zapasów (bez naddatku na odpad) */
+  routeLengthM: number | null; accuracy: ScaleAccuracy; cables: string[]
+  kind: string; cable: string; protection: string
+  /** rozdzielnica, do której dochodzi obwód (numer punktu) */
+  board: string
+  /** najdłuższa droga przewodu od rozdzielnicy do punktu obwodu (rzut + piony), m */
+  farthestM: number | null
+  /** spadek napięcia w % do najdalszego punktu (gdy podano moc) */
+  dropPct: number | null
+  dropLimitPct: number
+  /** punkty obwodu, do których nie dochodzi żadna trasa */
+  unrouted: number
+  warnings: string[]
+}
 export interface RouteRow {
-  id: string; page: string; circuit: string; cable: string; from: string; to: string
+  id: string; page: string; circuit: string; circuitId: string; cable: string; from: string; to: string
   /** długość w rzucie */
   lengthM: number | null
   /** piony do punktów na końcach (różnica wysokości trasy i montażu) */
@@ -37,7 +53,7 @@ export interface RouteRow {
   totalM: number | null; accuracy: ScaleAccuracy; lengthPt: number
 }
 export interface CableRow { cable: string; totalM: number | null; verticalM: number; accuracy: ScaleAccuracy; routes: number }
-export interface MaterialRow { group: 'przewody' | 'puszki' | 'osprzęt'; name: string; unit: 'm' | 'szt.'; qty: number | null; note: string }
+export interface MaterialRow { group: 'przewody' | 'puszki' | 'osprzęt' | 'aparatura' | 'robocizna'; name: string; unit: 'm' | 'szt.'; qty: number | null; note: string }
 
 export interface Report {
   scopeLabel: string
@@ -67,6 +83,7 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
   const inScope = Object.values(project.elements).filter((e) => scope.page === null || e.page === scope.page)
   const symbols = inScope.filter((e): e is SymbolElement => e.type === 'symbol')
   const routes = inScope.filter((e): e is LineElement => e.type === 'line' && e.kind === 'route')
+  const circuitById = (id?: string): Circuit | undefined => (id ? project.circuits.find((c) => c.id === id) : undefined)
   const roomName = (id?: string) => project.rooms.find((r) => r.id === id)?.name ?? '(bez pomieszczenia)'
   const circuitOf = (id?: string) => project.circuits.find((c) => c.id === id)
   const warnings: string[] = []
@@ -121,11 +138,12 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
     const sc = scaleOf(project.pages[r.page]?.calibration)
     const routeH = r.routeHeightCm ?? settings.routeHeightCm
     let verticalCm = 0
-    let connected = 0
+    let reserveCm = 0
     for (const id of [r.fromElementId, r.toElementId]) {
       const el: Element | undefined = id ? project.elements[id] : undefined
       if (el?.type !== 'symbol') continue
-      connected++
+      // przy rozdzielnicy zostawia się dłuższy zapas niż w puszce
+      reserveCm += getSymbol(el.symbolId)?.countAs === 'board' ? (settings.boardReserveCm ?? settings.endReserveCm) : settings.endReserveCm
       const h = el.props.mountingHeightCm
       if (h === undefined) missingHeights++
       else verticalCm += Math.abs(routeH - h)
@@ -137,12 +155,14 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
       const el = id ? project.elements[id] : undefined
       return el?.type === 'symbol' ? (el.number ?? getSymbol(el.symbolId)?.name ?? '') : ''
     }
-    const reserveM = round2((r.reserveMm ?? 0) / 1000 + (connected * settings.endReserveCm) / 100)
+    const reserveM = round2((r.reserveMm ?? 0) / 1000 + reserveCm / 100)
     return {
       id: r.id,
       page: r.page,
       circuit: circuitOf(r.circuitId)?.label ?? '',
-      cable: r.cableType ?? '',
+      circuitId: r.circuitId ?? '',
+      // trasa bez własnego typu przewodu liczy się jako przewód swojego obwodu
+      cable: r.cableType || circuitById(r.circuitId)?.cableType || '',
       from: label(r.fromElementId),
       to: label(r.toElementId),
       lengthM: mm === null ? null : round2(mm / 1000),
@@ -159,20 +179,10 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
 
   // obwody
   const circuits: CircuitRow[] = project.circuits
-    .map((c) => {
-      const pts = symbols.filter((s) => s.props.circuitId === c.id)
-      const rs = routeRows.filter((r) => r.circuit === c.label)
-      const byCategory: Partial<Record<CountAs, number>> = {}
-      for (const s of pts) {
-        const cat = getSymbol(s.symbolId)?.countAs
-        if (cat) byCategory[cat] = (byCategory[cat] ?? 0) + 1
-      }
-      const acc = rs.reduce<ScaleAccuracy>((a, r) => worst(a, r.accuracy), 'calibrated')
-      const len = rs.length === 0 ? 0 : rs.some((r) => r.totalM === null) ? null : round2(rs.reduce((s, r) => s + (r.totalM ?? 0), 0))
-      return { label: c.label, name: c.name, points: pts.length, byCategory, routeLengthM: len, accuracy: rs.length ? acc : 'calibrated', cables: [...new Set(rs.map((r) => r.cable).filter(Boolean))] }
-    })
+    .map((c) => circuitRow(project, c, symbols, routes, routeRows))
     .filter((c) => c.points > 0 || c.routeLengthM !== 0)
     .sort((a, b) => a.label.localeCompare(b.label, 'pl', { numeric: true }))
+  for (const c of circuits) for (const w of c.warnings) warnings.push(`${c.label}: ${w}`)
 
   // przewody
   const cableMap = new Map<string, CableRow>()
@@ -207,6 +217,21 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
   }, 0)
   if (boxes) materials.push({ group: 'puszki', name: 'Puszka instalacyjna podtynkowa Ø60', unit: 'szt.', qty: boxes, note: '1 na moduł gniazda, łącznika i gniazda teletechnicznego' })
   for (const t of types) materials.push({ group: 'osprzęt', name: t.name, unit: 'szt.', qty: t.count, note: t.modules !== t.count ? `${t.modules} modułów` : '' })
+  // aparatura do rozdzielnicy: zabezpieczenia obwodów
+  const prot = new Map<string, string[]>()
+  for (const c of circuits) {
+    const p = c.protection.trim()
+    if (p) prot.set(p, [...(prot.get(p) ?? []), c.label])
+  }
+  for (const [p, labels] of [...prot].sort((a, b) => a[0].localeCompare(b[0], 'pl', { numeric: true })))
+    materials.push({ group: 'aparatura', name: `Wyłącznik nadprądowy ${p}`, unit: 'szt.', qty: labels.length, note: `obwody ${labels.join(', ')}` })
+  // robocizna: punkty elektryczne (rynek wycenia „za punkt”) i podłączenie obwodów w rozdzielnicy
+  for (const c of categories) {
+    const name = LABOR_NAMES[c.category]
+    if (name) materials.push({ group: 'robocizna', name, unit: 'szt.', qty: c.points, note: '' })
+  }
+  const powered = circuits.filter((c) => c.kind !== 'lowvoltage' && (c.points > 0 || c.routeLengthM !== 0)).length
+  if (powered) materials.push({ group: 'robocizna', name: 'Podłączenie obwodu w rozdzielnicy', unit: 'szt.', qty: powered, note: '' })
 
   const pageLabel = scope.page ? (() => {
     const p = project.pages[scope.page!]
@@ -225,5 +250,103 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
     cables,
     materials,
     warnings,
+  }
+}
+
+/** Nazwy pozycji robocizny za punkty (do dopasowania z biblioteką Wycen po nazwie). */
+export const LABOR_NAMES: Partial<Record<CountAs, string>> = {
+  outlet: 'Wykonanie punktu elektrycznego – gniazdo',
+  switch: 'Wykonanie punktu elektrycznego – łącznik',
+  light: 'Wykonanie punktu oświetleniowego',
+  device: 'Wykonanie punktu zasilania urządzenia',
+  sensor: 'Wykonanie punktu – czujnik, sterowanie',
+  lowvoltage: 'Wykonanie punktu teletechnicznego',
+  board: 'Montaż rozdzielnicy',
+}
+
+/** Wiersz obwodu: punkty, metry przewodu, rozdzielnica, najdalszy punkt, spadek napięcia i ostrzeżenia. */
+function circuitRow(project: Project, c: Circuit, symbols: SymbolElement[], routes: LineElement[], routeRows: RouteRow[]): CircuitRow {
+  const pts = symbols.filter((s) => s.props.circuitId === c.id && getSymbol(s.symbolId)?.countAs !== 'board')
+  const rs = routeRows.filter((r) => r.circuitId === c.id)
+  const lines = routes.filter((r) => r.circuitId === c.id)
+  const byCategory: Partial<Record<CountAs, number>> = {}
+  for (const s of pts) {
+    const cat = getSymbol(s.symbolId)?.countAs
+    if (cat) byCategory[cat] = (byCategory[cat] ?? 0) + 1
+  }
+  const acc = rs.reduce<ScaleAccuracy>((a, r) => worst(a, r.accuracy), 'calibrated')
+  const len = rs.length === 0 ? 0 : rs.some((r) => r.totalM === null) ? null : round2(rs.reduce((s, r) => s + (r.totalM ?? 0), 0))
+  const preset = kindPreset(c.kind)
+  const cable = c.cableType ?? ''
+  const warnings: string[] = []
+
+  // graf tras obwodu: wierzchołki = punkty, krawędzie = trasy (rzut + piony, bez zapasów)
+  const adj = new Map<string, { to: string; m: number }[]>()
+  const touched = new Set<string>()
+  const boards = new Set<string>()
+  for (const l of lines) {
+    const row = rs.find((r) => r.id === l.id)
+    for (const id of [l.fromElementId, l.toElementId]) {
+      const el = id ? project.elements[id] : undefined
+      if (el?.type !== 'symbol') continue
+      touched.add(el.id)
+      if (getSymbol(el.symbolId)?.countAs === 'board') boards.add(el.id)
+    }
+    if (!l.fromElementId || !l.toElementId || !row || row.lengthM === null) continue
+    const m = row.lengthM + row.verticalM
+    adj.set(l.fromElementId, [...(adj.get(l.fromElementId) ?? []), { to: l.toElementId, m }])
+    adj.set(l.toElementId, [...(adj.get(l.toElementId) ?? []), { to: l.fromElementId, m }])
+  }
+  // najkrótsza droga od rozdzielnicy do każdego punktu (Dijkstra – grafy są małe)
+  const dist = new Map<string, number>()
+  for (const b of boards) dist.set(b, 0)
+  const open = new Set(boards)
+  while (open.size) {
+    let cur = ''
+    for (const id of open) if (!cur || dist.get(id)! < dist.get(cur)!) cur = id
+    open.delete(cur)
+    for (const e of adj.get(cur) ?? []) {
+      const d = dist.get(cur)! + e.m
+      if (d < (dist.get(e.to) ?? Infinity)) {
+        dist.set(e.to, d)
+        open.add(e.to)
+      }
+    }
+  }
+  const reached = pts.filter((p) => dist.has(p.id))
+  const farthest = boards.size && reached.length ? round2(Math.max(...reached.map((p) => dist.get(p.id)!))) : null
+
+  const unrouted = pts.filter((p) => !touched.has(p.id)).length
+  if (unrouted) warnings.push(`${unrouted} ${unrouted === 1 ? 'punkt nie ma' : 'punktów nie ma'} trasy przewodu – narysuj zasilanie albo mostek.`)
+  const electrical = c.kind !== 'lowvoltage' && c.kind !== 'other'
+  if (electrical && pts.length && !boards.size && lines.length) warnings.push('obwód nie dochodzi do rozdzielnicy – poprowadź trasę do symbolu rozdzielnicy.')
+  else if (boards.size && reached.length < pts.length - unrouted) warnings.push('część punktów nie ma połączenia trasami z rozdzielnicą.')
+
+  // zabezpieczenie a przekrój przewodu
+  const spec = parseCable(cable)
+  const ps = parseProtection(c.protection)
+  const three = isThreePhase(c.kind, c.protection, cable)
+  if (spec && ps && electrical) {
+    const iz = ampacity(spec, three)
+    if (iz !== null && ps.amps > iz)
+      warnings.push(`zabezpieczenie ${c.protection} jest za duże dla przewodu ${cable} (obciążalność ok. ${String(iz).replace('.', ',')} A przy ułożeniu w rurce w ścianie).`)
+  }
+  // spadek napięcia do najdalszego punktu
+  let dropPct: number | null = null
+  if (c.powerW && spec && farthest !== null) {
+    dropPct = Math.round(voltageDropPct(c.powerW, farthest, spec.mm2, three) * 100) / 100
+    if (preset.dropLimitPct && dropPct > preset.dropLimitPct)
+      warnings.push(`spadek napięcia ${String(dropPct).replace('.', ',')}% przekracza ${preset.dropLimitPct}% – zwiększ przekrój albo skróć obwód.`)
+  }
+  const boardLabel = [...boards].map((id) => {
+    const el = project.elements[id]
+    return el?.type === 'symbol' ? (el.number ?? getSymbol(el.symbolId)?.name ?? '') : ''
+  }).filter(Boolean).join(', ')
+
+  return {
+    id: c.id, label: c.label, name: c.name, points: pts.length, byCategory, routeLengthM: len, accuracy: rs.length ? acc : 'calibrated',
+    cables: [...new Set(rs.map((r) => r.cable).filter(Boolean))],
+    kind: c.kind ? preset.label : '', cable, protection: c.protection ?? '', board: boardLabel,
+    farthestM: farthest, dropPct, dropLimitPct: preset.dropLimitPct, unrouted, warnings,
   }
 }

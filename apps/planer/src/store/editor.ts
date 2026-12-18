@@ -29,6 +29,8 @@ export interface EditorState {
   selection: Id[]
   tool: ToolId
   activeSymbolId: string | null
+  /** obwód, do którego trafiają nowe punkty i trasy (null = bez obwodu) */
+  activeCircuitId: Id | null
   status: string | null
   /** migawki zapisanych wersji */
   versionData: Record<Id, Project>
@@ -47,6 +49,7 @@ export interface EditorState {
   importPdf(fileName: string, bytes: Uint8Array): Promise<Id>
   setTool(tool: ToolId): void
   setActiveSymbol(id: string | null): void
+  setActiveCircuit(id: Id | null): void
   select(ids: Id[], mode?: 'replace' | 'add' | 'toggle'): void
   setStatus(text: string | null): void
   replaceProject(project: Project, sources: Record<Id, LoadedSource>, versionData?: Record<Id, Project>): void
@@ -85,6 +88,7 @@ export function createEditorStore(openPdf: PdfOpener): StoreApi<EditorState> {
       selection: [],
       tool: 'select',
       activeSymbolId: null,
+      activeCircuitId: null,
       status: null,
       versionData: {},
 
@@ -198,6 +202,10 @@ export function createEditorStore(openPdf: PdfOpener): StoreApi<EditorState> {
         set({ activeSymbolId: id, tool: id ? 'place' : 'select' })
       },
 
+      setActiveCircuit(id) {
+        set({ activeCircuitId: id })
+      },
+
       select(ids, mode = 'replace') {
         const cur = get().selection
         if (mode === 'replace') set({ selection: [...new Set(ids)] })
@@ -221,7 +229,7 @@ export function createEditorStore(openPdf: PdfOpener): StoreApi<EditorState> {
       replaceProject(project, sources, versionData = {}) {
         const old = get().sources
         for (const [id, src] of Object.entries(old)) if (!(id in sources)) void src.pdf.destroy()
-        set({ project, sources, versionData, history: emptyHistory(), dirty: false, selection: [], views: {}, currentPage: null })
+        set({ project, sources, versionData, history: emptyHistory(), dirty: false, selection: [], views: {}, currentPage: null, activeCircuitId: null })
         const first = project.pageOrder[0]
         if (first) get().goToPage(first)
       },
@@ -286,4 +294,9 @@ export function getEditorStore(): StoreApi<EditorState> {
 }
 export function useEditor<T>(selector: (s: EditorState) => T): T {
   return useStore(getEditorStore(), selector)
+}
+
+/** Aktywny obwód, o ile nadal istnieje w projekcie (po cofnięciu/usunięciu obwodu – brak). */
+export function activeCircuit(s: Pick<EditorState, 'activeCircuitId' | 'project'>) {
+  return s.activeCircuitId ? s.project.circuits.find((c) => c.id === s.activeCircuitId) : undefined
 }

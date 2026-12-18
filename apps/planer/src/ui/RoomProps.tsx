@@ -66,6 +66,9 @@ export function ProjectSettingsSection() {
       <Row label="Zapas na końcu" hint="Zapas przewodu na każdym końcu trasy podłączonym do punktu (podłączenie osprzętu)">
         <NumField value={settings.endReserveCm} step={5} min={0} suffix="cm" testId="set-end-reserve" onCommit={(v) => v !== undefined && up('Zapas na końcach tras', { endReserveCm: v })} />
       </Row>
+      <Row label="Zapas przy RG" hint="Zapas przewodu na końcu trasy przy rozdzielnicy (podłączenie aparatów); na pozostałych końcach – zapas na końcu">
+        <NumField value={settings.boardReserveCm ?? settings.endReserveCm} step={10} min={0} suffix="cm" testId="set-board-reserve" onCommit={(v) => v !== undefined && up('Zapas przy rozdzielnicy', { boardReserveCm: v })} />
+      </Row>
       <Row label="Naddatek" hint="Naddatek przy zamawianiu przewodów w zestawieniu materiałów">
         <NumField value={settings.cableWastePercent} step={1} min={0} max={100} suffix="%" testId="set-waste" onCommit={(v) => v !== undefined && up('Naddatek przewodów', { cableWastePercent: v })} />
       </Row>

@@ -20,6 +20,7 @@ export const DEFAULT_LAYERS: Layer[] = [
 export const DEFAULT_SETTINGS: ProjectSettings = {
   routeHeightCm: 250,
   endReserveCm: 20,
+  boardReserveCm: 100,
   cableWastePercent: 5,
   symbolScale: 1,
 }

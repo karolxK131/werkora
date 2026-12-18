@@ -22,6 +22,7 @@ import { ContextMenu } from './ContextMenu'
 import { ShortcutsHelp, useHelp } from './ShortcutsHelp'
 import { AutosaveBanner } from './FileMenu'
 import { ReportsPanel } from './ReportsPanel'
+import { CircuitsPanel } from './CircuitsPanel'
 import { Icon } from './icons'
 import { InstallButton, UpdateBanner } from './PwaBanner'
 import { startAutosave } from '../io/projectFile'
@@ -111,7 +112,7 @@ export function App() {
         </div>
       </main>
       <aside className="panel panel-right">
-        <Tabs testId="right-tabs" tabs={[{ id: 'props', label: 'Właściwości', content: <PropertiesPanel /> }, { id: 'layers', label: 'Warstwy', content: <LayersPanel /> }, { id: 'reports', label: 'Zestawienie', content: <ReportsPanel /> }]} />
+        <Tabs testId="right-tabs" tabs={[{ id: 'props', label: 'Właściwości', content: <PropertiesPanel /> }, { id: 'circuits', label: 'Obwody', content: <CircuitsPanel /> }, { id: 'layers', label: 'Warstwy', content: <LayersPanel /> }, { id: 'reports', label: 'Zestawienie', content: <ReportsPanel /> }]} />
       </aside>
       <footer>
         <StatusBar />

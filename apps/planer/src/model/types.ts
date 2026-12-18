@@ -146,12 +146,21 @@ export function isPointElement(el: Element): el is PointElement {
   return el.type === 'symbol' || el.type === 'text' || el.type === 'legend'
 }
 
+/** Rodzaj obwodu – podpowiada przewód, zabezpieczenie i limit spadku napięcia. */
+export type CircuitKind = 'lighting' | 'sockets' | 'power1' | 'power3' | 'lowvoltage' | 'other'
+
 export interface Circuit {
   id: Id
   label: string
   name: string
+  /** zabezpieczenie, np. „B16” albo „B16 3P” */
   protection?: string
   color: string
+  kind?: CircuitKind
+  /** przewód obwodu – trasy obwodu bez własnego typu przewodu liczą się jako ten przewód */
+  cableType?: string
+  /** moc obwodu w W (do spadku napięcia; puste = bez sprawdzania) */
+  powerW?: number
 }
 
 export interface Room {
@@ -167,6 +176,8 @@ export interface ProjectSettings {
   routeHeightCm: number
   /** zapas przewodu na każdym podłączonym końcu trasy, w cm */
   endReserveCm: number
+  /** zapas przewodu przy rozdzielnicy (koniec trasy na rozdzielnicy), w cm; brak = jak na pozostałych końcach */
+  boardReserveCm?: number
   /** naddatek na odpad przy zamawianiu przewodów, w % */
   cableWastePercent: number
   /** skala nowych symboli (1 = rozmiar z biblioteki) */

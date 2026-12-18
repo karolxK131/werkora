@@ -5,6 +5,7 @@ import { SymbolPreview } from './SymbolGlyph'
 import { SYMBOL_DRAG_TYPE } from './LibraryPanel'
 import { Icon } from './icons'
 import { pickFavorite, useFavorites } from './favorites'
+import { ActiveCircuitPicker } from './CircuitsPanel'
 
 /** typ przeciągania używany do zmiany kolejności na pasku */
 export const FAVORITE_DRAG_TYPE = 'application/x-planer-favorite'
@@ -94,6 +95,7 @@ export function FavoritesBar() {
         )
       })}
       {dropAt !== null && dropAt >= ids.length ? <span className="fav-drop-end" aria-hidden /> : null}
+      <ActiveCircuitPicker />
     </div>
   )
 }
