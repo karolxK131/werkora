@@ -4,6 +4,7 @@ import type { CountAs } from '../symbols/types'
 import { polygonArea } from '../geometry/measure'
 import { DEFAULT_SETTINGS } from '../model/factory'
 import type { Circuit, Element, RouteMethod, LineElement, Project, SymbolElement } from '../model/types'
+import { boardColumns, boardEnclosure, boardModules, boardSettings } from './boardDiagram'
 import { ampacity, conduitSize, isThreePhase, kindPreset, parseCable, parseProtection, voltageDropPct } from '../model/circuits'
 
 export const CATEGORY_LABELS: Record<CountAs, string> = {
@@ -254,6 +255,18 @@ export function buildReport(project: Project, scope: ReportScope = { page: null 
   }
   for (const [p, labels] of [...prot].sort((a, b) => a[0].localeCompare(b[0], 'pl', { numeric: true })))
     materials.push({ group: 'aparatura', name: `Wyłącznik nadprądowy ${p}`, unit: 'szt.', qty: labels.length, note: `obwody ${labels.join(', ')}` })
+  // rozdzielnica: różnicówki wg grup, rozłącznik, ogranicznik przepięć, obudowa (gdy są obwody z zabezpieczeniem)
+  const cols = boardColumns(project.circuits.filter((c) => circuits.some((r) => r.id === c.id)))
+  if (cols.some((c) => c.circuit.protection)) {
+    const bs = boardSettings(settings)
+    const rcds = [...new Set(cols.map((c) => c.rcd).filter(Boolean))]
+    if (rcds.length && bs.rcdType) materials.push({ group: 'aparatura', name: `Wyłącznik różnicowoprądowy ${bs.rcdType}`, unit: 'szt.', qty: rcds.length, note: rcds.join(', ') })
+    if (bs.mainSwitch) materials.push({ group: 'aparatura', name: `Rozłącznik izolacyjny ${bs.mainSwitch.replace(/^FR\s*/i, '')}`, unit: 'szt.', qty: 1, note: 'wyłącznik główny rozdzielnicy' })
+    if (bs.spd) materials.push({ group: 'aparatura', name: `Ogranicznik przepięć ${bs.spd.replace(/^SPD\s*/i, '')}`, unit: 'szt.', qty: 1, note: '' })
+    const mod = boardModules(cols, bs)
+    const enc = boardEnclosure(mod)
+    materials.push({ group: 'aparatura', name: `Obudowa rozdzielnicy ${enc.rows}×12 modułów`, unit: 'szt.', qty: 1, note: `aparaty zajmują ${mod} modułów, z rezerwą ok. 20%` })
+  }
   // robocizna: punkty elektryczne (rynek wycenia „za punkt”) i podłączenie obwodów w rozdzielnicy
   for (const c of categories) {
     const name = LABOR_NAMES[c.category]

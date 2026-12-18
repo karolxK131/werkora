@@ -328,3 +328,8 @@ html, body { overscroll-behavior: none; touch-action: manipulation; }
 .phase-bar > span { display: block; height: 100%; background: var(--accent); }
 .phase-kw { text-align: right; }
 .phase-tag { display: inline-block; font-size: 10px; font-weight: 600; padding: 0 4px; margin-right: 4px; border: 1px solid var(--line-strong); border-radius: 3px; color: var(--heading); }
+.dialog.dialog-center.board-dialog { width: min(1100px, 94vw); max-height: 90vh; }
+.board-settings { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font-size: 12px; color: var(--muted); }
+.board-settings label { display: flex; flex-direction: column; gap: 2px; }
+.board-view { overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: #1c1917; max-height: 60vh; }
+.board-svg { display: block; }

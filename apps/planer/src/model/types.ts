@@ -189,6 +189,10 @@ export interface ProjectSettings {
   endReserveCm: number
   /** zapas przewodu przy rozdzielnicy (koniec trasy na rozdzielnicy), w cm; brak = jak na pozostałych końcach */
   boardReserveCm?: number
+  /** rozdzielnica: rozłącznik główny, ogranicznik przepięć, typ różnicówki (pusty tekst = brak aparatu) */
+  boardMainSwitch?: string
+  boardSpd?: string
+  boardRcdType?: string
   /** domyślny sposób ułożenia tras */
   routeMethod?: RouteMethod
   /** naddatek na odpad przy zamawianiu przewodów, w % */

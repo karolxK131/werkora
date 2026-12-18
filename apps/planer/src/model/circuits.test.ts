@@ -164,3 +164,33 @@ describe('fazy', () => {
     expect(Object.values(plan).sort()).toEqual(['L1', 'L2', 'L3'])
   })
 })
+
+describe('schemat rozdzielnicy', () => {
+  it('kolumny wg różnicówek, moduły, obudowa i aparaty w zestawieniu', async () => {
+    const { autoRcdGroups, boardColumns, boardModules, boardSettings, boardEnclosure, buildBoardDiagram } = await import('../reports/boardDiagram')
+    let p = produce(emptyProject(), (d) => {
+      addCircuit(d, 'lighting')
+      addCircuit(d, 'sockets')
+      addCircuit(d, 'sockets')
+      addCircuit(d, 'power3')
+      addCircuit(d, 'lowvoltage')
+    })
+    const plan = autoRcdGroups(p.circuits)
+    p = produce(p, (d) => { for (const c of d.circuits) if (plan[c.id]) c.rcd = plan[c.id] })
+    const cols = boardColumns(p.circuits)
+    expect(cols.map((c) => `${c.circuit.label}:${c.rcd ?? '-'}`)).toEqual(['O2:RCD1', 'O3:RCD1', 'O4:RCD1', 'O1:-'])
+    // MCB 1+1+3+1 = 6, RCD 4P = 4, FR 3P = 3, SPD = 4 → 17 modułów, obudowa 2×12
+    expect(boardModules(cols, boardSettings(p.settings))).toBe(17)
+    expect(boardEnclosure(17)).toEqual({ rows: 2, modules: 24 })
+    const d = buildBoardDiagram(p)
+    expect(d.prims.some((x) => x.k === 'text' && x.t === 'RCD1')).toBe(true)
+    expect(d.prims.some((x) => x.k === 'text' && x.t === 'B16 3P')).toBe(true)
+  })
+
+  it('aparatura rozdzielnicy w materiałach', () => {
+    const { p, circuitId } = chain()
+    const p2 = produce(p, (d) => updateCircuit(d, circuitId, { rcd: 'RCD1' }))
+    const names = buildReport(p2).materials.filter((m) => m.group === 'aparatura').map((m) => `${m.name}:${m.qty}`)
+    expect(names).toEqual(['Wyłącznik nadprądowy B16:1', 'Wyłącznik różnicowoprądowy 4P 40A 30mA typ A:1', 'Rozłącznik izolacyjny 3P 63A:1', 'Ogranicznik przepięć T1+T2:1', 'Obudowa rozdzielnicy 2×12 modułów:1'])  // 12 modułów + 20% rezerwy
+  })
+})

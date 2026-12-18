@@ -13,6 +13,8 @@ import type { Element, Id, LegendElement, LineElement, MeasureElement, PageData,
 import { roomLabel } from '../ui/roomStyle'
 import type { Report } from '../reports/summary'
 import { drawReportPages } from './reportPdf'
+import { drawBoardPage } from './boardPdf'
+import { buildBoardDiagram } from '../reports/boardDiagram'
 import { PLANER_ATTACHMENT_NAME } from './planerFormat'
 import { flipAnchor, textUpsideDown, TEXT_MID } from '../symbols/upright'
 export { PLANER_ATTACHMENT_NAME }
@@ -233,7 +235,12 @@ export async function exportProjectPdf(project: Project, sources: Record<Id, Uin
     const p = out.addPage(copied!)
     drawElements(p, page, project, fonts)
   }
-  if (opts.report) drawReportPages(out, opts.report, opts.projectName, fonts)
+  if (opts.report) {
+    drawReportPages(out, opts.report, opts.projectName, fonts)
+    // schemat rozdzielnicy, gdy projekt ma obwody zasilane z rozdzielnicy
+    const board = buildBoardDiagram(project)
+    if (board.columns.length) drawBoardPage(out, board, fonts, `Schemat rozdzielnicy – ${opts.projectName}`)
+  }
   if (opts.planerAttachment) {
     await out.attach(opts.planerAttachment, PLANER_ATTACHMENT_NAME, { mimeType: 'application/zip', description: 'Projekt Planer Instalacji – otwórz ten PDF w programie, aby kontynuować edycję.' })
   }

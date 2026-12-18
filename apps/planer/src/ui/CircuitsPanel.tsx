@@ -3,7 +3,8 @@ import { activeCircuit, getEditorStore, useEditor } from '../store/editor'
 import { addCircuit, deleteCircuit, updateCircuit } from '../commands/project'
 import { CABLE_CATALOG, KIND_PRESETS, PHASES, PROTECTIONS, balancePhases, isThreePhaseCircuit, kindPreset, phaseAsymmetryPct, phaseLoads } from '../model/circuits'
 import { buildReport, type CircuitRow } from '../reports/summary'
-import type { Circuit, CircuitKind, Phase } from '../model/types'
+import type { Circuit, CircuitKind, Phase, ProjectSettings } from '../model/types'
+import { autoRcdGroups, boardSettings, buildBoardDiagram, type BoardDiagram } from '../reports/boardDiagram'
 import { NumField, Row, TextField } from './fields'
 
 const st = () => getEditorStore().getState()
@@ -23,6 +24,7 @@ export function CircuitsPanel() {
   const active = useEditor((s) => activeCircuit(s))
   const [kind, setKind] = useState<CircuitKind>('sockets')
   const [open, setOpen] = useState<string | null>(null)
+  const [board, setBoard] = useState(false)
   const report = useMemo(() => buildReport(project), [project])
   const rows = new Map(report.circuits.map((r) => [r.id, r]))
   const waste = project.settings.cableWastePercent
@@ -43,6 +45,8 @@ export function CircuitsPanel() {
         </select>
         <button className="primary" onClick={add} data-testid="btn-circuit-add">+ Obwód</button>
       </div>
+      {circuits.length ? <div className="pad-x"><button onClick={() => setBoard(true)} data-testid="btn-board">Schemat rozdzielnicy</button></div> : null}
+      {board && <BoardDialog onClose={() => setBoard(false)} />}
       {circuits.length === 0 ? (
         <p className="pad-x muted small">Dodaj obwód i kliknij go, żeby był aktywny: wstawiane punkty i rysowane trasy trafią do niego razem z jego przewodem.
           Trasa od punktu do punktu to mostek, trasa do symbolu rozdzielnicy to zasilanie.</p>
@@ -181,6 +185,57 @@ function PhaseSummary({ circuits }: { circuits: Circuit[] }) {
         <button style={{ marginLeft: 'auto' }} onClick={balance} title="Przypisz obwody 1-fazowe do faz tak, żeby obciążenie było jak najrówniejsze" data-testid="btn-balance-phases">Rozłóż na fazy</button>
       </div>
       {l.assumed ? <p className="muted small" style={{ margin: 0 }}>Część obwodów bez mocy – przyjęto moc zakładaną (oświetlenie 0,3 kW, gniazda 1,5 kW, urządzenie 2 kW, siła 6 kW). Wpisz moc w obwodzie, żeby bilans był dokładny.</p> : null}
+    </div>
+  )
+}
+
+/** Rysunek schematu (te same prymitywy co w PDF). */
+export function BoardSvg({ d }: { d: BoardDiagram }) {
+  return (
+    <svg viewBox={`0 0 ${d.width} ${d.height}`} width={d.width} height={d.height} className="board-svg" data-testid="board-svg" role="img" aria-label="Schemat rozdzielnicy">
+      {d.prims.map((p, i) =>
+        p.k === 'line' ? <line key={i} x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} strokeWidth={p.w ?? 1} stroke="currentColor" strokeDasharray={p.dash ? '3 2' : undefined} />
+        : p.k === 'rect' ? <rect key={i} x={p.x} y={p.y} width={p.w} height={p.h} fill={p.fill ? 'currentColor' : 'none'} stroke="currentColor" />
+        : <text key={i} x={p.x} y={p.y} fontSize={p.size} textAnchor={p.anchor ?? 'middle'} fontWeight={p.bold ? 700 : 400} fill="currentColor">{p.t}</text>)}
+    </svg>
+  )
+}
+
+/** Okno „Schemat rozdzielnicy”: podgląd, aparaty główne, automatyczne grupy różnicówek, PDF. */
+export function BoardDialog({ onClose }: { onClose: () => void }) {
+  const project = useEditor((s) => s.project)
+  const d = useMemo(() => buildBoardDiagram(project), [project])
+  const bs = boardSettings(project.settings)
+  const set = (label: string, patch: Partial<Pick<ProjectSettings, 'boardMainSwitch' | 'boardSpd' | 'boardRcdType'>>) =>
+    st().exec(label, (dr) => Object.assign(dr.settings, patch))
+  const autoRcd = () => {
+    const plan = autoRcdGroups(project.circuits)
+    st().exec('Przypisz różnicówki', (dr) => {
+      for (const c of dr.circuits) {
+        if (!(c.id in plan)) continue
+        const r = plan[c.id]
+        if (r) c.rcd = r
+        else delete c.rcd
+      }
+    })
+  }
+  return (
+    <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="dialog dialog-center board-dialog" role="dialog" aria-label="Schemat rozdzielnicy" data-testid="board-dialog">
+        <div className="dialog-title">Schemat rozdzielnicy</div>
+        <div className="board-settings">
+          <label>Rozłącznik główny <TextField value={bs.mainSwitch} testId="board-main" placeholder="brak" onCommit={(v) => set('Rozłącznik główny', { boardMainSwitch: v.trim() })} /></label>
+          <label>Ogranicznik przepięć <TextField value={bs.spd} testId="board-spd" placeholder="brak" onCommit={(v) => set('Ogranicznik przepięć', { boardSpd: v.trim() })} /></label>
+          <label>Różnicówka <TextField value={bs.rcdType} testId="board-rcd-type" placeholder="np. 4P 40A 30mA typ A" onCommit={(v) => set('Typ różnicówki', { boardRcdType: v.trim() })} /></label>
+        </div>
+        <div className="board-view"><BoardSvg d={d} /></div>
+        <p className="muted small">Obwody grupujesz pod różnicówkami polem „Różnicówka” w obwodzie (np. RCD1). „Przypisz różnicówki” daje gniazda i urządzenia po 5 obwodów na różnicówkę, oświetlenie bez różnicówki. Aparaty i obudowa trafiają do zestawienia i do Wycen; schemat jest też w PDF zestawienia.</p>
+        <div className="dialog-actions">
+          <button onClick={autoRcd} data-testid="btn-auto-rcd">Przypisz różnicówki</button>
+          <button onClick={async () => (await import('../io/exportActions')).exportBoardPdf()} data-testid="btn-board-pdf">Pobierz PDF</button>
+          <button className="primary" onClick={onClose}>Zamknij</button>
+        </div>
+      </div>
     </div>
   )
 }
