@@ -12,6 +12,9 @@ describe('linie wektorowe z PDF', () => {
     expect(segs).toHaveLength(4)
     expect(segs[0]).toMatchObject({ a: { x: 50, y: 792 }, b: { x: 150, y: 792 }, width: 0 })
     expect(segs[3]).toMatchObject({ a: { x: 50, y: 692 }, b: { x: 50, y: 792 } })
+    // krawędzie wypełnienia wiedzą, gdzie jest wnętrze (materiał ściany): górna krawędź – wnętrze niżej
+    expect(segs[0]!.inward!.y).toBeCloseTo(-1)
+    expect(segs[3]!.inward!.x).toBeCloseTo(1)
   })
 
   it('pomija krótkie odcinki i krzywe, przywraca macierz po restore', () => {

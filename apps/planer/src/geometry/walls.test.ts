@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { apply, rotate } from './matrix'
-import { edgesOf, nearestWall, SegmentIndex, wallRotation } from './walls'
+import { edgesOf, nearestWall, nearestWallOf, SegmentIndex, wallRotation } from './walls'
 
 /** kierunek „do pomieszczenia” symbolu ściennego po obrocie: obraz wektora (0,−1) */
 const facing = (deg: number) => apply(rotate(deg), { x: 0, y: -1 })
@@ -55,5 +55,19 @@ describe('ściany – przyciąganie i obrót symboli', () => {
     const idx = new SegmentIndex(segs)
     expect(idx.near({ x: 250, y: 5 }, 10)).toEqual([segs[0]])
     expect(idx.near({ x: 1005, y: 1003 }, 10)).toEqual([segs[1]])
+  })
+
+  it('lico ze stroną pomieszczenia: symbol patrzy do pomieszczenia, nawet gdy kursor jest w murze', () => {
+    const seg = { a: { x: 0, y: 100 }, b: { x: 200, y: 100 }, room: { x: 0, y: 1 } }
+    const hit = nearestWallOf({ x: 50, y: 97 }, [{ seg, tol: 10 }])!
+    expect(hit.p).toEqual({ x: 50, y: 100 })
+    expect(hit.rotation).toBe(180)
+  })
+
+  it('każde lico ma własny promień: niepewne przyciąga tylko z bliska', () => {
+    const strong = { a: { x: 0, y: 100 }, b: { x: 200, y: 100 }, room: { x: 0, y: -1 } }
+    const weak = { a: { x: 0, y: 60 }, b: { x: 200, y: 60 } }
+    expect(nearestWallOf({ x: 50, y: 70 }, [{ seg: strong, tol: 40 }, { seg: weak, tol: 5 }])!.seg).toBe(strong)
+    expect(nearestWallOf({ x: 50, y: 63 }, [{ seg: strong, tol: 40 }, { seg: weak, tol: 5 }])!.seg).toBe(weak)
   })
 })

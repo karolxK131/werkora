@@ -4,6 +4,14 @@ import type { Point } from './matrix'
 export interface Segment {
   a: Point
   b: Point
+  /** jednostkowa normalna w stronę pomieszczenia, gdy wiadomo, po której stronie lica jest mur */
+  room?: Point
+}
+
+/** Lico do przyklejenia z własnym promieniem (pewne ściany przyciągają z dalszej odległości niż niepewne). */
+export interface WallCandidate {
+  seg: Segment
+  tol: number
 }
 
 export interface WallHit {
@@ -53,21 +61,33 @@ export function wallRotation(s: Segment, side: Point): number {
 
 /** Najbliższe lico ściany w promieniu `tol`; null gdy brak. `side` – punkt po stronie pomieszczenia (domyślnie p). */
 export function nearestWall(p: Point, segs: Iterable<Segment>, tol: number, side: Point = p): WallHit | null {
+  const c: WallCandidate[] = []
+  for (const seg of segs) c.push({ seg, tol })
+  return nearestWallOf(p, c, side)
+}
+
+/**
+ * Najbliższe lico spośród kandydatów (każdy z własnym promieniem). Gdy lico zna stronę pomieszczenia,
+ * symbol obraca się w jej stronę (także gdy kursor jest w murze); inaczej – w stronę `side`.
+ */
+export function nearestWallOf(p: Point, cands: Iterable<WallCandidate>, side: Point = p): WallHit | null {
   let best: { q: Point; seg: Segment; d: number } | null = null
-  for (const s of segs) {
-    const r = projectOnSegment(p, s)
-    if (r.d <= tol && (!best || r.d < best.d)) best = { q: r.q, seg: s, d: r.d }
+  for (const { seg, tol } of cands) {
+    const r = projectOnSegment(p, seg)
+    if (r.d <= tol && (!best || r.d < best.d)) best = { q: r.q, seg, d: r.d }
   }
   if (!best) return null
-  return { p: best.q, seg: best.seg, dist: best.d, rotation: wallRotation(best.seg, side) }
+  const room = best.seg.room
+  const toward = room ? { x: best.q.x + room.x * 10, y: best.q.y + room.y * 10 } : side
+  return { p: best.q, seg: best.seg, dist: best.d, rotation: wallRotation(best.seg, toward) }
 }
 
 /** Siatka kubełkowa – szybkie wyszukiwanie odcinków w pobliżu punktu przy tysiącach linii z PDF. */
-export class SegmentIndex {
-  private readonly cells = new Map<string, Segment[]>()
+export class SegmentIndex<S extends Segment = Segment> {
+  private readonly cells = new Map<string, S[]>()
 
   constructor(
-    readonly segments: Segment[],
+    readonly segments: S[],
     private readonly cell = 24,
   ) {
     for (const s of segments) {
@@ -88,9 +108,9 @@ export class SegmentIndex {
   }
 
   /** Odcinki, których prostokąt otaczający leży w pobliżu `p` (promień r). */
-  near(p: Point, r: number): Segment[] {
+  near(p: Point, r: number): S[] {
     const c = this.cell
-    const out = new Set<Segment>()
+    const out = new Set<S>()
     for (let x = Math.floor((p.x - r) / c); x <= Math.floor((p.x + r) / c); x++)
       for (let y = Math.floor((p.y - r) / c); y <= Math.floor((p.y + r) / c); y++) for (const s of this.cells.get(`${x},${y}`) ?? []) out.add(s)
     return [...out]

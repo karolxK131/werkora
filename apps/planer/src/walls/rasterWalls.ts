@@ -10,9 +10,13 @@
  * Czysta funkcja – działa w Web Workerze i w testach.
  */
 
+import { pairFaces, type FaceCandidate } from './pairs'
+
 export interface PxSegment {
   a: { x: number; y: number }
   b: { x: number; y: number }
+  /** jednostkowa normalna w stronę pomieszczenia (od materiału ściany) */
+  room?: { x: number; y: number }
 }
 
 export interface RasterWallOptions {
@@ -20,6 +24,12 @@ export interface RasterWallOptions {
   minLen: number
   /** odchylenie od prostej przy dzieleniu krawędzi, px */
   eps?: number
+  /** najcieńsza ściana (odległość lic) w px; domyślnie z grubości kresek */
+  minWall?: number
+  /** najgrubsza ściana w px; domyślnie 5% dłuższego boku obrazu */
+  maxWall?: number
+  /** bez parowania lic (diagnostyka, testy starego zachowania) */
+  unpaired?: boolean
   /**
    * górna granica progu grubości w px – gdy znana jest rozdzielczość rysunku (PDF wektorowy):
    * kreska co najmniej tej grubości zawsze jest kandydatem na ścianę
@@ -28,7 +38,10 @@ export interface RasterWallOptions {
 }
 
 export interface RasterWallResult {
+  /** lica pasów ścian (z parą), ze stroną pomieszczenia */
   segments: PxSegment[]
+  /** krawędzie grubych kresek bez pary – ściany niepewne */
+  weak?: PxSegment[]
   /** próg grubości ściany w px (diagnostyka) */
   thickness: number
 }
@@ -309,7 +322,7 @@ export function growUntilInk(fill: Uint8Array, dark: Uint8Array, w: number, d: n
 }
 
 /** Maska „grubych” pikseli (ściany) i wyznaczony próg grubości. */
-export function thickMask(dark: Uint8Array, w: number, h: number, maxThickness = Infinity): { mask: Uint8Array; thickness: number } {
+export function thickMask(dark: Uint8Array, w: number, h: number, maxThickness = Infinity): { mask: Uint8Array; thickness: number; thin: number } {
   // plamy grubsze niż to nie są ścianami: tło za kartką, cień, ciemna ramka zdjęcia
   const cap = Math.max(40, Math.round(0.04 * Math.min(w, h)))
   const hr = new Uint16Array(w * h)
@@ -354,7 +367,7 @@ export function thickMask(dark: Uint8Array, w: number, h: number, maxThickness =
     const t = Math.min(hr[i]!, vr[i]!)
     if (t >= T && t <= cap) mask[i] = 1
   }
-  return { mask, thickness: T }
+  return { mask, thickness: T, thin: t0 }
 }
 
 type Pt = { x: number; y: number }
@@ -475,10 +488,12 @@ export function detectWallSegments(gray: Uint8Array, w: number, h: number, opt: 
   const fill = hatchFill(inkMask(norm, w, h), w, h)
   growUntilInk(fill, dark, w, 10)
   for (let i = 0; i < dark.length; i++) dark[i] = dark[i]! | fill[i]!
-  const { mask, thickness } = thickMask(dark, w, h, opt.maxThickness)
-  const segments: PxSegment[] = []
+  const { mask, thickness, thin } = thickMask(dark, w, h, opt.maxThickness)
+  const segments: FaceCandidate[] = []
   for (const horizontal of [true, false])
-    for (const side of [-1, 1] as const)
+    for (const side of [-1, 1] as const) {
+      // materiał (maska) leży po stronie przeciwnej do `side`
+      const inward = horizontal ? { x: 0, y: -side } : { x: -side, y: 0 }
       for (const chain of traceEdges(mask, w, h, horizontal, side, 2)) {
         if (chain.length < opt.minLen * 0.8) continue
         const ks = simplify(chain, eps)
@@ -486,10 +501,42 @@ export function detectWallSegments(gray: Uint8Array, w: number, h: number, opt: 
           const part = chain.slice(ks[i]!, ks[i + 1]! + 1)
           if (part.length < 2) continue
           const s = fitSegment(part)
-          if (Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) >= opt.minLen) segments.push(s)
+          if (Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) >= opt.minLen) segments.push({ ...s, inward })
         }
       }
-  return { segments: filterSegments(segments, w, h, thickness, opt.minLen), thickness }
+    }
+  const kept = filterSegments(segments, w, h, thickness, opt.minLen) as FaceCandidate[]
+  if (opt.unpaired) return { segments: kept.map(({ a, b }) => ({ a, b })), thickness }
+  // ściana = pas między dwoma licami: odrzuca pojedyncze grube kreski (meble, napisy), których lica dzieli tylko grubość kreski
+  const faces = pairFaces(kept, {
+    // lica pojedynczej grubej kreski dzieli jej grubość – ściana musi być wyraźnie grubsza od typowej kreski
+    dmin: opt.minWall ?? Math.max(5, thin * 1.6 + 1),
+    dmax: opt.maxWall ?? Math.max(40, 0.05 * Math.max(w, h)),
+    minOverlap: opt.minLen,
+    angleTol: 0.06,
+  })
+  return { segments: faces.filter((f) => !roomIsWall(f, mask, w, h)), weak: kept.map(({ a, b }) => ({ a, b })), thickness }
+}
+
+/**
+ * Lico, za którym „po stronie pomieszczenia” też jest materiał ściany – poprzeczna kreska wewnątrz ściany
+ * (styk kreskowań, słup w ścianie). Przyklejony tam punkt stałby w środku muru.
+ */
+function roomIsWall(f: PxSegment, mask: Uint8Array, w: number, h: number): boolean {
+  if (!f.room) return false
+  let inside = 0
+  let n = 0
+  for (let k = 1; k <= 7; k++) {
+    const t = k / 8
+    for (const off of [2, 4]) {
+      const x = Math.round(f.a.x + (f.b.x - f.a.x) * t + f.room.x * off - 0.5)
+      const y = Math.round(f.a.y + (f.b.y - f.a.y) * t + f.room.y * off - 0.5)
+      if (x < 0 || y < 0 || x >= w || y >= h) continue
+      n++
+      inside += mask[y * w + x]!
+    }
+  }
+  return n > 0 && inside / n > 0.6
 }
 
 const dist2Seg = (p: Pt, s: PxSegment) => {

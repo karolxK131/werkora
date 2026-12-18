@@ -4,7 +4,7 @@ import { activeCircuit, getEditorStore } from '../store/editor'
 import { transient } from '../store/transient'
 import { registerTool, type Tool, type ToolEvent } from './registry'
 import { snap } from './snapping'
-import { isWallSymbol, snapToWall } from './walls'
+import { isWallSymbol, snapToWall, wallsReady } from './walls'
 
 const st = () => getEditorStore().getState()
 
@@ -57,6 +57,12 @@ export const placeTool: Tool = {
     if (newId) {
       st().select([newId])
       if (pl.wall) st().setStatus(`Przyklejono do ściany (obrót ${pl.rotation}°). Alt – wstawienie bez przyklejania.`)
+      else if (isWallSymbol(id) && !e.alt && transient().snap.walls)
+        st().setStatus(
+          wallsReady.has(st().currentPage!)
+            ? 'Brak ściany w pobliżu – wstawiono bez przyklejania. Zielone linie to wykryte ściany; brakującą ścianę dorysuj linią pomocniczą.'
+            : 'Trwa wykrywanie ścian na planie – wstawiono bez przyklejania. Za chwilę punkty będą się przyklejać.',
+        )
     }
   },
   cancel() {
