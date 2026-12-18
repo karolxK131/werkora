@@ -122,8 +122,8 @@ function TimeSettingsForm(props: { company: CzasCompany; settings: CzasSettings;
 
 /** Domyślne ustawienia nowych projektów w Projektowaniu. Klucz i pola czyta apps/planer/src/model/factory.ts. */
 export const PLAN_DEFAULTS_KEY = 'werkora.plan.defaults'
-type PlanDefaults = { routeHeightCm: number; endReserveCm: number; cableWastePercent: number; symbolScale: number }
-const PLAN_FALLBACK: PlanDefaults = { routeHeightCm: 250, endReserveCm: 20, cableWastePercent: 5, symbolScale: 1 }
+type PlanDefaults = { routeHeightCm: number; endReserveCm: number; boardReserveCm: number; cableWastePercent: number; symbolScale: number }
+const PLAN_FALLBACK: PlanDefaults = { routeHeightCm: 250, endReserveCm: 20, boardReserveCm: 100, cableWastePercent: 5, symbolScale: 1 }
 
 function readPlanDefaults(): PlanDefaults {
   try {
@@ -149,7 +149,8 @@ export function PlanSettings() {
         </Text>
         <Stack>
           <NumberInput label="Wysokość tras (cm)" description="Np. 250 cm pod stropem, 0 w posadzce" min={0} step={10} value={d.routeHeightCm} onChange={num('routeHeightCm')} />
-          <NumberInput label="Zapas na końcu trasy (cm)" min={0} step={5} value={d.endReserveCm} onChange={num('endReserveCm')} />
+          <NumberInput label="Zapas w puszce (cm)" description="Na każdym końcu trasy przy gnieździe, łączniku, oprawie" min={0} step={5} value={d.endReserveCm} onChange={num('endReserveCm')} />
+          <NumberInput label="Zapas przy rozdzielnicy (cm)" description="Na końcu trasy przy rozdzielnicy (podłączenie aparatów)" min={0} step={10} value={d.boardReserveCm} onChange={num('boardReserveCm')} />
           <NumberInput label="Naddatek przewodów (%)" min={0} max={100} value={d.cableWastePercent} onChange={num('cableWastePercent')} />
           <NumberInput label="Skala symboli" description="1 = ok. 4–5 mm na wydruku" min={0.1} max={10} step={0.1} decimalScale={2} value={d.symbolScale}
             onChange={(v) => setD({ ...d, symbolScale: Math.min(10, Math.max(0.1, Number(v) || 1)) })} />

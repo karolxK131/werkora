@@ -113,3 +113,15 @@ describe('obwody – zestawienie', () => {
     expect(Object.values(p2.elements).some((e) => (e.type === 'line' && e.circuitId) || (e.type === 'symbol' && e.props.circuitId))).toBe(false)
   })
 })
+
+describe('obwody – domyślne zapasy z Ustawień Werkora', () => {
+  it('nowy projekt bierze zapas w puszce i przy rozdzielnicy z ustawień', async () => {
+    const { createProject, USER_DEFAULTS_KEY } = await import('./factory')
+    localStorage.setItem(USER_DEFAULTS_KEY, JSON.stringify({ endReserveCm: 15, boardReserveCm: 150 }))
+    try {
+      expect(createProject().settings).toMatchObject({ endReserveCm: 15, boardReserveCm: 150 })
+    } finally {
+      localStorage.removeItem(USER_DEFAULTS_KEY)
+    }
+  })
+})

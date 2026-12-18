@@ -63,7 +63,7 @@ export function ProjectSettingsSection() {
       <Row label="Wys. tras" hint="Domyślna wysokość prowadzenia tras: pion do punktu = |wysokość trasy − wysokość montażu|. Np. 250 cm pod stropem, 0 w posadzce. Trasa może mieć własną wartość.">
         <NumField value={settings.routeHeightCm} step={10} min={0} suffix="cm" testId="set-route-height" onCommit={(v) => v !== undefined && up('Wysokość tras', { routeHeightCm: v })} />
       </Row>
-      <Row label="Zapas na końcu" hint="Zapas przewodu na każdym końcu trasy podłączonym do punktu (podłączenie osprzętu)">
+      <Row label="Zapas w puszce" hint="Zapas przewodu na każdym końcu trasy podłączonym do punktu (podłączenie osprzętu); przy rozdzielnicy – osobny zapas poniżej">
         <NumField value={settings.endReserveCm} step={5} min={0} suffix="cm" testId="set-end-reserve" onCommit={(v) => v !== undefined && up('Zapas na końcach tras', { endReserveCm: v })} />
       </Row>
       <Row label="Zapas przy RG" hint="Zapas przewodu na końcu trasy przy rozdzielnicy (podłączenie aparatów); na pozostałych końcach – zapas na końcu">
