@@ -5,7 +5,8 @@ import { setNumber, setPosition, setRotation, setScale, updateSymbolProps } from
 import { ensureCircuit, ensureRoom } from '../commands/project'
 import type { Element, SymbolElement } from '../model/types'
 import { NumField, Row, TextField } from './fields'
-import { renumberAll } from '../tools/actions'
+import { renumberAll, snapSelectionToWallsAction } from '../tools/actions'
+import { isWallSymbol } from '../tools/walls'
 import { PageScaleSection } from './CalibrationDialog'
 import { insertLegend } from '../tools/text'
 import { polygonArea, polylineLength } from '../geometry/measure'
@@ -23,8 +24,16 @@ function CommonSymbolFields({ els }: { els: SymbolElement[] }) {
   const roomName = project.rooms.find((r) => r.id === same((e) => e.props.roomId))?.name
   const circuitLabel = project.circuits.find((c) => c.id === same((e) => e.props.circuitId))?.label
   const many = els.length > 1
+  const wall = els.some((e) => isWallSymbol(e.symbolId))
   return (
     <>
+      {wall ? (
+        <Row label="Ściana" hint="Przesuwa gniazda i łączniki na najbliższe lico ściany (do ok. 40 px na ekranie) i obraca je do pomieszczenia. Ctrl+Z cofa.">
+          <button type="button" data-testid="prop-snap-walls" onClick={() => void snapSelectionToWallsAction()}>
+            {many ? 'Przyklej zaznaczone do ścian' : 'Przyklej do ściany'}
+          </button>
+        </Row>
+      ) : null}
       <Row label="Obrót">
         <NumField value={same((e) => e.rotation)} step={15} suffix="°" testId="prop-rotation" placeholder={many ? 'różne' : ''} onCommit={(v) => v !== undefined && st().exec('Obrót', (d) => setRotation(d, ids, v))} />
       </Row>

@@ -127,13 +127,40 @@ def test_stale_card_gets_409_and_refresh_hint(client, auth, proj):
     assert sec  # sekcja istniała
 
 
-def test_missing_item_after_restore_gives_refresh_message(client, auth, proj):
-    item = proj["sections"][0]["items"][0]["id"]
-    v = client.post(f"/api/projects/{proj['id']}/versions", headers=auth, json={"label": "przed"}).json()
+def test_restore_keeps_item_ids_and_gone_item_gives_refresh_message(client, auth, proj):
+    pid = proj["id"]
+    sec = next(s for s in proj["sections"] if len(s["items"]) >= 2)
+    keep, gone = sec["items"][0]["id"], sec["items"][1]["id"]
+    v = client.post(f"/api/projects/{pid}/versions", headers=auth, json={"label": "przed"}).json()
     vid = v["versions"][0]["id"]
-    assert client.post(f"/api/versions/{vid}/restore", headers=auth).status_code == 200
-    r = client.patch(f"/api/items/{item}", headers=auth, json={"quantity": "2"})
+    # po wersji: zmiana ilości i nowa pozycja (ta zniknie po przywróceniu)
+    assert client.patch(f"/api/items/{keep}", headers=auth, json={"quantity": "7"}).status_code == 200
+    added = client.post(f"/api/projects/{pid}/items", headers=auth, json={
+        "section_id": sec["id"], "source_type": "manual", "name": "Dodana po wersji", "unit": "szt",
+        "quantity": "1"})
+    assert added.status_code == 200, added.text
+    new_id = max(i["id"] for s in added.json()["sections"] for i in s["items"])
+    before = {i["id"] for s in added.json()["sections"] for i in s["items"]} - {new_id}
+    r = client.post(f"/api/versions/{vid}/restore", headers=auth)
+    assert r.status_code == 200
+    after = r.json()
+    ids = {i["id"] for s in after["sections"] for i in s["items"]}
+    assert ids == before  # te same ID co przed (druga karta dalej działa)
+    assert next(s["id"] for s in after["sections"] if s["name"] == sec["name"]) == sec["id"]
+    assert next(i for s in after["sections"] for i in s["items"] if i["id"] == keep)["quantity"] != "7.000"
+    # edycja w drugiej karcie po starym ID – działa
+    assert client.patch(f"/api/items/{gone}", headers=auth, json={"quantity": "2"}).status_code == 200
+    # pozycja dodana po wersji zniknęła – edycja daje komunikat „Odśwież”
+    r = client.patch(f"/api/items/{new_id}", headers=auth, json={"quantity": "2"})
     assert r.status_code == 404 and r.headers.get("X-Conflict") == "rev" and "Odśwież" in r.json()["detail"]
+
+
+def test_restore_without_changes_does_not_duplicate_version(client, auth, proj):
+    pid = proj["id"]
+    v = client.post(f"/api/projects/{pid}/versions", headers=auth, json={"label": "jedyna"}).json()
+    n = len(v["versions"])
+    r = client.post(f"/api/versions/{v['versions'][0]['id']}/restore", headers=auth)
+    assert r.status_code == 200 and len(r.json()["versions"]) == n
 
 
 def test_partial_response_returns_only_changed_section(client, auth, proj):

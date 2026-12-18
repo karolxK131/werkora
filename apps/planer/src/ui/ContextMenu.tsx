@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { useEffect } from 'react'
 import { getEditorStore } from '../store/editor'
-import { copySelection, cutSelection, deleteSelection, duplicateSelection, paste, renumberAll, rotateSelection, selectAllOnPage } from '../tools/actions'
+import { copySelection, cutSelection, deleteSelection, duplicateSelection, paste, renumberAll, rotateSelection, selectAllOnPage, snapSelectionToWallsAction } from '../tools/actions'
+import { isWallSymbol } from '../tools/walls'
 import { insertLegend } from '../tools/text'
 
 interface MenuState {
@@ -44,6 +45,10 @@ export function ContextMenu() {
       <hr />
       {item('Obróć o 90° w prawo', 'R', () => rotateSelection(90), !sel.length, 'ctx-rotate')}
       {item('Obróć o 90° w lewo', 'Alt+R', () => rotateSelection(-90), !sel.length)}
+      {item('Przyklej zaznaczone do ścian', '', () => void snapSelectionToWallsAction(), !sel.some((id) => {
+        const e = s.project.elements[id]
+        return e?.type === 'symbol' && isWallSymbol(e.symbolId)
+      }), 'ctx-snap-walls')}
       {item('Zaznacz wszystkie tego typu', '', () => {
         if (first?.type !== 'symbol') return
         s.select(s.project.order.filter((id) => {

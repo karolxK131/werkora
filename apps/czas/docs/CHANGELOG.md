@@ -1,5 +1,9 @@
 # Zmiany
 
+## Niewydane – ostrzeżenie o powtórzonym e-mailu (2026-12-17)
+
+- Formularz nowego pracownika i edycji danych ostrzega, gdy ten sam e-mail służbowy ma już inna kartoteka firmy (z linkiem do niej). Zapis nie jest blokowany, ale konto Werkora z tym adresem powiąże się tylko z jedną kartoteką. API: `GET /api/v1/employees/email-check?email=…&exclude_id=…` (uprawnienie `employee.manage`).
+
 ## 0.14.0 – dokumenty pracownika i załączniki zadań (po MVP, w przeglądzie)
 
 - **Dokumenty w kartotece pracownika**: umowy, aneksy, badania lekarskie, szkolenia BHP, uprawnienia (np. SEP), certyfikaty i inne, z datą wystawienia, datą ważności, uwagami i skanem (albo bez pliku). Plik można dodać lub podmienić później.

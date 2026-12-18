@@ -119,3 +119,28 @@ test('zdjęcie planu (przechylone, z cieniem): ściany wykryte z obrazu, gniazdo
   expect(Math.abs(s[1]!.rotation - 358.5) % 358).toBeLessThan(1.6)
   expect(Math.abs(s[1]!.y - 441.2)).toBeLessThan(3)
 })
+
+test('Przyklej zaznaczone do ścian: punkty wstawione luzem trafiają na lico i obracają się do pomieszczenia', async ({ page }) => {
+  await page.getByTestId('lib-el.gn.1').click()
+  await placeAt(page, INNER_X + 12, 220, false, true) // Alt – luzem, 12 pt od ściany (kuchnia)
+  await placeAt(page, INNER_X - 14, 260, false, true) // luzem po stronie salonu
+  await page.keyboard.press('Escape')
+  expect((await symbols(page)).map((e) => e.rotation)).toEqual([0, 0])
+  await page.keyboard.press('Control+a')
+  const p = await pageToScreen(page, INNER_X + 12, 220)
+  await page.mouse.click(p.x, p.y, { button: 'right' })
+  await page.getByTestId('ctx-snap-walls').click()
+  const s = await symbols(page)
+  expect(s.map((e) => e.rotation)).toEqual([90, 270])
+  expect(s[0]!.x - INNER_X).toBeGreaterThan(0.2)
+  expect(s[0]!.x - INNER_X).toBeLessThan(1.3)
+  expect(INNER_X - s[1]!.x).toBeGreaterThan(0.2)
+  expect(INNER_X - s[1]!.x).toBeLessThan(1.3)
+  await expect(page.getByTestId('status')).toContainText('Przyklejono do ścian: 2')
+  // jedno Ctrl+Z cofa całość
+  await page.keyboard.press('Control+z')
+  expect((await symbols(page)).map((e) => e.rotation)).toEqual([0, 0])
+  // ten sam przycisk w panelu właściwości
+  await page.getByTestId('prop-snap-walls').click()
+  expect((await symbols(page)).map((e) => e.rotation)).toEqual([90, 270])
+})

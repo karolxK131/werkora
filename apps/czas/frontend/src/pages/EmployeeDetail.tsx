@@ -38,6 +38,7 @@ import {
   type Terms,
   WTS_LABELS,
 } from '../api'
+import EmailDuplicateWarning from '../components/EmailDuplicateWarning'
 import PaySection from '../components/PaySection'
 import { EmployeeDocuments } from '../components/Documents'
 import TermsFields from '../components/TermsFields'
@@ -164,6 +165,7 @@ function EditProfile({ e, onClose }: { e: Employee; onClose: () => void }) {
               onChange={(v) => setF({ ...f, education_seniority_months: Number(v) || 0 })}
             />
           </SimpleGrid>
+          <EmailDuplicateWarning email={f.email} excludeId={e.id} />
           <Textarea label="Notatki" value={f.notes} onChange={(ev) => setF({ ...f, notes: ev.currentTarget.value })} />
           <Button type="submit" loading={save.isPending}>
             Zapisz

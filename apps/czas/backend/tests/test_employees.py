@@ -226,3 +226,30 @@ def test_schedules(client, owner):
     assert schedules[0]["name"] == "Pn–Pt 7:00–15:00" and len(schedules[0]["days"]) == 7
     bad = {"name": "X", "days": [{"day_index": 0, "is_working": True}]}
     assert client.post("/api/v1/org/schedules", headers=owner, json=bad).status_code == 422
+
+
+def test_email_check_warns_about_same_email_in_other_files(client, owner):
+    a = new_employee(client, owner, "Anna", "Nowak")
+    b = new_employee(client, owner, "Adam", "Nowak")
+    assert client.patch(f"/api/v1/employees/{a['id']}", headers=owner,
+                        json={"email": "Biuro@Firma.pl"}).status_code == 200
+    r = client.get("/api/v1/employees/email-check", headers=owner, params={"email": " biuro@firma.pl "})
+    assert r.status_code == 200
+    assert [d["name"] for d in r.json()["duplicates"]] == ["Anna Nowak"]
+    # własna kartoteka nie jest „duplikatem”
+    r = client.get("/api/v1/employees/email-check", headers=owner,
+                   params={"email": "biuro@firma.pl", "exclude_id": a["id"]})
+    assert r.json()["duplicates"] == []
+    # zapis drugiej kartoteki z tym samym e-mailem nie jest blokowany – tylko ostrzeżenie
+    assert client.patch(f"/api/v1/employees/{b['id']}", headers=owner,
+                        json={"email": "biuro@firma.pl"}).status_code == 200
+    r = client.get("/api/v1/employees/email-check", headers=owner,
+                   params={"email": "biuro@firma.pl", "exclude_id": b["id"]})
+    assert [d["id"] for d in r.json()["duplicates"]] == [a["id"]]
+    assert client.get("/api/v1/employees/email-check", headers=owner, params={"email": ""}).json() == {"duplicates": []}
+
+
+def test_email_check_requires_employee_manage(client, owner):
+    h = role_headers(client, "EMPLOYEE")
+    r = client.get("/api/v1/employees/email-check", headers=h, params={"email": "x@firma.pl"})
+    assert r.status_code == 403
