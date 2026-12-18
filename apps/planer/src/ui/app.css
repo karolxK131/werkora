@@ -335,3 +335,13 @@ html, body { overscroll-behavior: none; touch-action: manipulation; }
 .board-svg { display: block; }
 .wall-route-toggle { flex: none; margin-left: auto; white-space: nowrap; }
 .wall-route-toggle + .active-circuit { margin-left: 0; }
+.circuit-howto { margin: 0; padding: 4px 10px 8px 28px; display: flex; flex-direction: column; gap: 4px; }
+.circuit-tools { display: flex; align-items: center; gap: 10px; padding: 0 10px 6px; }
+.circuit-tools label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.circuit-totals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 0 8px 6px; }
+.circuit-totals > div { display: flex; flex-direction: column; align-items: flex-start; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); min-width: 0; }
+.circuit-totals b { font-size: 15px; font-variant-numeric: tabular-nums; color: var(--heading); }
+.circuit-totals span { font-size: 10px; color: var(--muted); white-space: nowrap; }
+.circuit-totals .warn b { color: inherit; }
+.link-btn { border: 0; background: none; padding: 0; min-height: 0; font-size: 10px; text-decoration: underline; color: inherit; cursor: pointer; }
+.circuit-badge { flex: none; min-width: 18px; height: 18px; border-radius: 9px; background: #b45309; color: #fff; font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; padding: 0 4px; }

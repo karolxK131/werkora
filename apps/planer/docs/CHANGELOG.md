@@ -12,7 +12,9 @@ Format wg Keep a Changelog, wersjonowanie SemVer.
 - Schemat rozdzielnicy z obwodów (różnicówki, rozłącznik, ogranicznik przepięć), PDF schematu i strona w PDF zestawienia; różnicówki, rozłącznik, SPD i obudowa w materiałach.
 - Trasa narysowana dwoma kliknięciami prowadzi się sama po ścianach (przełącznik „Trasy”), przycisk „Poprowadź po ścianach” dla istniejących tras.
 - Ustawienia Werkora → Projektowanie: domyślny zapas w puszce, przy rozdzielnicy i sposób ułożenia tras.
+- UX obwodów: opisy tras na planie i w PDF („O3 · YDYp 3×2,5 · 4,2 m”, wyłączane „Opisy tras”), długość trasy przy kursorze w trakcie rysowania, wyróżnienie aktywnego obwodu (pozostałe przygaszone, przełącznik „Wyróżnij”), podświetlenie obwodu po najechaniu w panelu, ⌖ zaznacza punkty i trasy obwodu, kafelki podsumowania z liczbą punktów bez obwodu („zaznacz”), znacznik liczby ostrzeżeń, instrukcja pierwszych kroków, klawisze , i . zmieniają aktywny obwód.
 ### Fixed
+- Wspólna bruzda kilku tras (ta sama ściana i wysokość) liczona raz.
 - Trasa zaczęta od punktu, do którego dochodzi już inna trasa, łączy się z punktem (a nie tylko z końcem tamtej trasy).
 
 ## [Unreleased] – Zaległe poprawki 17.12

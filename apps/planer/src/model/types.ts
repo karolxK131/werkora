@@ -193,6 +193,8 @@ export interface ProjectSettings {
   boardMainSwitch?: string
   boardSpd?: string
   boardRcdType?: string
+  /** automatyczne opisy tras na planie i w PDF (obwód, przewód, długość); brak = włączone */
+  routeLabels?: boolean
   /** domyślny sposób ułożenia tras */
   routeMethod?: RouteMethod
   /** naddatek na odpad przy zamawianiu przewodów, w % */

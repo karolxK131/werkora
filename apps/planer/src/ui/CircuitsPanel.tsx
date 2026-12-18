@@ -7,6 +7,7 @@ import type { Circuit, CircuitKind, Phase, ProjectSettings } from '../model/type
 import { autoRcdGroups, boardSettings, buildBoardDiagram, type BoardDiagram } from '../reports/boardDiagram'
 import { NumField, Row, TextField } from './fields'
 import { useTransient } from '../store/transient'
+import { getSymbol } from '../symbols/library'
 
 const st = () => getEditorStore().getState()
 const nf = (n: number | null) => (n === null ? '—' : n.toLocaleString('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }))
@@ -29,6 +30,8 @@ export function CircuitsPanel() {
   const report = useMemo(() => buildReport(project), [project])
   const rows = new Map(report.circuits.map((r) => [r.id, r]))
   const waste = project.settings.cableWastePercent
+  // punkty instalacji bez obwodu (bez rozdzielnic i oznaczeń pomocniczych)
+  const unassigned = Object.values(project.elements).filter((e) => e.type === 'symbol' && !e.props.circuitId && !['board', 'other'].includes(getSymbol(e.symbolId)?.countAs ?? 'other')).map((e) => e.id)
   const add = () => {
     let id = ''
     st().exec('Nowy obwód', (d) => {
@@ -46,13 +49,26 @@ export function CircuitsPanel() {
         </select>
         <button className="primary" onClick={add} data-testid="btn-circuit-add">+ Obwód</button>
       </div>
-      {circuits.length ? <div className="pad-x"><button onClick={() => setBoard(true)} data-testid="btn-board">Schemat rozdzielnicy</button></div> : null}
       {board && <BoardDialog onClose={() => setBoard(false)} />}
       {circuits.length === 0 ? (
-        <p className="pad-x muted small">Dodaj obwód i kliknij go, żeby był aktywny: wstawiane punkty i rysowane trasy trafią do niego razem z jego przewodem.
-          Trasa od punktu do punktu to mostek, trasa do symbolu rozdzielnicy to zasilanie.</p>
+        <ol className="pad-x muted small circuit-howto" data-testid="circuit-howto">
+          <li>Wybierz rodzaj i dodaj obwód – staje się aktywny.</li>
+          <li>Wstawiaj punkty – trafiają do aktywnego obwodu.</li>
+          <li>Rysuj trasy (T): od rozdzielnicy do punktu (zasilanie) i od punktu do punktu (mostki). Dwa kliknięcia – trasa sama idzie po ścianach.</li>
+          <li>Długości, punkty, aparaty i robocizna liczą się same – „Do Wycen” w Zestawieniu.</li>
+        </ol>
       ) : (
-        <p className="pad-x muted small">Aktywny obwód: <b data-testid="circuit-active-label">{active ? `${active.label} ${active.name}` : 'brak'}</b>. Metry z rzutu, pionów i zapasów; do zamówienia + {waste}% naddatku.</p>
+        <>
+          <div className="circuit-tools">
+            <button onClick={() => setBoard(true)} data-testid="btn-board">Schemat rozdzielnicy</button>
+            <label className="small" title="Opis przy każdej trasie: obwód, przewód i długość – na planie i w PDF">
+              <input type="checkbox" checked={project.settings.routeLabels !== false} data-testid="toggle-route-labels"
+                onChange={(e) => st().exec('Opisy tras', (d) => { d.settings.routeLabels = e.target.checked })} /> Opisy tras
+            </label>
+          </div>
+          <Totals count={project.circuits.length} circuits={report.circuits} unassigned={unassigned} waste={waste} />
+          <p className="pad-x muted small">Aktywny: <b data-testid="circuit-active-label">{active ? `${active.label} ${active.name}` : 'brak'}</b> · klawisze , i . zmieniają obwód, najechanie na obwód podświetla go na planie.</p>
+        </>
       )}
       {circuits.length ? <PhaseSummary circuits={circuits} /> : null}
       <ul className="circuit-list">
@@ -73,13 +89,16 @@ function CircuitItem({ c, row, active, open, waste, onToggle }: { c: Circuit; ro
   const toOrder = row?.routeLengthM ? Math.ceil(row.routeLengthM * (1 + waste / 100) - 1e-9) : null
   const preset = kindPreset(c.kind)
   return (
-    <li className={`circuit-item${active ? ' active' : ''}`} data-testid={`circuit-${c.label}`}>
+    <li className={`circuit-item${active ? ' active' : ''}`} data-testid={`circuit-${c.label}`}
+      onMouseEnter={() => useTransient.getState().set({ hoverCircuit: c.id })} onMouseLeave={() => useTransient.getState().set({ hoverCircuit: null })}>
       <div className="circuit-head">
         <button className="circuit-pick" aria-pressed={active} title={active ? 'Aktywny – kliknij, aby wyłączyć' : 'Ustaw jako aktywny: nowe punkty i trasy trafią do tego obwodu'}
           onClick={() => st().setActiveCircuit(active ? null : c.id)} data-testid={`circuit-activate-${c.label}`}>
           <span className="circuit-swatch" style={{ background: c.color }} />
           <b>{c.label}</b> <span className="circuit-name">{c.name}</span>
         </button>
+        {row?.warnings.length ? <span className="circuit-badge" title={row.warnings.join('\n')} data-testid={`circuit-warn-count-${c.label}`}>{row.warnings.length}</span> : null}
+        <button className="icon" onClick={() => selectCircuit(c.id)} title="Zaznacz punkty i trasy obwodu na planie" aria-label={`Zaznacz obwód ${c.label}`} data-testid={`circuit-select-${c.label}`}>⌖</button>
         <button className="icon" onClick={onToggle} aria-expanded={open} title="Edytuj obwód" data-testid={`circuit-edit-${c.label}`}>{open ? '▴' : '▾'}</button>
       </div>
       <div className="circuit-stats small" data-testid={`circuit-stats-${c.label}`}>
@@ -148,6 +167,7 @@ export function ActiveCircuitPicker() {
   const circuits = useEditor((s) => s.project.circuits)
   const active = useEditor((s) => activeCircuit(s))
   const wallRoute = useTransient((s) => s.snap.wallRoute)
+  const focus = useTransient((s) => s.circuitFocus)
   const toggle = (
     <button className="toggle wall-route-toggle" aria-pressed={wallRoute} onClick={() => useTransient.getState().set({ snap: { ...useTransient.getState().snap, wallRoute: !wallRoute } })}
       title="Trasa narysowana dwoma kliknięciami (od punktu do punktu) sama prowadzi się po ścianach, w strefie instalacyjnej. Kliknięcie punktów pośrednich = własna droga." data-testid="snap-wall-route">Trasy po ścianach</button>
@@ -164,6 +184,7 @@ export function ActiveCircuitPicker() {
         {[...circuits].sort((a, b) => a.label.localeCompare(b.label, 'pl', { numeric: true })).map((c) => <option key={c.id} value={c.id}>{c.label} {c.name}</option>)}
       </select>
     </label>
+    <button className="toggle" aria-pressed={focus} onClick={() => useTransient.getState().set({ circuitFocus: !focus })} title="Wyróżnij aktywny obwód – pozostałe punkty i trasy przygaszone" data-testid="toggle-circuit-focus">Wyróżnij</button>
     </>
   )
 }
@@ -244,6 +265,39 @@ export function BoardDialog({ onClose }: { onClose: () => void }) {
           <button onClick={async () => (await import('../io/exportActions')).exportBoardPdf()} data-testid="btn-board-pdf">Pobierz PDF</button>
           <button className="primary" onClick={onClose}>Zamknij</button>
         </div>
+      </div>
+    </div>
+  )
+}
+
+/** Zaznacza elementy obwodu: przechodzi na stronę, na której ma ich najwięcej. */
+export function selectCircuit(id: string) {
+  const s = st()
+  const els = Object.values(s.project.elements).filter((e) => (e.type === 'symbol' && e.props.circuitId === id) || (e.type === 'line' && e.circuitId === id))
+  if (!els.length) return s.setStatus('Obwód nie ma jeszcze punktów ani tras.')
+  const byPage = new Map<string, number>()
+  for (const e of els) byPage.set(e.page, (byPage.get(e.page) ?? 0) + 1)
+  const page = s.currentPage && byPage.has(s.currentPage) ? s.currentPage : [...byPage].sort((a, b) => b[1] - a[1])[0]![0]
+  if (page !== s.currentPage) s.goToPage(page)
+  st().select(els.filter((e) => e.page === page).map((e) => e.id))
+}
+
+/** Podsumowanie obwodów: liczba, punkty, przewód, punkty bez obwodu. */
+function Totals({ count, circuits, unassigned, waste }: { count: number; circuits: CircuitRow[]; unassigned: string[]; waste: number }) {
+  const pts = circuits.reduce((n, c) => n + c.points, 0)
+  const m = circuits.some((c) => c.routeLengthM === null) ? null : circuits.reduce((n, c) => n + (c.routeLengthM ?? 0), 0)
+  return (
+    <div className="circuit-totals" data-testid="circuit-totals">
+      <div><b data-testid="circuit-count">{count}</b><span>obwodów</span></div>
+      <div><b>{pts}</b><span>punktów</span></div>
+      <div title={`Rzut + piony + zapasy; do zamówienia + ${waste}% naddatku`}><b>{m === null ? '?' : nf(m)}</b><span>m przewodu</span></div>
+      <div className={unassigned.length ? 'warn' : ''}>
+        <b data-testid="unassigned-count">{unassigned.length}</b><span>bez obwodu</span>
+        {unassigned.length ? <button className="link-btn" onClick={() => {
+          const s = st()
+          const here = unassigned.filter((id) => s.project.elements[id]?.page === s.currentPage)
+          s.select(here.length ? here : unassigned)
+        }} data-testid="select-unassigned">zaznacz</button> : null}
       </div>
     </div>
   )

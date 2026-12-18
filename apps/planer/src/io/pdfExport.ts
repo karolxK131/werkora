@@ -14,6 +14,7 @@ import { roomLabel } from '../ui/roomStyle'
 import type { Report } from '../reports/summary'
 import { drawReportPages } from './reportPdf'
 import { drawBoardPage } from './boardPdf'
+import { routeLabel } from '../reports/routeLabel'
 import { buildBoardDiagram } from '../reports/boardDiagram'
 import { PLANER_ATTACHMENT_NAME } from './planerFormat'
 import { flipAnchor, textUpsideDown, TEXT_MID } from '../symbols/upright'
@@ -119,7 +120,8 @@ function drawSymbol(c: PageCanvas, el: SymbolElement, project: Project) {
 function drawLine(c: PageCanvas, el: LineElement, project: Project) {
   const color = el.kind === 'auxiliary' ? el.style.color : (project.circuits.find((x) => x.id === el.circuitId)?.color ?? el.style.color)
   c.path(polyD(el.points), [1, 0, 0, 1, 0, 0], { stroke: color, width: el.style.width, dash: DASH_PT[el.style.dash] })
-  if (el.label && el.points.length >= 2) {
+  const label = routeLabel(el, project)
+  if (label && el.points.length >= 2) {
     let best = 0
     let bi = 0
     for (let i = 0; i < el.points.length - 1; i++) {
@@ -134,7 +136,7 @@ function drawLine(c: PageCanvas, el: LineElement, project: Project) {
     let ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI
     if (ang > 90) ang -= 180
     if (ang < -90) ang += 180
-    c.text(el.label, compose(translate((a.x + b.x) / 2, (a.y + b.y) / 2), rotate(ang), translate(0, -2)), { size: 5, color, anchor: 'middle' })
+    c.text(label, compose(translate((a.x + b.x) / 2, (a.y + b.y) / 2), rotate(ang), translate(0, -2)), { size: 5, color, anchor: 'middle', halo: true })
   }
 }
 

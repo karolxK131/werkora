@@ -22,6 +22,10 @@ export interface TransientState {
   calibration: { p1: Point; p2: Point } | null
   placeRotation: number
   snap: SnapSettings
+  /** obwód podświetlony (najechanie w panelu Obwody) */
+  hoverCircuit: string | null
+  /** wyróżnienie aktywnego obwodu – pozostałe elementy przygaszone */
+  circuitFocus: boolean
   set(p: Partial<Omit<TransientState, 'set'>>): void
 }
 
@@ -35,6 +39,8 @@ export const useTransient = create<TransientState>()((set) => ({
   calibration: null,
   placeRotation: 0,
   snap: DEFAULT_SNAP,
+  hoverCircuit: null,
+  circuitFocus: true,
   set: (p) => set(p),
 }))
 
