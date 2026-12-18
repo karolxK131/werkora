@@ -7,6 +7,11 @@ Format wg Keep a Changelog, wersjonowanie SemVer.
 - Zakładka „Obwody”: nowy obwód z rodzaju (podpowiedź przewodu i zabezpieczenia), aktywny obwód (też nad planem obok Ulubionych) – wstawiane punkty i rysowane trasy trafiają do niego. Trasa od punktu do punktu (mostek) lub do rozdzielnicy (zasilanie) przypisuje obwód swoim końcom. Przy każdym obwodzie: punkty, metry przewodu (rzut + piony + zapasy) i ile zamówić z naddatkiem, rozdzielnica, spadek napięcia (gdy podano moc) i ostrzeżenia: punkt bez trasy, obwód nie dochodzi do rozdzielnicy, za duże zabezpieczenie do przekroju, przekroczony spadek napięcia (D-31).
 - Zapas przy rozdzielnicy w ustawieniach projektu (domyślnie 100 cm). Katalog typowych przewodów (YDYp, YDY, N2XH, YKY, H07V-K, UTP, RG6, YTDY, LIYY).
 - Zestawienie i „Do Wycen”: wyłączniki nadprądowe wg zabezpieczeń obwodów, robocizna za punkty i podłączenie obwodów (można wyłączyć przy wysyłce); okno wysyłki od razu wybiera zlecenie, do którego plan już trafił.
+- Sposób ułożenia tras (projekt i pojedyncza trasa): bruzdy, peszel i korytka w metrach w zestawieniu i w Wycenach (D-32).
+- Fazy obwodów L1/L2/L3: bilans obciążenia, asymetria, „Rozłóż na fazy”.
+- Schemat rozdzielnicy z obwodów (różnicówki, rozłącznik, ogranicznik przepięć), PDF schematu i strona w PDF zestawienia; różnicówki, rozłącznik, SPD i obudowa w materiałach.
+- Trasa narysowana dwoma kliknięciami prowadzi się sama po ścianach (przełącznik „Trasy”), przycisk „Poprowadź po ścianach” dla istniejących tras.
+- Ustawienia Werkora → Projektowanie: domyślny zapas w puszce, przy rozdzielnicy i sposób ułożenia tras.
 ### Fixed
 - Trasa zaczęta od punktu, do którego dochodzi już inna trasa, łączy się z punktem (a nie tylko z końcem tamtej trasy).
 

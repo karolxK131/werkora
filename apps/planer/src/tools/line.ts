@@ -5,6 +5,7 @@ import { newId } from '../model/factory'
 import type { LineElement, LineKind, SymbolElement } from '../model/types'
 import { activeCircuit, getEditorStore } from '../store/editor'
 import { attachEndsToCircuit } from '../commands/project'
+import { wallPath, wallsPending } from './wallRouting'
 import { transient } from '../store/transient'
 import { registerTool, type Tool, type ToolEvent } from './registry'
 import { snap } from './snapping'
@@ -37,7 +38,13 @@ function resolve(e: ToolEvent): { p: Point; symbolId?: string } {
 
 export function finishLine(kind: LineKind) {
   const s = st()
-  const pts = points.filter((p, i) => i === 0 || p.x !== points[i - 1]!.x || p.y !== points[i - 1]!.y)
+  let pts = points.filter((p, i) => i === 0 || p.x !== points[i - 1]!.x || p.y !== points[i - 1]!.y)
+  // trasa z dwóch kliknięć (bez własnej drogi) prowadzi się po ścianach; więcej kliknięć = droga wybrana przez elektryka
+  if (kind === 'route' && pts.length === 2 && transient().snap.wallRoute && s.currentPage) {
+    const path = wallPath(s.currentPage, pts[0]!, pts[1]!)
+    if (path && path.length > 2) pts = path
+    else if (!path) s.setStatus(wallsPending(s.currentPage) ? 'Ściany strony są jeszcze wykrywane – trasa narysowana prosto. Spróbuj „Po ścianach” za chwilę.' : 'Nie znaleziono drogi po ścianach – trasa narysowana prosto. Kliknij punkty pośrednie, żeby wskazać drogę.')
+  }
   const from = fromId
   const to = lastSnapSymbol
   reset()

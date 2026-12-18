@@ -144,3 +144,32 @@ test('Przyklej zaznaczone do ścian: punkty wstawione luzem trafiają na lico i 
   await page.getByTestId('prop-snap-walls').click()
   expect((await symbols(page)).map((e) => e.rotation)).toEqual([90, 270])
 })
+
+test('trasa od gniazda do gniazda (dwa kliknięcia) prowadzi się po ścianach przez narożnik', async ({ page }) => {
+  await page.getByTestId('lib-el.gn.1').click()
+  await placeAt(page, INNER_X + 6, 200) // lewa ściana kuchni
+  await placeAt(page, 450, INNER_Y - 6) // dolna ściana kuchni
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  const ports = await page.evaluate(() => {
+    const s = (window as any).__planer.getState()
+    return s.project.order.map((id: string) => s.project.elements[id]).filter((e: any) => e.type === 'symbol').map((e: any) => (window as any).__planerPort(e.id))
+  })
+  await page.keyboard.press('t')
+  await clickPage(page, ports[0].x, ports[0].y)
+  await clickPage(page, ports[1].x, ports[1].y)
+  await page.keyboard.press('Enter')
+  const route = (await elements(page)).find((e) => e.type === 'line')
+  expect(route.points.length).toBeGreaterThanOrEqual(3)
+  // droga przechodzi przy narożniku kuchni (ściana działowa × ściana pozioma)
+  expect(route.points.some((p: { x: number; y: number }) => Math.abs(p.x - INNER_X) < 4 && Math.abs(p.y - INNER_Y) < 4)).toBe(true)
+  // wyłączone „Trasy po ścianach” – prosto
+  await page.keyboard.press('Escape')
+  await page.getByTestId('snap-wall-route').click()
+  await page.keyboard.press('t')
+  await clickPage(page, ports[0].x, ports[0].y)
+  await clickPage(page, ports[1].x, ports[1].y)
+  await page.keyboard.press('Enter')
+  const routes = (await elements(page)).filter((e) => e.type === 'line')
+  expect(routes[1].points).toHaveLength(2)
+})

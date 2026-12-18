@@ -10,11 +10,13 @@ export interface SnapSettings {
   points: boolean
   /** symbole ścienne przyklejają się do ścian (obrysy pomieszczeń, linie pomocnicze, linie PDF) i obracają zgodnie ze ścianą */
   walls: boolean
+  /** trasa narysowana dwoma kliknięciami (od punktu do punktu) prowadzi się sama po ścianach */
+  wallRoute: boolean
   /** blokada kąta linii co 15° (z Shift odwrotnie) */
   ortho: boolean
 }
 
-export const DEFAULT_SNAP: SnapSettings = { grid: true, gridMm: 2.5, points: true, walls: true, ortho: false }
+export const DEFAULT_SNAP: SnapSettings = { grid: true, gridMm: 2.5, points: true, walls: true, wallRoute: true, ortho: false }
 
 export function snapToGrid(p: Point, stepPt: number): Point {
   return { x: Math.round(p.x / stepPt) * stepPt, y: Math.round(p.y / stepPt) * stepPt }

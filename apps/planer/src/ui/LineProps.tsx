@@ -7,6 +7,7 @@ import { NumField, Row, TextField } from './fields'
 import { polylineLength } from '../geometry/measure'
 import { formatLength, pageScale } from './units'
 import { CableList } from './CircuitsPanel'
+import { routeSelectionAlongWalls, wallsPending } from '../tools/wallRouting'
 
 const st = () => getEditorStore().getState()
 const KINDS: { id: LineKind; label: string }[] = [
@@ -52,6 +53,12 @@ export function LinePropsSection({ el }: { el: LineElement }) {
           <Row label="Wys. trasy" hint="Wysokość prowadzenia tej trasy; puste = ustawienie projektu. Piony do punktów na końcach liczone są z różnicy wysokości.">
             <NumField value={el.routeHeightCm} step={10} min={0} suffix="cm" placeholder={`${projectRouteHeight} (projekt)`} testId="prop-line-height" onCommit={(v) => up('Wysokość trasy', { routeHeightCm: v })} />
           </Row>
+          <div className="pad-x">
+            <button onClick={() => {
+              const r = routeSelectionAlongWalls(st().selection)
+              st().setStatus(r.done ? `Poprowadzono po ścianach: ${r.done}` : wallsPending(el.page) ? 'Ściany strony są jeszcze wykrywane – spróbuj za chwilę.' : 'Nie znaleziono drogi po ścianach między końcami trasy.')
+            }} title="Prowadzi trasę od jej początku do końca po licach ścian (strefa instalacyjna wzdłuż ścian)" data-testid="prop-line-wallroute">Poprowadź po ścianach</button>
+          </div>
           <Row label="Ułożenie" hint="Sposób ułożenia tej trasy: z niego liczone są bruzdy, peszel i korytka">
             <select value={el.method ?? ''} data-testid="prop-line-method" onChange={(e) => up('Ułożenie trasy', { method: (e.target.value || undefined) as RouteMethod | undefined })}>
               <option value="">{`${ROUTE_METHODS.find((m) => m.id === (project.settings.routeMethod ?? 'plaster'))!.label} (projekt)`}</option>

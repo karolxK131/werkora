@@ -59,7 +59,7 @@ export function App() {
       if (s.tool !== prev.tool || s.activeSymbolId !== prev.activeSymbolId) setDrawer((d) => (d === 'left' ? null : d))
       if (s.currentPage !== prev.currentPage) useTransient.getState().set({ preview: null, marquee: null, draft: null })
       // ściany strony wykrywane w tle od chwili wybrania symbolu do wstawienia – gotowe, zanim padnie pierwsze kliknięcie
-      if (s.currentPage && s.tool === 'place' && (s.tool !== prev.tool || s.currentPage !== prev.currentPage || s.sources !== prev.sources)) pdfWallIndex(s.currentPage)
+      if (s.currentPage && (s.tool === 'place' || s.tool === 'route') && (s.tool !== prev.tool || s.currentPage !== prev.currentPage || s.sources !== prev.sources)) pdfWallIndex(s.currentPage)
     })
     const stopAutosave = startAutosave()
     // sygnał gotowości (skróty klawiaturowe aktywne) – używany przez testy e2e
